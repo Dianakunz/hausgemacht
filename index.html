@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.3.2 (28.11.2026) -->
+<!-- Hausgemacht – Version 0.4.0 (28.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -151,6 +151,7 @@ a.crow .cval{color:var(--accent)}
 .backup .txt{flex:1;font-size:13px}
 .btn{border:0;border-radius:10px;padding:10px 14px;min-height:44px;font-weight:600;cursor:pointer;background:var(--text);color:#fff}
 .btn.sec{background:#fff;color:var(--text);border:1px solid #D5D9E0}
+a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .btn.danger{background:#fff;color:var(--danger);border:1px solid #F1C4BF}
 .btn.small{min-height:36px;padding:7px 12px;font-size:13px}
 
@@ -233,7 +234,7 @@ a.crow .cval{color:var(--accent)}
 
 <script>
 'use strict';
-const APP_VERSION = '0.3.2';
+const APP_VERSION = '0.4.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -290,8 +291,8 @@ async function loadSettings() { (await getAll('settings')).forEach(r => settings
 async function setSetting(key, value) { settings[key] = value; await put('settings', { key, value }); }
 
 /* Cache */
-let tasks = [], phases = [], contacts = [];
-async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); contacts = await getAll('contacts'); }
+let tasks = [], phases = [], contacts = [], docs = [];
+async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); contacts = await getAll('contacts'); docs = await getAll('docs'); }
 
 /* ---------- Vorschlagslisten ---------- */
 const ORTE = ['Haus allgemein', 'Keller', 'EG', 'DG', 'Anbau', 'Dach', 'Küche', 'Wohnzimmer', 'Bad oben', 'Bad unten', 'Außen am Haus', 'Garten', 'Vorgarten', 'Einfahrt', 'Werkstatt', 'Schuppen'];
@@ -307,12 +308,13 @@ const ICONS = {
   aufgaben: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
   kontakte: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>',
   dokumente: '<path d="M3 7h6l2 2h10v10H3z"/>',
+  grundriss: '<path d="M3 4h18v16H3z"/><path d="M3 12h7v8M10 4v4M14 12h7M14 12v4"/>',
   zeitplan: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   kosten: '<path d="M4 7h16v12H4z"/><path d="M4 11h16"/><path d="M15 15h2"/>',
   einstellungen: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   anleitung: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><path d="M12 17h.01"/>'
 };
-const SIDE = [['start','Übersicht'],['aufgaben','Aufgaben'],['kontakte','Kontakte'],['dokumente','Dokumente'],['zeitplan','Zeitplan'],['kosten','Kosten'],['einstellungen','Einstellungen'],['anleitung','Anleitung']];
+const SIDE = [['start','Übersicht'],['aufgaben','Aufgaben'],['grundriss','Grundriss & Einrichtung'],['kontakte','Kontakte'],['dokumente','Dokumente'],['zeitplan','Zeitplan'],['kosten','Kosten'],['einstellungen','Einstellungen'],['anleitung','Anleitung']];
 const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
 
 let lastMainRoute = 'start';
@@ -329,10 +331,11 @@ function render() {
   const cur = phases.filter(p => p.status === 'läuft').sort((a, b) => (b.startIst || b.startPlan || '').localeCompare(a.startIst || a.startPlan || ''))[0];
   $('#phaseLine').innerHTML = cur ? `Aktuelle Phase: <b>${esc(cur.name)}</b>` : '';
   const views = { start: viewStart, aufgaben: viewAufgaben, mehr: viewMehr, einstellungen: viewEinstellungen, anleitung: viewAnleitung,
-    dokumente: () => viewSoon('Dokumente', 'Pläne, Angebote und Fotos ablegen – kommt in Etappe 3.'),
+    dokumente: viewDokumente,
     kontakte: viewKontakte,
-    zeitplan: () => viewSoon('Zeitplan', 'Phasen, Meilensteine und Gantt – kommt in Etappe 4.'),
-    kosten: () => viewSoon('Kosten', 'Schätzung, Angebote, Rechnungen und Materialkäufe – kommt in Etappe 5.') };
+    grundriss: () => viewSoon('Grundriss & Einrichtung', 'Hier entsteht die Planung deines Hauses: Grundriss als Bild oder PDF hinterlegen, Wände nachziehen, Steckdosen, Schalter und Leitungen einzeichnen, später Wasser, Heizung und Möbel. Mit druckbarer Liste pro Raum für den Elektriker. Kommt als nächste Etappe – am besten am Laptop zu bedienen.'),
+    zeitplan: () => viewSoon('Zeitplan', 'Phasen, Meilensteine und Gantt – kommt in Etappe 5.'),
+    kosten: () => viewSoon('Kosten', 'Schätzung, Angebote, Rechnungen und Materialkäufe – kommt in Etappe 6.') };
   (views[r] || viewStart)();
   window.scrollTo(0, 0);
 }
@@ -516,6 +519,8 @@ function taskForm(id) {
       <label class="inline"><input type="checkbox" name="festeFrist" ${t.festeFrist ? 'checked' : ''}> feste Frist (echte Deadline)</label>
     </div>
     <div class="field"><label for="f-notiz">Notiz</label><textarea id="f-notiz" name="notiz">${esc(t.notiz)}</textarea></div>
+    ${id ? `<div class="field"><span class="flabel">Dokumente</span>${docs.filter(d => d.taskId === id).map(docRow).join('') || '<div class="empty">Noch keine Dateien angehängt.</div>'}
+      <button type="button" class="btn sec small" data-attach="${id}" style="align-self:flex-start;margin-top:4px">+ Datei anhängen</button></div>` : '<div style="font-size:12px;color:var(--muted);margin-bottom:8px">Dateien kannst du nach dem Speichern anhängen.</div>'}
     <div class="sheet-actions">
       <div>${id ? `<button type="button" class="btn danger" data-del="${id}">Löschen</button>` : ''}</div>
       <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="close">Abbrechen</button><button class="btn" type="submit">Speichern</button></div>
@@ -588,9 +593,9 @@ function setupCombo(id, options, multi) {
 function plusMenu() {
   openSheet(`<h2>Neu erfassen</h2><div class="optlist">
     <button class="opt" data-action="new-task">${ico('aufgaben')}<div><div style="font-weight:600">Aufgabe oder Frage</div><div class="s">Mit Status, Priorität, Thema und Ziel</div></div></button>
-    <button class="opt" disabled>${ico('dokumente')}<div><div style="font-weight:600">Dokument oder Foto</div><div class="s">kommt in Etappe 3</div></div></button>
+    <button class="opt" data-action="new-doc">${ico('dokumente')}<div><div style="font-weight:600">Dokument oder Foto</div><div class="s">Datei hochladen oder Foto aufnehmen</div></div></button>
     <button class="opt" data-action="new-contact">${ico('kontakte')}<div><div style="font-weight:600">Kontakt</div><div class="s">Name oder Firma, Telefon, E-Mail</div></div></button>
-    <button class="opt" disabled>${ico('kosten')}<div><div style="font-weight:600">Materialkauf</div><div class="s">kommt in Etappe 5</div></div></button>
+    <button class="opt" disabled>${ico('kosten')}<div><div style="font-weight:600">Materialkauf</div><div class="s">kommt in Etappe 6</div></div></button>
   </div><div class="sheet-actions"><span></span><button class="btn sec" data-action="close">Schließen</button></div>`);
 }
 
@@ -639,6 +644,7 @@ function contactDetail(id) {
     <div style="font-size:14px;color:var(--muted);margin:2px 0 14px">${esc([c.name && c.firma ? c.firma : '', c.rolle].filter(Boolean).join(' · '))}</div>
     ${rows ? `<div class="list" style="margin-bottom:12px">${rows}</div>` : `<div class="empty" style="margin-bottom:12px">Noch keine Kontaktdaten – über „Bearbeiten“ ergänzen.</div>`}
     ${ts.length ? `<button class="opt" data-contact-tasks="${c.id}" style="width:100%">${ico('aufgaben')}<div style="flex:1"><div style="font-weight:600">Aufgaben anzeigen</div><div class="s">${nOpen} offen${nDone ? ' · ' + nDone + ' erledigt' : ''}</div></div><span class="carrow">›</span></button>` : ''}
+    ${(() => { const nd = docs.filter(d => splitList(d.kontakt).includes(cName(c))).length; return nd ? `<button class="opt" data-contact-docs="${c.id}" style="width:100%;margin-top:8px">${ico('dokumente')}<div style="flex:1"><div style="font-weight:600">Dokumente anzeigen</div><div class="s">${nd} ${nd === 1 ? 'Datei' : 'Dateien'}</div></div><span class="carrow">›</span></button>` : ''; })()}
     <div class="sheet-actions"><button class="btn sec" data-edit-contact="${c.id}">Bearbeiten</button><button class="btn sec" data-action="close">Schließen</button></div>`);
 }
 function contactForm(id) {
@@ -827,9 +833,197 @@ async function doImport() {
   toast(`Import fertig${skipped ? ` – ${skipped} doppelte übersprungen` : ''}`);
 }
 
+/* ---------- Dokumente & Fotos ---------- */
+const KATEGORIEN = ['Pläne', 'Angebote & Rechnungen', 'Behörde & Nachweise', 'Fotos', 'Sonstiges'];
+let docFilter = 'alle', docQuery = '', docContactFilter = '';
+const fmtSize = b => b > 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const isImg = type => /^image\//.test(type || '');
+const NONAME = /^(img|dsc|dcim|scan|scanned|image|photo|foto|pxl|whatsapp|screenshot|bildschirmfoto|document|dokument|untitled|unbenannt)?[\s_\-.]*[\d\s_\-.()]*$/i;
+function suggestCategory(name, type) {
+  const n = name.toLowerCase();
+  if (/angebot|rechnung|kostenvoranschlag|auftrag/.test(n)) return 'Angebote & Rechnungen';
+  if (/plan|grundriss|ansicht|schnitt|lageplan|zeichnung/.test(n)) return 'Pläne';
+  if (/nachweis|bescheid|antrag|genehmigung|statik|bauaufsicht|kfw|bafa|förder|foerder/.test(n)) return 'Behörde & Nachweise';
+  if (isImg(type)) return 'Fotos';
+  return 'Sonstiges';
+}
+function titleFromName(name) {
+  const base = name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim();
+  return NONAME.test(base) ? '' : base;
+}
+async function compressImage(file, maxSide, quality) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * scale); cv.height = Math.round(bmp.height * scale);
+  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  return new Promise(r => cv.toBlob(b => r(b), 'image/jpeg', quality));
+}
+async function prepareFile(file) {           // verkleinert Fotos, erstellt Vorschaubild
+  let blob = file, thumb = '';
+  if (isImg(file.type) && !/svg|gif/.test(file.type)) {
+    try {
+      blob = await compressImage(file, 1600, 0.82);
+      if (blob.size > file.size) blob = file;
+      thumb = await blobToDataURL(await compressImage(file, 200, 0.7));
+    } catch { blob = file; }
+  }
+  return { blob, thumb };
+}
+async function saveDocs(entries, common) {   // entries: [{file, titel, kategorie}]
+  const now = new Date().toISOString(); const saved = [];
+  for (const e of entries) {
+    const { blob, thumb } = await prepareFile(e.file);
+    const fileId = uid();
+    await put('files', { id: fileId, blob });
+    const d = { id: uid(), erstellt: now, datum: todayISO(), titel: e.titel || '', dateiname: e.file.name, typ: blob.type || e.file.type, groesse: blob.size,
+      kategorie: e.kategorie, fileId, thumb, ort: common.ort || '', gewerk: common.gewerk || '', kontakt: common.kontakt || '', notiz: common.notiz || '', taskId: common.taskId || '' };
+    if (!d.titel) { d.titel = [d.kategorie === 'Fotos' ? 'Foto' : d.kategorie.split(' ')[0], splitList(d.kontakt)[0], new Date().toLocaleDateString('de-DE')].filter(Boolean).join(' '); d.ohneTitel = true; }
+    await put('docs', d); saved.push(d);
+  }
+  await loadData(); return saved;
+}
+const docLabel = d => d.titel || d.dateiname || 'Dokument';
+function docIcon(d) {
+  if (d.thumb) return `<img src="${d.thumb}" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:8px;flex:none">`;
+  const pdf = /pdf/.test(d.typ || '');
+  return `<div style="width:44px;height:44px;border-radius:8px;background:${pdf ? '#FDECEA' : 'var(--line2)'};color:${pdf ? 'var(--danger)' : 'var(--muted)'};display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex:none">${pdf ? 'PDF' : esc(((d.dateiname || '').split('.').pop() || 'DOC').slice(0, 4).toUpperCase())}</div>`;
+}
+function docRow(d) {
+  const meta = [d.kategorie, fmtDate(d.datum), d.groesse ? fmtSize(d.groesse) : '', d.kontakt].filter(Boolean).join(' · ');
+  return `<div class="row" style="align-items:center;cursor:pointer" data-doc="${d.id}">${docIcon(d)}<div class="body"><div class="title">${esc(docLabel(d))}${d.ohneTitel ? ' <span class="tag bearb">ohne Titel</span>' : ''}</div><div class="meta">${esc(meta)}</div></div><span class="carrow">›</span></div>`;
+}
+function viewDokumente() {
+  const nNo = docs.filter(d => d.ohneTitel).length;
+  const chips = [['alle', 'Alle'], ...KATEGORIEN.map(k => [k, k]), ...(nNo ? [['ohne', `Ohne Titel (${nNo})`]] : [])];
+  $('#view').innerHTML = `<div class="page-head"><div class="page-title">Dokumente</div><button class="btn small" data-action="new-doc">+ Hochladen</button></div>
+    <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#555D69" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
+      <input id="dq" placeholder="Titel, Kontakt, Thema suchen" aria-label="Dokumente durchsuchen" value="${esc(docQuery)}"></label>
+    <div class="chips">${chips.map(([k, l]) => `<button class="chip ${docFilter === k ? 'on' : ''}" data-dfilter="${esc(k)}">${esc(l)}</button>`).join('')}</div>
+    ${docContactFilter ? `<div class="filterbar"><span>Kontakt: <b>${esc(docContactFilter)}</b></span><button class="iconbtn" data-action="clear-dcfilter" aria-label="Kontaktfilter entfernen" style="width:32px;height:32px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>` : ''}
+    <div id="doclist"></div>`;
+  $('#dq').addEventListener('input', e => { docQuery = e.target.value; renderDocList(); });
+  renderDocList();
+}
+function renderDocList() {
+  const q = docQuery.trim().toLowerCase();
+  const list = docs.filter(d => (docFilter === 'alle' || (docFilter === 'ohne' ? d.ohneTitel : d.kategorie === docFilter))
+    && (!docContactFilter || splitList(d.kontakt).includes(docContactFilter))
+    && (!q || [d.titel, d.dateiname, d.kontakt, d.gewerk, d.ort, d.notiz, d.kategorie].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || (b.erstellt || '').localeCompare(a.erstellt || ''));
+  $('#doclist').innerHTML = list.length ? `<div class="list">${list.map(docRow).join('')}</div>`
+    : `<div class="empty" style="padding:16px 0">${docs.length ? 'Keine passenden Dokumente.' : 'Noch keine Dokumente. Über „+ Hochladen“ legst du Pläne, Angebote oder Fotos ab.'}</div>`;
+}
+
+/* Hochladen */
+function pickFiles(camera, preset) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = !camera;
+  inp.accept = camera ? 'image/*' : 'image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.txt';
+  if (camera) inp.setAttribute('capture', 'environment');
+  inp.className = 'sr'; document.body.appendChild(inp);
+  inp.onchange = () => { const files = [...inp.files]; inp.remove(); if (files.length) uploadSheet(files, preset || {}); };
+  inp.click();
+}
+function uploadChoice(preset) {
+  window._uploadPreset = preset || {};
+  openSheet(`<h2>Dokument oder Foto</h2><div class="optlist">
+    <button class="opt" data-action="pick-files">${ico('dokumente')}<div><div style="font-weight:600">Datei auswählen</div><div class="s">PDF, Fotos, Office-Dateien – auch mehrere</div></div></button>
+    <button class="opt" data-action="pick-camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><div><div style="font-weight:600">Foto aufnehmen</div><div class="s">Kamera öffnen</div></div></button>
+  </div><div class="sheet-actions"><span></span><button class="btn sec" data-action="close">Abbrechen</button></div>`);
+}
+function uploadSheet(files, preset) {
+  const entries = files.map(f => ({ file: f, titel: titleFromName(f.name), kategorie: suggestCategory(f.name, f.type) }));
+  window._upload = { entries, preset };
+  const catSel = (i, v) => `<select data-ucat="${i}" aria-label="Kategorie" style="border:1px solid #D5D9E0;border-radius:10px;padding:8px;min-height:40px;background:#fff;font-size:14px">${KATEGORIEN.map(k => `<option ${k === v ? 'selected' : ''}>${k}</option>`).join('')}</select>`;
+  openSheet(`<h2>${files.length === 1 ? 'Datei ablegen' : files.length + ' Dateien ablegen'}</h2>
+    <div class="list" style="margin-bottom:12px">${entries.map((e, i) => `<div class="row" style="flex-wrap:wrap">
+      <div style="flex:1;min-width:180px"><input data-utitle="${i}" value="${esc(e.titel)}" placeholder="${esc(e.file.name)}" aria-label="Titel" style="width:100%;border:1px solid ${e.titel ? '#D5D9E0' : 'var(--warn-line)'};background:${e.titel ? '#fff' : 'var(--warn-bg)'};border-radius:10px;padding:8px 10px;min-height:40px;font-size:15px">
+      <div class="meta" style="margin-top:4px">${esc(e.file.name)} · ${fmtSize(e.file.size)}${e.titel ? '' : ' · Titel optional – sonst automatisch'}</div></div>${catSel(i, e.kategorie)}</div>`).join('')}</div>
+    <details style="margin-bottom:8px"><summary style="cursor:pointer;font-weight:600;font-size:14px;padding:6px 0">Weitere Angaben (optional, für alle Dateien)</summary>
+      <div class="field" style="margin-top:8px"><label for="u-kontakt">Kontakt</label>${combo('u-kontakt', 'kontakt', preset.kontakt || '', 'Hinzufügen …', true)}</div>
+      <div class="field"><label for="u-gewerk">Gewerk/Thema</label>${combo('u-gewerk', 'gewerk', '', 'Hinzufügen …', true)}</div>
+      <div class="field"><label for="u-ort">Ort</label>${combo('u-ort', 'ort', '', 'Hinzufügen …', true)}</div>
+      <div class="field"><label for="u-notiz">Notiz</label><textarea id="u-notiz"></textarea></div>
+    </details>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Fotos werden zum Speichern automatisch verkleinert.</div>
+    <div class="sheet-actions"><span></span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Abbrechen</button><button class="btn" data-action="save-upload">Speichern</button></div></div>`);
+  setupCombo('u-kontakt', uniq([...contacts.map(cName), ...tasks.flatMap(x => splitList(x.kontakt))]), true);
+  setupCombo('u-gewerk', uniq([...GEWERKE, ...tasks.flatMap(x => splitList(x.gewerk))]), true);
+  setupCombo('u-ort', uniq([...ORTE, ...tasks.flatMap(x => splitList(x.ort))]), true);
+}
+async function saveUpload() {
+  const u = window._upload; if (!u) return;
+  document.querySelectorAll('#sheet .multi').forEach(m => m.flush && m.flush());
+  u.entries.forEach((e, i) => { e.titel = $(`[data-utitle="${i}"]`).value.trim(); e.kategorie = $(`[data-ucat="${i}"]`).value; });
+  const val = n => (document.querySelector(`#sheet input[type=hidden][name=${n}]`) || {}).value || '';
+  const btn = $('[data-action=save-upload]'); btn.disabled = true; btn.textContent = 'Speichere …';
+  try {
+    const saved = await saveDocs(u.entries, { kontakt: val('kontakt'), gewerk: val('gewerk'), ort: val('ort'), notiz: ($('#u-notiz') || {}).value || '', taskId: u.preset.taskId || '' });
+    window._upload = null; closeSheet();
+    if (u.preset.taskId) taskForm(u.preset.taskId); else { location.hash = '#/dokumente'; render(); }
+    toast(saved.length === 1 ? 'Gespeichert' : saved.length + ' Dateien gespeichert');
+  } catch (err) { btn.disabled = false; btn.textContent = 'Speichern'; toast('Speichern fehlgeschlagen: ' + (err.message || err)); }
+}
+
+/* Anzeigen, Teilen, Bearbeiten */
+async function getFileBlob(d) { if (!d.fileId) return null; const f = await tx('files', 'readonly', s => s.get(d.fileId)); return f && f.blob; }
+async function docDetail(id) {
+  const d = docs.find(x => x.id === id); if (!d) return;
+  const blob = await getFileBlob(d);
+  const url = blob ? URL.createObjectURL(blob) : '';
+  const task = d.taskId ? tasks.find(t => t.id === d.taskId) : null;
+  const info = [['Kategorie', d.kategorie], ['Datum', fmtDate(d.datum)], ['Datei', (d.dateiname || '') + (d.groesse ? ' · ' + fmtSize(d.groesse) : '')], ['Kontakt', d.kontakt], ['Thema', d.gewerk], ['Ort', d.ort], ['Aufgabe', task ? task.titel : ''], ['Notiz', d.notiz]]
+    .filter(([, v]) => v).map(([l, v]) => `<div class="crow"><span class="clabel">${l}</span><span class="cval">${esc(v)}</span></div>`).join('');
+  openSheet(`<h2>${esc(docLabel(d))}</h2>
+    ${!blob ? '<div class="card" style="background:var(--warn-bg);border-color:var(--warn-line);font-size:13px">Die Datei selbst ist auf diesem Gerät nicht vorhanden (z. B. nach einer „Daten“-Sicherung). Mit einer „Komplett“-Sicherung kommt sie zurück.</div>'
+      : isImg(d.typ) ? `<img src="${url}" alt="${esc(docLabel(d))}" style="width:100%;max-height:50vh;object-fit:contain;border-radius:10px;background:var(--line2);margin-bottom:12px">` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      ${blob ? `<a class="btn small" href="${url}" target="_blank" rel="noopener">Öffnen</a><button class="btn sec small" data-doc-share="${d.id}">Teilen / Speichern</button>` : ''}
+    </div>
+    <div class="list" style="margin-bottom:8px">${info}</div>
+    <div class="sheet-actions"><button class="btn sec" data-edit-doc="${d.id}">Bearbeiten</button><button class="btn sec" data-action="close">Schließen</button></div>`);
+}
+async function shareDoc(id) {
+  const d = docs.find(x => x.id === id); const blob = d && await getFileBlob(d); if (!blob) return;
+  const ext = (d.dateiname || '').includes('.') ? d.dateiname.split('.').pop() : (isImg(d.typ) ? 'jpg' : 'pdf');
+  const name = (docLabel(d).replace(/[\\/:*?"<>|]/g, '').trim() || 'Dokument') + '.' + (isImg(d.typ) && blob.type === 'image/jpeg' ? 'jpg' : ext);
+  const file = new File([blob], name, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: docLabel(d) }); } catch {} return; }
+  const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+function docForm(id) {
+  const d = docs.find(x => x.id === id); if (!d) return;
+  openSheet(`<h2>Dokument bearbeiten</h2><form id="docForm">
+    <div class="field"><label for="d-titel">Titel</label><input id="d-titel" name="titel" value="${esc(d.titel)}"></div>
+    <div class="grid2"><div class="field"><label for="d-kat">Kategorie</label><select id="d-kat" name="kategorie">${KATEGORIEN.map(k => `<option ${k === d.kategorie ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+      <div class="field"><label for="d-datum">Datum</label><input id="d-datum" name="datum" type="date" value="${esc(d.datum)}"></div></div>
+    <div class="field"><label for="d-kontakt">Kontakt</label>${combo('d-kontakt', 'kontakt', d.kontakt, 'Hinzufügen …', true)}</div>
+    <div class="field"><label for="d-gewerk">Gewerk/Thema</label>${combo('d-gewerk', 'gewerk', d.gewerk, 'Hinzufügen …', true)}</div>
+    <div class="field"><label for="d-ort">Ort</label>${combo('d-ort', 'ort', d.ort, 'Hinzufügen …', true)}</div>
+    <div class="field"><label for="d-task">Aufgabe</label><select id="d-task" name="taskId"><option value="">– keine –</option>${tasks.filter(t => isOpen(t) || t.id === d.taskId).sort((a, b) => a.titel.localeCompare(b.titel, 'de')).map(t => `<option value="${t.id}" ${t.id === d.taskId ? 'selected' : ''}>${esc(t.titel)}</option>`).join('')}</select></div>
+    <div class="field"><label for="d-notiz">Notiz</label><textarea id="d-notiz" name="notiz">${esc(d.notiz)}</textarea></div>
+    <div class="sheet-actions"><button type="button" class="btn danger" data-del-doc="${d.id}">Löschen</button>
+      <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-doc="${d.id}">Abbrechen</button><button class="btn" type="submit">Speichern</button></div></div></form>`);
+  setupCombo('d-kontakt', uniq([...contacts.map(cName), ...tasks.flatMap(x => splitList(x.kontakt))]), true);
+  setupCombo('d-gewerk', uniq([...GEWERKE, ...tasks.flatMap(x => splitList(x.gewerk))]), true);
+  setupCombo('d-ort', uniq([...ORTE, ...tasks.flatMap(x => splitList(x.ort))]), true);
+  $('#docForm').addEventListener('submit', async e => {
+    e.preventDefault(); document.querySelectorAll('#docForm .multi').forEach(m => m.flush && m.flush());
+    const f = new FormData(e.target); const titel = f.get('titel').trim();
+    Object.assign(d, { titel, ohneTitel: !titel ? d.ohneTitel : false, kategorie: f.get('kategorie'), datum: f.get('datum') || d.datum,
+      kontakt: splitList(f.get('kontakt')).join(', '), gewerk: splitList(f.get('gewerk')).join(', '), ort: splitList(f.get('ort')).join(', '), taskId: f.get('taskId'), notiz: f.get('notiz').trim() });
+    await put('docs', d); await loadData(); docDetail(d.id); if (route() === 'dokumente') renderDocList(); toast('Gespeichert');
+  });
+}
+async function deleteDoc(id) {
+  const d = docs.find(x => x.id === id); if (!d) return;
+  if (!confirm(`„${docLabel(d)}“ wirklich löschen? Die Datei ist danach weg (außer in einer Komplett-Sicherung).`)) return;
+  if (d.fileId) await del('files', d.fileId);
+  await del('docs', id); await loadData(); closeSheet(); render(); toast('Gelöscht');
+}
+
 /* ---------- Mehr / Platzhalter ---------- */
 function viewMehr() {
-  const items = [['kontakte','Kontakte',''],['zeitplan','Zeitplan','Etappe 4'],['kosten','Kosten','Etappe 5']];
+  const items = [['grundriss','Grundriss & Einrichtung','Etappe 4'],['kontakte','Kontakte',''],['zeitplan','Zeitplan','Etappe 5'],['kosten','Kosten','Etappe 6']];
   $('#view').innerHTML = `<div class="page-title">Mehr</div><div class="card menu" style="padding:0">${items.map(([k, l, s]) => `<a href="#/${k}"><span style="display:flex;gap:12px;align-items:center">${ico(k).replace('<svg', '<svg width="20" height="20"')}${l}</span><span class="soon">${s ? 'kommt in ' + s : '›'}</span></a>`).join('')}</div>`;
 }
 function viewSoon(title, text) {
@@ -939,22 +1133,35 @@ function viewAnleitung() {
     <li>Verknüpft wird über den Namen: Steht in einer Aufgabe bei „Kontakt“ z. B. „Anika“, gehört sie zum Kontakt „Anika“. Benennst du einen Kontakt um, ändert die App den Namen auch in den Aufgaben.</li></ul>
   <h3>Excel-Import</h3>
   <p>Unter <b>Einstellungen → Excel-Import</b> wählst du die vorbereitete Excel-Datei. Die App liest die Reiter Aufgaben, Kontakte, Zeitplan, Meilensteine und Kostenschätzung anhand der Spaltenüberschriften und zeigt vorher an, was sie gefunden hat. Mehrere Einträge in einer Zelle mit Komma trennen. Am besten vorher „Daten sichern“.</p>
+  <h3>Dokumente und Fotos</h3><ul>
+    <li>Über <b>＋ → Dokument oder Foto</b> (oder „+ Hochladen“ im Reiter Dokumente) wählst du eine oder mehrere Dateien aus oder machst direkt ein Foto.</li>
+    <li>Pflicht ist nur die Datei. Den Titel nimmt die App aus dem Dateinamen, die Kategorie schlägt sie vor (z. B. „Angebot“ im Namen → Angebote &amp; Rechnungen). Bei Namen wie „Scan_0012“ vergibt sie einen Titel aus Kategorie, Kontakt und Datum und markiert das Dokument mit „ohne Titel“ – über den gleichnamigen Filter findest du solche später.</li>
+    <li>Fotos werden automatisch verkleinert, damit der Speicher nicht vollläuft.</li>
+    <li>In einer Aufgabe hängst du Dateien mit <b>„+ Datei anhängen“</b> an; beim Kontakt zeigt „Dokumente anzeigen“ alle Dateien mit diesem Kontakt.</li>
+    <li>„Öffnen“ zeigt die Datei, „Teilen / Speichern“ schickt sie z. B. per Mail oder speichert sie.</li></ul>
   <h3>Sicherung – wichtig!</h3>
   <p>Alle Daten liegen nur in diesem Browser auf diesem Gerät. Wird der Browserspeicher gelöscht, sind sie weg. Deshalb unter <b>Einstellungen</b> regelmäßig <b>„Daten sichern“</b> und die Datei z. B. in der Cloud oder auf dem PC ablegen. Die Startseite erinnert dich, wenn die letzte Sicherung zu lange her ist.</p>
   <p>Mit <b>„Wiederherstellen“</b> lädst du eine Sicherung – auch auf einem anderen Gerät. Achtung: Die aktuellen Daten werden dabei ersetzt.</p>
   <h3>Was noch kommt</h3><ul>
-    <li>Etappe 3: Dokumente und Fotos</li><li>Etappe 4: Zeitplan mit Gantt</li><li>Etappe 5: Kosten und Materialkäufe</li></ul>
+    <li>Etappe 4: Grundriss &amp; Einrichtung – Steckdosen, Leitungen, später Möbel</li><li>Etappe 5: Zeitplan mit Gantt</li><li>Etappe 6: Kosten und Materialkäufe</li></ul>
   </div>`;
 }
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
   if (el.dataset.status) return statusMenu(el.dataset.status);
   if (el.dataset.contact) return contactDetail(el.dataset.contact);
+  if (el.dataset.doc) return docDetail(el.dataset.doc);
+  if (el.dataset.dfilter) { docFilter = el.dataset.dfilter; return viewDokumente(); }
+  if (el.dataset.docShare) return shareDoc(el.dataset.docShare);
+  if (el.dataset.editDoc) return docForm(el.dataset.editDoc);
+  if (el.dataset.delDoc) return deleteDoc(el.dataset.delDoc);
+  if (el.dataset.attach) { const t = tasks.find(x => x.id === el.dataset.attach); return uploadChoice({ taskId: el.dataset.attach, kontakt: t ? t.kontakt : '' }); }
+  if (el.dataset.contactDocs) { const c = contacts.find(x => x.id === el.dataset.contactDocs); docContactFilter = c ? cName(c) : ''; docFilter = 'alle'; docQuery = ''; closeSheet(); location.hash = '#/dokumente'; if (route() === 'dokumente') render(); return; }
   if (el.dataset.contactTasks) { const c = contacts.find(x => x.id === el.dataset.contactTasks); contactFilter = c ? cName(c) : ''; filter = 'offen'; query = ''; closeSheet(); location.hash = '#/aufgaben'; if (route() === 'aufgaben') render(); return; }
   if (el.dataset.cfilter) { contactStarOnly = el.dataset.cfilter === 'stern'; return viewKontakte(); }
   if (el.dataset.star) {
@@ -985,6 +1192,11 @@ document.addEventListener('click', async e => {
     case 'install-hide': await setSetting('installHidden', true); return render();
     case 'new-task': return taskForm(null);
     case 'new-contact': return contactForm(null);
+    case 'new-doc': return uploadChoice({});
+    case 'pick-files': return pickFiles(false, window._uploadPreset);
+    case 'pick-camera': return pickFiles(true, window._uploadPreset);
+    case 'save-upload': return saveUpload();
+    case 'clear-dcfilter': docContactFilter = ''; return viewDokumente();
     case 'import': return $('#importInput').click();
     case 'do-import': return doImport();
     case 'close': return closeSheet();
@@ -1007,7 +1219,7 @@ document.addEventListener('keydown', e => {
   if (openList) { openList.hidden = true; return; }
   if ($('#sheetBg').classList.contains('open')) closeSheet();
 });
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => { closeSheet(); render(); });
 
 /* ---------- Start ---------- */
 (async function init() {
