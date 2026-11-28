@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.8.0 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.9.0 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -195,6 +195,16 @@ a.crow .cval{color:var(--accent)}
 .krow .track{height:8px;background:#E9ECF0;border-radius:4px;overflow:hidden;margin:6px 0 2px}
 .krow .fill{height:8px;background:var(--accent)}
 .krow .fill.over{background:var(--danger)}
+.kdet:last-of-type{}
+.kdet{border-bottom:1px solid var(--line2)}
+.kdet>summary{list-style:none;cursor:pointer;border-bottom:0}
+.kdet>summary::-webkit-details-marker{display:none}
+.kdet>summary .kh>div:first-child::before{content:'▸';display:inline-block;width:14px;color:var(--muted);transition:transform .15s}
+.kdet[open]>summary .kh>div:first-child::before{transform:rotate(90deg)}
+.kdet.k2{margin-left:14px;border-bottom:0;border-top:1px solid var(--line2)}
+.kpos{margin:4px 0 10px 14px;padding:0 10px}
+.klinked{margin:4px 0 10px 14px;padding:0 10px;border-left:3px solid var(--accent-soft)}
+@media (max-width:600px){.kdet.k2{margin-left:8px}.kpos,.klinked{margin-left:4px;padding:0 8px}}
 @media (max-width:600px){.ktiles{grid-template-columns:1fr 1fr}.ktiles .ktile:first-child{grid-column:1/-1}.knum{font-size:20px}}
 .bignum{font-size:34px;font-weight:700;color:var(--accent);line-height:1.1}
 .prog{display:flex;align-items:center;gap:10px;margin:6px 0}
@@ -290,7 +300,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.8.0';
+const APP_VERSION = '0.9.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -846,6 +856,7 @@ function normStatus(v, warn) {
   if (s.startsWith('erledigt') || s === 'fertig' || s === 'abgeschlossen') return 'erledigt';
   warn.add(`Unbekannter Status „${str(v)}“ → als „offen“ übernommen`); return 'offen';
 }
+const IMPORT_AREAS = [['tasks', 'Aufgaben und Fragen'], ['contacts', 'Kontakte'], ['phases', 'Zeitplan (Phasen)'], ['milestones', 'Meilensteine'], ['estimates', 'Kostenschätzung']];
 function buildImport(sheets) {
   const warn = new Set(), now = new Date().toISOString();
   const find = name => sheets[Object.keys(sheets).find(k => k.toLowerCase().includes(name))];
@@ -871,8 +882,11 @@ function buildImport(sheets) {
     .filter(p => p.startPlan || p.endePlan || p.startIst || p.endeIst || str(p.status) !== 'offen');   // Hinweis-Zeilen ohne Daten überspringen
   const newMilestones = sheetObjects(find('meilenstein')).filter(o => str(pick(o, 'Meilenstein'))).map(o => ({ id: uid(), name: str(pick(o, 'Meilenstein')),
     datum: parseZiel(pick(o, 'Datum')), status: str(pick(o, 'Status')) || 'geplant', details: str(pick(o, 'Details')) }));
-  const newEstimates = sheetObjects(find('kosten')).filter(o => str(pick(o, 'Bezeichnung'))).map(o => ({ id: uid(), kg: str(pick(o, 'Kostengruppe', 'KG')),
-    bezeichnung: str(pick(o, 'Bezeichnung')), netto: Number(pick(o, 'Netto (€)', 'Netto', 'Betrag')) || 0 }));
+  const num = v => { const n = Number(v); return isFinite(n) && String(v).trim() !== '' ? n : null; };
+  const newEstimates = sheetObjects(find('kosten')).filter(o => str(pick(o, 'Position', 'Bezeichnung'))).map(o => ({ id: uid(), kg: str(pick(o, 'Kostengruppe', 'KG')),
+    bereich: str(pick(o, 'Bereich')), unterpunkt: str(pick(o, 'Unterpunkt')), bezeichnung: str(pick(o, 'Position', 'Bezeichnung')), hinweis: str(pick(o, 'Hinweis')),
+    menge: num(pick(o, 'Menge')), einheit: str(pick(o, 'Einheit')), ep: num(pick(o, 'EP netto (€)', 'EP (€)', 'EP')),
+    netto: Number(pick(o, 'Netto (€)', 'Netto', 'Betrag')) || 0, richtwert: num(pick(o, 'Nicht angesetzt (€)', 'Richtwert')) }));
   // Kontakt-Namen aus Aufgaben, die (noch) keinen Kontakt haben
   const known = new Set(newContacts.map(cName));
   const missing = uniq(newTasks.flatMap(t => splitList(t.kontakt)).filter(n => !known.has(n)));
@@ -886,7 +900,7 @@ async function startImport(file) {
   let imp;
   try { imp = buildImport(await readXlsx(file)); }
   catch (err) { toast('Import nicht möglich: ' + err.message); return; }
-  if (!imp.tasks.length && !imp.contacts.length) { toast('In der Datei wurden keine Aufgaben oder Kontakte gefunden.'); return; }
+  if (!IMPORT_AREAS.some(([k]) => imp[k].length)) { toast('In der Datei wurden keine passenden Reiter gefunden.'); return; }
   const done = imp.tasks.filter(t => t.status === 'erledigt').length;
   const line = (n, l) => n ? `<li><b>${n}</b> ${l}</li>` : '';
   const hasData = tasks.length || contacts.length;
@@ -897,8 +911,10 @@ async function startImport(file) {
       ${line(imp.tasks.length, `Aufgaben und Fragen (davon ${done} erledigt)`)}${line(imp.contacts.length, 'Kontakte')}
       ${line(imp.phases.length, 'Phasen (Zeitplan)')}${line(imp.milestones.length, 'Meilensteine')}${line(imp.estimates.length, 'Positionen Kostenschätzung')}</ul>
     ${imp.warn.length ? `<div class="card" style="background:var(--warn-bg);border-color:var(--warn-line);font-size:13px;line-height:1.5">${imp.warn.map(esc).join('<br>')}</div>` : ''}
+    <div class="flabel" style="margin:8px 0">Was soll übernommen werden?</div>
+    <div style="margin-bottom:8px">${IMPORT_AREAS.filter(([k]) => imp[k].length).map(([k, l]) => `<label class="inline"><input type="checkbox" name="impArea" value="${k}" checked> ${l} (${imp[k].length})</label>`).join('')}</div>
     ${hasData ? `<div class="flabel" style="margin:8px 0">In der App sind schon ${tasks.length} Aufgaben und ${contacts.length} Kontakte.</div>
-      <label class="inline"><input type="radio" name="impmode" value="replace" checked> Ersetzen – vorhandene Aufgaben, Kontakte und Zeitplan löschen</label>
+      <label class="inline"><input type="radio" name="impmode" value="replace" checked> Ersetzen – vorhandene Einträge der angehakten Bereiche löschen</label>
       <label class="inline"><input type="radio" name="impmode" value="add"> Hinzufügen – gleiche Titel/Namen werden übersprungen</label>
       <div style="font-size:12px;color:var(--muted);margin:6px 0 4px">Tipp: Vorher „Daten sichern“, dann kannst du jederzeit zurück.</div>` : ''}
     <div class="sheet-actions"><span></span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Abbrechen</button><button class="btn" data-action="do-import">Importieren</button></div></div>`);
@@ -906,17 +922,19 @@ async function startImport(file) {
 async function doImport() {
   const imp = window._import; if (!imp) return;
   const mode = document.querySelector('input[name=impmode]:checked')?.value || 'replace';
-  const stores = { tasks: imp.tasks, contacts: imp.contacts, phases: imp.phases, milestones: imp.milestones, estimates: imp.estimates };
+  const areas = [...document.querySelectorAll('input[name=impArea]:checked')].map(i => i.value);
+  if (!areas.length) { toast('Bitte mindestens einen Bereich anhaken'); return; }
+  const stores = {}; areas.forEach(k => stores[k] = imp[k]);
   let skipped = 0;
   for (const [s, recs] of Object.entries(stores)) {
-    if (mode === 'replace') { if (recs.length || ['tasks', 'contacts'].includes(s)) { await clearStore(s); await new Promise(r => setTimeout(r, 5)); } }
+    if (mode === 'replace') { if (recs.length) { await clearStore(s); await new Promise(r => setTimeout(r, 5)); } }
     let existing = mode === 'add' ? await getAll(s) : [];
     const key = s === 'tasks' ? (x => x.titel) : s === 'contacts' ? cName : (x => x.name || x.bezeichnung);
     const have = new Set(existing.map(key));
     for (const r of recs) { if (mode === 'add' && have.has(key(r))) { skipped++; continue; } await put(s, r); }
   }
   window._import = null;
-  await loadData(); closeSheet(); location.hash = '#/start'; render();
+  await loadData(); closeSheet(); location.hash = areas.length === 1 && areas[0] === 'estimates' ? '#/kosten' : '#/start'; render();
   toast(`Import fertig${skipped ? ` – ${skipped} doppelte übersprungen` : ''}`);
 }
 
@@ -927,7 +945,7 @@ const DUP_KEYS = {
   contacts: c => low(cName(c)),
   phases: p => low(p.name),
   milestones: m => low(m.name) + '|' + (m.datum || ''),
-  estimates: e => low(e.kg) + '|' + low(e.bezeichnung) + '|' + (Number(e.netto) || 0)
+  estimates: e => low(e.kg) + '|' + low(e.unterpunkt) + '|' + low(e.bezeichnung) + '|' + (Number(e.netto) || 0)
 };
 const DUP_LABEL = { tasks: 'Aufgaben/Fragen', contacts: 'Kontakte', phases: 'Phasen', milestones: 'Meilensteine', estimates: 'Positionen Kostenschätzung' };
 const dupName = (s, r) => s === 'tasks' ? r.titel : s === 'contacts' ? cName(r) : s === 'estimates' ? r.bezeichnung : r.name;
@@ -1817,28 +1835,55 @@ let estimates = [], offers = [], expenses = [], kostenView = 'uebersicht', offer
 const MWST = 1.19;
 const OSTATI = ['angefragt', 'erhalten', 'beauftragt', 'abgelehnt', 'ersetzt'];
 const EARTEN = ['Rechnung', 'Abschlag', 'Materialkauf'];
-const KG_DEFAULT = [['KG 100', 'Grundstück'], ['KG 200', 'Herrichten und Erschließung'], ['KG 300', 'Bauwerk – Baukonstruktion'], ['KG 400', 'Bauwerk – Technische Anlagen'],
-  ['KG 500', 'Außenanlagen'], ['KG 600', 'Ausstattung'], ['KG 700', 'Baunebenkosten']];
 const eur = (n, dec) => { n = Number(n) || 0; const d = dec ?? (Math.abs(n) >= 10000 ? 0 : 2); return n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR', minimumFractionDigits: d, maximumFractionDigits: d }); };
 const parseEuro = v => { let s = String(v || '').replace(/[€\s]/g, ''); if (!s) return null; if (s.includes(',') || /^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); const n = Number(s); return isFinite(n) ? Math.round(n * 100) / 100 : null; };
 const estBrutto = e => Math.round((Number(e.netto) || 0) * MWST * 100) / 100;
-function kgList() {
-  const m = new Map(KG_DEFAULT);
-  estimates.forEach(e => { if (e.kg && !m.has(e.kg)) m.set(e.kg, e.bezeichnung); else if (e.kg) m.set(e.kg, e.bezeichnung || m.get(e.kg)); });
-  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'de', { numeric: true }));
+const KG_MAIN = { 'KG 100': 'Grundstück', 'KG 200': 'Vorbereitende Maßnahmen', 'KG 300': 'Bauwerk – Baukonstruktion', 'KG 400': 'Bauwerk – Technische Anlagen',
+  'KG 500': 'Außenanlagen', 'KG 600': 'Ausstattung und Kunstwerke', 'KG 700': 'Baunebenkosten', 'KG 800': 'Finanzierung', 'UVG': 'Unvorhergesehenes' };
+const KG_L2 = { 'KG 310': 'Baugrube/Erdbau', 'KG 320': 'Gründung, Unterbau', 'KG 330': 'Außenwände', 'KG 340': 'Innenwände', 'KG 350': 'Decken', 'KG 360': 'Dächer',
+  'KG 370': 'Infrastrukturanlagen', 'KG 380': 'Baukonstruktive Einbauten', 'KG 390': 'Sonstige Maßnahmen für Baukonstruktionen', 'KG 410': 'Abwasser-, Wasser-, Gasanlagen',
+  'KG 420': 'Wärmeversorgungsanlagen', 'KG 430': 'Raumlufttechnische Anlagen', 'KG 440': 'Elektrische Anlagen', 'KG 450': 'Kommunikations- und Sicherheitstechnik',
+  'KG 460': 'Förderanlagen', 'KG 470': 'Nutzungsspezifische Anlagen', 'KG 480': 'Gebäudeautomation', 'KG 490': 'Sonstige Maßnahmen für technische Anlagen',
+  'KG 610': 'Allgemeine Ausstattung', 'KG 620': 'Besondere Ausstattung' };
+function kgParts(code) {
+  const m = /^KG\s*(\d)(\d)(\d)/.exec(code || '');
+  if (!m) return { main: code || '', l2: '' };
+  return { main: `KG ${m[1]}00`, l2: m[2] === '0' ? '' : `KG ${m[1]}${m[2]}0` };
 }
-const kgShort = kg => { const b = (kgList().find(k => k[0] === kg) || [])[1] || ''; return kg ? kg + (b ? ' – ' + b.replace(/\s*\(.*\)$/, '') : '') : ''; };
+const kgSort = (a, b) => (a === 'UVG') - (b === 'UVG') || a.localeCompare(b, 'de', { numeric: true });
+function kgMatch(code, f) {
+  if (f === undefined) return true;
+  code = code || '';
+  if (f === '') return !code;
+  if (!/^KG \d\d\d$/.test(f) || f.endsWith('00')) return kgParts(code).main === f;
+  if (f.endsWith('0')) return kgParts(code).l2 === f;
+  return code === f;
+}
+function kgName(code) {
+  const e = estimates.find(x => x.kg === code && x.bereich);
+  if (e) return e.bereich;
+  if (KG_MAIN[code] || KG_L2[code]) return KG_MAIN[code] || KG_L2[code];
+  const old = estimates.find(x => x.kg === code);           // alte Grob-Schätzung: Bezeichnung = Name
+  return old ? old.bezeichnung.replace(/\s*\(.*\)$/, '') : '';
+}
+const kgLabel = code => code ? code + (kgName(code) ? ' – ' + kgName(code) : '') : '';
+function kgCodes() {                                       // alle bekannten Codes, hierarchisch sortiert
+  const set = new Set(['KG 300', 'KG 400', 'KG 500', 'KG 600', 'KG 700']);
+  [...estimates, ...offers, ...expenses].forEach(x => { if (!x.kg) return; const p = kgParts(x.kg); set.add(p.main); if (p.l2) set.add(p.l2); set.add(x.kg); });
+  return [...set].filter(Boolean).sort(kgSort);
+}
+const kgDepth = c => /^KG \d00$/.test(c) || !/^KG \d\d\d$/.test(c) ? 0 : c.endsWith('0') ? 1 : 2;
 const offerLabel = o => [o.firma, o.leistung].filter(Boolean).join(' – ') || 'Angebot';
 const offerExpenses = o => expenses.filter(x => x.offerId === o.id);
 // Gebunden: beauftragte Angebote (bzw. mehr, wenn die Rechnungen darüber liegen) + Ausgaben ohne Angebot
 function costFigures(filterKg) {
-  const inKg = x => filterKg === undefined || (x.kg || '') === filterKg;
+  const inKg = x => kgMatch(x.kg, filterKg);
   let gebunden = 0, bezahlt = 0;
   offers.filter(o => o.status === 'beauftragt' && inKg(o)).forEach(o => { gebunden += Math.max(Number(o.brutto) || 0, offerExpenses(o).reduce((s, x) => s + (Number(x.brutto) || 0), 0)); });
   expenses.forEach(x => {
     const o = x.offerId ? offers.find(y => y.id === x.offerId && y.status === 'beauftragt') : null;
     const kgOf = o ? (o.kg || '') : (x.kg || '');
-    if (filterKg !== undefined && kgOf !== filterKg) return;
+    if (!kgMatch(kgOf, filterKg)) return;
     if (!o) gebunden += Number(x.brutto) || 0;
     if (x.bezahlt) bezahlt += Number(x.brutto) || 0;
   });
@@ -1861,26 +1906,45 @@ function kostenUebersichtHTML() {
   const eigen = expenses.filter(x => x.eigenleistung).reduce((s, x) => s + (Number(x.brutto) || 0), 0);
   const offen = t.gebunden - t.bezahlt;
   const tile = (l, v, s, attr) => `<div class="card ktile" ${attr || ''}><div class="label">${l}</div><div class="knum">${eur(v, 0)}</div><div class="ks">${s}</div></div>`;
-  const kgs = kgList().map(([kg, name]) => ({ kg, name, ...costFigures(kg) })).filter(r => r.schaetzung || r.gebunden || r.bezahlt);
-  const ohne = costFigures('');
-  if (ohne.gebunden || ohne.bezahlt) kgs.push({ kg: '', name: 'ohne Kostengruppe', ...ohne });
-  const kgRow = r => { const over = r.schaetzung && r.gebunden > r.schaetzung; const w = r.schaetzung ? Math.min(100, Math.round(100 * r.gebunden / r.schaetzung)) : (r.gebunden ? 100 : 0);
-    return `<div class="krow"><div class="kh"><div><b>${esc(r.kg || '–')}</b> ${esc((r.name || '').replace(/\s*\(.*\)$/, ''))}</div><div class="amt">${r.schaetzung ? eur(r.schaetzung, 0) : '–'}</div></div>
+  const head = (code, name, r) => { const over = r.schaetzung && r.gebunden > r.schaetzung; const w = r.schaetzung ? Math.min(100, Math.round(100 * r.gebunden / r.schaetzung)) : (r.gebunden ? 100 : 0);
+    return `<div class="kh"><div><b>${esc(code || '–')}</b> ${esc(name)}</div><div class="amt">${r.schaetzung ? eur(r.schaetzung, 0) : '–'}</div></div>
       <div class="track"><div class="fill ${over ? 'over' : ''}" style="width:${w}%;${r.schaetzung ? '' : 'background:#9AA6B4'}"></div></div>
-      <div class="ks">gebunden ${eur(r.gebunden, 0)} · bezahlt ${eur(r.bezahlt, 0)}${over ? ` · <span style="color:var(--danger);font-weight:600">${eur(r.gebunden - r.schaetzung, 0)} über Schätzung</span>` : ''}</div></div>`; };
+      <div class="ks">gebunden ${eur(r.gebunden, 0)} · bezahlt ${eur(r.bezahlt, 0)}${over ? ` · <span style="color:var(--danger);font-weight:600">${eur(r.gebunden - r.schaetzung, 0)} über Schätzung</span>` : ''}</div>`; };
+  const posRow = e => {
+    const meta = [e.unterpunkt && e.unterpunkt.length > 45 ? e.unterpunkt.slice(0, 42) + ' …' : e.unterpunkt, e.menge ? `${String(e.menge).replace('.', ',')} ${e.einheit || ''} × ${eur(e.ep)}` : '', e.hinweis].filter(Boolean);
+    const kein = !e.netto && e.richtwert;
+    return `<div class="row" style="cursor:pointer;align-items:center" data-est="${e.id}"><div class="body"><div class="title" style="font-size:14px">${esc(e.bezeichnung)}</div>${meta.length ? `<div class="meta">${esc(meta.join(' · ').slice(0, 160))}</div>` : ''}</div>
+      <div class="amt" style="${kein ? 'color:var(--muted);font-weight:400;font-size:12px;text-align:right' : ''}">${kein ? 'nicht angesetzt<br>Richtwert ' + eur(e.richtwert * MWST, 0) : eur(estBrutto(e), 0)}</div></div>`; };
+  const linkedRows = code => { const os = offers.filter(o => o.status === 'beauftragt' && o.kg === code), xs = expenses.filter(x => x.kg === code && !(x.offerId && offers.some(o => o.id === x.offerId && o.status === 'beauftragt')));
+    if (!os.length && !xs.length) return '';
+    return `<div class="klinked">${os.map(o => `<div class="row" style="cursor:pointer;align-items:center" data-offer="${o.id}"><div class="body"><div class="title" style="font-size:14px">Angebot ${esc(offerLabel(o))}</div><div class="meta">beauftragt</div></div><div class="amt">${eur(o.brutto, 0)}</div></div>`).join('')}
+      ${xs.map(x => `<div class="row" style="align-items:center"><div class="body" data-expense="${x.id}"><div class="title" style="font-size:14px">${esc(x.titel || x.art)}</div><div class="meta">${esc(x.art)} · ${esc(fmtDate(x.datum))}</div></div><div class="amt">${eur(x.brutto, 0)}</div></div>`).join('')}</div>`; };
+  const codes = kgCodes();
+  const mains = codes.filter(c => kgDepth(c) === 0).map(c => ({ c, r: costFigures(c) })).filter(m => m.r.schaetzung || m.r.gebunden || m.r.bezahlt || estimates.some(e => kgMatch(e.kg, m.c)));
+  const ohne = costFigures('');
+  const sub = main => {
+    const l2s = codes.filter(c => kgDepth(c) === 1 && kgParts(c).main === main);
+    const direct = estimates.filter(e => (e.kg || '') === main || (kgParts(e.kg).main === main && !kgParts(e.kg).l2));
+    let html = direct.length ? `<div class="list kpos">${direct.map(posRow).join('')}</div>` : '';
+    html += linkedRows(main);
+    html += l2s.map(l2 => { const r = costFigures(l2); const pos = estimates.filter(e => e.kg === l2);
+      const l3 = codes.filter(c => kgDepth(c) === 2 && kgParts(c).l2 === l2).map(c => { const p3 = estimates.filter(e => e.kg === c);
+        return `<details class="kdet k2"><summary class="krow">${head(c, kgName(c), costFigures(c))}</summary>${p3.length ? `<div class="list kpos">${p3.map(posRow).join('')}</div>` : ''}${linkedRows(c)}</details>`; }).join('');
+      return `<details class="kdet k2"><summary class="krow">${head(l2, kgName(l2), r)}</summary>${pos.length ? `<div class="list kpos">${pos.map(posRow).join('')}</div>` : ''}${linkedRows(l2)}${l3}</details>`; }).join('');
+    return html;
+  };
+  const nPos = estimates.length, nettoSum = estimates.reduce((s, e) => s + (Number(e.netto) || 0), 0);
   return `<div class="ktiles">
       ${tile('Schätzung', t.schaetzung, 'brutto, inkl. 19 % MwSt.')}
       ${tile('Gebunden', t.gebunden, t.schaetzung ? `${pct} % der Schätzung` : 'beauftragt + Ausgaben')}
       ${tile('Bezahlt', t.bezahlt, offen > 0 ? `noch offen: ${eur(offen, 0)}` : 'nichts offen', 'data-kview="ausgaben" style="cursor:pointer"')}
     </div>
     ${eigen ? `<div class="card" style="font-size:14px">Material für Eigenleistung bisher: <b>${eur(eigen)}</b></div>` : ''}
-    <div class="card"><div class="card-head"><div class="label">Nach Kostengruppe (DIN 276)</div></div>
-      ${kgs.length ? kgs.map(kgRow).join('') : '<div class="empty">Noch keine Kostenschätzung. Importiere sie über Einstellungen → Excel-Import oder lege unten Positionen an.</div>'}
-      <div class="ks" style="margin-top:8px">Balken = gebunden im Verhältnis zur Schätzung. Gebunden heißt: beauftragte Angebote und Ausgaben ohne Angebot.</div></div>
-    <div class="card-head" style="margin-top:6px"><div class="group-label" style="margin:0">Kostenschätzung</div><button class="linkbtn" data-action="new-est">+ Position</button></div>
-    ${estimates.length ? `<div class="list">${estimates.slice().sort((a, b) => (a.kg || '').localeCompare(b.kg || '', 'de', { numeric: true })).map(e => `<div class="row" style="cursor:pointer;align-items:center" data-est="${e.id}">
-      <div class="body"><div class="title">${esc(e.kg ? e.kg + ' – ' : '')}${esc(e.bezeichnung)}</div><div class="meta">netto ${eur(e.netto)}${e.hinweis ? ' · ' + esc(e.hinweis) : ''}</div></div><div class="amt">${eur(estBrutto(e))}</div></div>`).join('')}
-      <div class="row" style="align-items:center"><div class="body"><div class="title" style="font-weight:600">Summe brutto</div><div class="meta">netto ${eur(estimates.reduce((s, e) => s + (Number(e.netto) || 0), 0))}</div></div><div class="amt">${eur(t.schaetzung)}</div></div></div>` : ''}`;
+    <div class="card"><div class="card-head"><div class="label">Nach Kostengruppe (DIN 276)</div><button class="linkbtn" data-action="new-est">+ Position</button></div>
+      ${mains.length ? mains.map(({ c, r }) => `<details class="kdet"><summary class="krow">${head(c, kgName(c), r)}</summary>${sub(c)}</details>`).join('') : '<div class="empty">Noch keine Kostenschätzung. Importiere sie über Einstellungen → Excel-Import oder lege Positionen an.</div>'}
+      ${ohne.gebunden || ohne.bezahlt ? `<details class="kdet"><summary class="krow">${head('', 'ohne Kostengruppe', ohne)}</summary>${linkedRows('')}</details>` : ''}
+      ${nPos ? `<div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:10px 0 0;font-size:14px"><div><b>Summe Schätzung</b> <span class="ks">${nPos} Positionen · netto ${eur(nettoSum, 0)}</span></div><div class="amt">${eur(t.schaetzung, 0)}</div></div>` : ''}
+      <div class="ks" style="margin-top:8px">Antippen zum Aufklappen. Balken = gebunden im Verhältnis zur Schätzung. Gebunden heißt: beauftragte Angebote und Ausgaben ohne Angebot.</div></div>`;
 }
 function angeboteHTML() {
   const active = o => ['angefragt', 'erhalten', 'beauftragt'].includes(o.status);
@@ -1923,7 +1987,8 @@ function ausgabenHTML() {
 }
 
 /* Formulare */
-const kgSelect = (id, v) => `<select id="${id}" name="kg"><option value="">– keine –</option>${kgList().map(([k, n]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(k + ' – ' + (n || '').replace(/\s*\(.*\)$/, ''))}</option>`).join('')}</select>`;
+const kgSelect = (id, v) => { const cs = kgCodes(); if (v && !cs.includes(v)) cs.push(v);
+  return `<select id="${id}" name="kg"><option value="">– keine –</option>${cs.map(c => `<option value="${esc(c)}" ${c === v ? 'selected' : ''}>${'\u00a0\u00a0\u00a0'.repeat(kgDepth(c))}${esc(kgLabel(c))}</option>`).join('')}</select>`; };
 const betragField = (id, v, label) => `<div class="field"><label for="${id}">${label || 'Betrag'}</label><div style="display:flex;gap:8px"><input id="${id}" name="betrag" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${v ? String(v).replace('.', ',') : ''}" style="flex:1;min-width:0">
   <select name="mwstart" aria-label="brutto oder netto" style="width:auto"><option value="brutto">€ brutto</option><option value="netto">€ netto</option></select></div></div>`;
 const readBetrag = f => { const n = parseEuro(f.get('betrag')); if (n === null) return null; return f.get('mwstart') === 'netto' ? Math.round(n * MWST * 100) / 100 : n; };
@@ -2025,16 +2090,20 @@ function expenseForm(id, preset) {
 }
 function estForm(id) {
   const e0 = estimates.find(x => x.id === id) || {};
-  openSheet(`<h2>${id ? 'Position bearbeiten' : 'Neue Position'}</h2><form id="estForm">
-    <div class="grid2"><div class="field"><label for="es-kg">Kostengruppe</label><input id="es-kg" name="kg" value="${esc(e0.kg || '')}" placeholder="z. B. KG 300"></div>
-      <div class="field"><label for="es-netto">Netto (€)</label><input id="es-netto" name="netto" inputmode="decimal" value="${e0.netto ? String(e0.netto).replace('.', ',') : ''}" placeholder="0,00"></div></div>
-    <div class="field"><label for="es-bez">Bezeichnung</label><input id="es-bez" name="bezeichnung" required value="${esc(e0.bezeichnung || '')}"></div>
-    <div class="field"><label for="es-hinweis">Hinweis</label><input id="es-hinweis" name="hinweis" value="${esc(e0.hinweis || '')}"></div>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Die Schätzung wird netto eingetragen wie in der Kostenschätzung der Architektin; die App rechnet 19 % MwSt. dazu.</div>
+  const calc = e0.menge ? `${String(e0.menge).replace('.', ',')} ${esc(e0.einheit || '')} × ${eur(e0.ep)} netto` : '';
+  openSheet(`<h2>${id ? 'Position' : 'Neue Position'}</h2><form id="estForm">
+    <div class="field"><label for="es-bez">Position</label><input id="es-bez" name="bezeichnung" required value="${esc(e0.bezeichnung || '')}" placeholder="z. B. Fliesen Bad oben"></div>
+    <div class="grid2"><div class="field"><label for="es-kg">Kostengruppe</label>${kgSelect('es-kg', e0.kg)}</div>
+      <div class="field"><label for="es-netto">Netto (€)</label><input id="es-netto" name="netto" inputmode="decimal" value="${e0.netto ? String(e0.netto).replace('.', ',') : ''}" placeholder="0,00">
+      ${e0.netto ? `<div class="ks">= ${eur(estBrutto(e0))} brutto</div>` : ''}</div></div>
+    ${calc || e0.richtwert ? `<div class="ks" style="margin:-4px 0 10px">${calc ? 'Berechnung der Architektin: ' + calc : ''}${e0.richtwert ? (calc ? ' · ' : '') + 'nicht angesetzt, Richtwert ' + eur(e0.richtwert) + ' netto' : ''}</div>` : ''}
+    <div class="field"><label for="es-hinweis">Hinweis</label><textarea id="es-hinweis" name="hinweis">${esc(e0.hinweis || '')}</textarea></div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Schätzungen werden netto eingetragen wie in der Kostenschätzung der Architektin; die App rechnet 19 % MwSt. dazu.</div>
     ${formFoot('data-del-est', id)}</form>`);
   $('#estForm').addEventListener('submit', async ev => {
     ev.preventDefault(); const f = new FormData(ev.target);
-    await put('estimates', { ...e0, id: e0.id || uid(), kg: f.get('kg').trim(), bezeichnung: f.get('bezeichnung').trim(), netto: parseEuro(f.get('netto')) || 0, hinweis: f.get('hinweis').trim() });
+    const kg = f.get('kg');
+    await put('estimates', { ...e0, id: e0.id || uid(), kg, bereich: e0.kg === kg ? (e0.bereich || '') : '', bezeichnung: f.get('bezeichnung').trim(), netto: parseEuro(f.get('netto')) || 0, hinweis: f.get('hinweis').trim() });
     await loadData(); closeSheet(); render(); toast('Gespeichert');
   });
 }
@@ -2163,7 +2232,7 @@ function viewAnleitung() {
     <li>Antippen zeigt die Kontaktdaten: Telefon, E-Mail und Adresse lassen sich direkt antippen (anrufen, Mail schreiben, Karte öffnen). Über „Aufgaben anzeigen“ springst du zu den Aufgaben, in denen der Kontakt steht – dort zeigt ein blauer Balken den Kontaktfilter, mit × hebst du ihn wieder auf. Das Hörer-Symbol in der Liste ruft direkt an.</li>
     <li>Verknüpft wird über den Namen: Steht in einer Aufgabe bei „Kontakt“ z. B. „Anika“, gehört sie zum Kontakt „Anika“. Benennst du einen Kontakt um, ändert die App den Namen auch in den Aufgaben.</li></ul>
   <h3>Excel-Import</h3>
-  <p>Unter <b>Einstellungen → Excel-Import</b> wählst du die vorbereitete Excel-Datei. Die App liest die Reiter Aufgaben, Kontakte, Zeitplan, Meilensteine und Kostenschätzung anhand der Spaltenüberschriften und zeigt vorher an, was sie gefunden hat. Mehrere Einträge in einer Zelle mit Komma trennen. Am besten vorher „Daten sichern“.</p>
+  <p>Unter <b>Einstellungen → Excel-Import</b> wählst du die vorbereitete Excel-Datei. Du hakst an, welche Bereiche übernommen werden – so kannst du z. B. nur die Kostenschätzung neu einlesen, ohne deine Aufgaben zu überschreiben. Die App liest die Reiter Aufgaben, Kontakte, Zeitplan, Meilensteine und Kostenschätzung anhand der Spaltenüberschriften und zeigt vorher an, was sie gefunden hat. Mehrere Einträge in einer Zelle mit Komma trennen. Am besten vorher „Daten sichern“.</p>
   <p><b>Doppelte Einträge:</b> Findet die App Aufgaben, Kontakte, Phasen oder Meilensteine mehrfach mit gleichem Namen (z. B. weil die Excel-Datei auf zwei Geräten importiert wurde), zeigt die Startseite einen Hinweis. Unter <b>Einstellungen → Doppelte Einträge suchen</b> kannst du sie auch selbst prüfen. Behalten wird jeweils der zuletzt geänderte Eintrag. Ab Version 0.7.1 entstehen beim Import auf mehreren Geräten keine Doppelten mehr.</p>
   <h3>Dokumente und Fotos</h3><ul>
     <li>Über <b>＋ → Dokument oder Foto</b> (oder „+ Hochladen“ im Reiter Dokumente) wählst du eine oder mehrere Dateien aus oder machst direkt ein Foto.</li>
@@ -2190,7 +2259,9 @@ function viewAnleitung() {
     <li>Oben auf jeder Seite stehen die aktuelle Phase und der nächste Meilenstein.</li></ul>
   <h3>Kosten</h3><ul>
     <li><b>Übersicht:</b> Schätzung, gebunden und bezahlt – alles brutto. „Gebunden“ heißt: beauftragte Angebote plus Ausgaben ohne Angebot. Darunter jede Kostengruppe (DIN 276) mit Balken; rot, wenn sie über der Schätzung liegt.</li>
-    <li><b>Kostenschätzung:</b> kommt aus dem Excel-Import (netto, wie bei der Architektin). Die App rechnet 19 % MwSt. dazu. Positionen kannst du antippen und ändern.</li>
+    <li><b>Kostenschätzung:</b> kommt aus dem Excel-Import mit allen Einzelpositionen (netto, wie bei der Architektin). Die App rechnet 19 % MwSt. dazu. Eine Kostengruppe antippen klappt sie auf: erst die Untergruppen (z. B. KG 330 Außenwände), darin die Positionen und die zugeordneten Angebote und Ausgaben. Positionen antippen zum Ändern.</li>
+    <li><b>Zuordnen:</b> Gib Angeboten und Ausgaben eine Kostengruppe – möglichst genau, z. B. „KG 334 Außentüren und -fenster“ für das Fenster-Angebot. Dann siehst du direkt, ob es zur Schätzung passt.</li>
+    <li>„nicht angesetzt“ heißt: in der Schätzung erwähnt, aber nicht eingerechnet (z. B. Küche). Der Richtwert steht nur zur Info daneben.</li>
     <li><b>Angebote:</b> Gib mehreren Angeboten dieselbe <b>Leistung</b> (z. B. „Kellersanierung“), dann stehen sie zusammen und die App zeigt das günstigste und die Differenz. Status: angefragt → erhalten → beauftragt (oder abgelehnt/ersetzt). Beim Beauftragen fragt die App, ob die anderen offenen Angebote derselben Leistung abgelehnt werden sollen.</li>
     <li><b>Gültig bis:</b> Läuft ein erhaltenes Angebot in den nächsten 30 Tagen ab, steht es auf der Startseite unter Fristen.</li>
     <li><b>Ausgaben:</b> Rechnungen, Abschläge und Materialkäufe. Ordnest du eine Rechnung einem beauftragten Angebot zu, siehst du dort, was schon abgerechnet ist und ob es Mehrkosten gibt. „offen ✓“ antippen = bezahlt. Mit „Zahlbar bis“ erscheint die Rechnung rechtzeitig unter Fristen.</li>
