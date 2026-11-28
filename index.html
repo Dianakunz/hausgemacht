@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.5.0 (28.11.2026) -->
+<!-- Hausgemacht – Version 0.5.1 (28.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -128,6 +128,10 @@ button.tag{border:0;cursor:pointer;min-height:28px;font-family:inherit}
 .tool{display:inline-flex;align-items:center;gap:6px;border:1px solid #D5D9E0;background:#fff;border-radius:10px;padding:6px 10px;min-height:38px;font-size:13px;font-weight:500;cursor:pointer}
 .tool.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-dark)}
 .plan-hint{font-size:12px;color:var(--muted);margin-bottom:6px}
+.seg{display:inline-flex;border:1px solid #D5D9E0;border-radius:10px;overflow:hidden;background:#fff}
+.seg button{border:0;background:none;padding:6px 12px;min-height:38px;font-size:13px;font-weight:500;cursor:pointer;border-right:1px solid #E3E6EB}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--text);color:#fff}
 .plan-wrap{height:calc(100vh - 290px);min-height:380px;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden;touch-action:none}
 .plan-wrap svg{width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
 @media (min-width:900px){.plan-wrap{height:calc(100vh - 230px)}}
@@ -246,7 +250,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.5.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1049,9 +1053,28 @@ const SYMBOLS = [
   { id: 'rollladen', name: 'Rollladenschalter', h: 105 },
   { id: 'klingel', name: 'Klingel / Sprechanlage', h: 140 },
   { id: 'thermostat', name: 'Raumthermostat FBH', h: 150 },
-  { id: 'wallbox', name: 'Wallbox', h: 120 }
+  { id: 'wallbox', name: 'Wallbox', h: 120 },
+  // Ebene Wasser & Sanitär
+  { id: 'kw', name: 'Kaltwasser', h: null, ebene: 'wasser' },
+  { id: 'ww', name: 'Warmwasser', h: null, ebene: 'wasser' },
+  { id: 'abfluss', name: 'Abfluss', h: null, ebene: 'wasser' },
+  { id: 'waschbecken', name: 'Waschbecken', h: 55, ebene: 'wasser' },
+  { id: 'wc', name: 'WC', h: null, ebene: 'wasser' },
+  { id: 'dusche', name: 'Dusche', h: null, ebene: 'wasser' },
+  { id: 'wanne', name: 'Badewanne', h: null, ebene: 'wasser' },
+  { id: 'spuele', name: 'Spüle', h: 50, ebene: 'wasser' },
+  { id: 'gsm', name: 'Spülmaschine', h: null, ebene: 'wasser' },
+  { id: 'wm', name: 'Waschmaschine', h: null, ebene: 'wasser' },
+  { id: 'trockner', name: 'Trockner (Abluft/Kondensat)', h: null, ebene: 'wasser' },
+  { id: 'aussenhahn', name: 'Außenwasserhahn', h: 50, ebene: 'wasser' },
+  { id: 'bodenablauf', name: 'Bodenablauf', h: null, ebene: 'wasser' },
+  { id: 'hkv', name: 'Heizkreisverteiler FBH', h: null, ebene: 'wasser' },
+  { id: 'enthaerter', name: 'Wasserenthärter', h: null, ebene: 'wasser' },
+  { id: 'hausanschluss', name: 'Hauswasseranschluss', h: null, ebene: 'wasser' }
 ];
 const symById = id => SYMBOLS.find(s => s.id === id) || SYMBOLS[0];
+const EBENEN = { elektro: { name: 'Elektro', titel: 'Elektroplanung', farbe: '#2E5280', rand: '#3A659A' }, wasser: { name: 'Wasser', titel: 'Wasser & Sanitär', farbe: '#0B6E77', rand: '#138A94' } };
+const symEbene = id => symById(id).ebene || 'elektro';
 function symbolSVG(id, n) {          // Symbol in einem 24er-Raster, zentriert auf 0,0
   const S = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
   const txt = t => `<text x="0" y="3.6" text-anchor="middle" font-size="${t.length > 2 ? 7 : 9}" font-weight="700" font-family="Inter,sans-serif" fill="currentColor" stroke="none">${t}</text>`;
@@ -1061,15 +1084,22 @@ function symbolSVG(id, n) {          // Symbol in einem 24er-Raster, zentriert a
     lampe: `<circle ${S} cx="0" cy="0" r="7"/><path ${S} d="M-5 -5l10 10M5 -5l-10 10"/>`,
     wandlampe: `<path ${S} d="M-7 4h14"/><path ${S} d="M-6 4a6 6 0 0 1 12 0"/><path ${S} d="M-3 -1l6 5M3 -1l-6 5"/>`,
     lan: txt('LAN'), tv: txt('TV'), herd: txt('400V'), rauch: txt('RM'), bewegung: txt('BM'), wallbox: txt('WB'), klingel: txt('KL'), thermostat: txt('°C'),
+    kw: txt('KW'), ww: txt('WW'), wc: txt('WC'), wanne: txt('BW'), gsm: txt('GS'), wm: txt('WM'), trockner: txt('TR'), hkv: txt('HKV'), enthaerter: txt('EH'), hausanschluss: txt('HA'),
+    abfluss: `<circle ${S} cx="0" cy="0" r="5"/><path ${S} d="M0 -3v6M-2.5 1l2.5 2.5 2.5-2.5"/>`,
+    waschbecken: `<path ${S} d="M-7 -3h14a7 7 0 0 1-14 0z"/><path ${S} d="M0 -3v-3"/>`,
+    spuele: `<rect ${S} x="-7" y="-5" width="14" height="10" rx="1.5"/><circle fill="currentColor" cx="0" cy="0" r="1.4"/>`,
+    dusche: `<rect ${S} x="-6.5" y="-6.5" width="13" height="13"/><path ${S} d="M-6.5 -6.5l13 13M6.5 -6.5l-13 13"/>`,
+    bodenablauf: `<rect ${S} x="-5" y="-5" width="10" height="10"/><path ${S} d="M-2.5 -2.5h5M-2.5 0h5M-2.5 2.5h5"/>`,
+    aussenhahn: `<path ${S} d="M-7 -2h8v6"/><path ${S} d="M-3 -2v-4M-6 -6h6"/><path fill="currentColor" d="M1 6l1.5 2.5a1.5 1.5 0 1 1-3 0z"/>`,
     aussen: `<path ${S} d="M-7 2a7 7 0 0 1 14 0"/><path ${S} d="M0 2v-9M-7 2h14"/><path fill="currentColor" d="M5 -8l2.5 3.5a2.5 2.5 0 1 1-5 0z"/>`,
     rollladen: `<path ${S} d="M-3 -2l3-4 3 4M-3 2l3 4 3-4"/>`
   };
   return p[id] || txt('?');
 }
-const symbolChip = (id, size) => `<svg width="${size}" height="${size}" viewBox="-12 -12 24 24" aria-hidden="true" style="color:var(--accent-dark)">${symbolSVG(id, 1)}</svg>`;
+const symbolChip = (id, size) => `<svg width="${size}" height="${size}" viewBox="-12 -12 24 24" aria-hidden="true" style="color:${EBENEN[symEbene(id)].farbe}">${symbolSVG(id, 1)}</svg>`;
 
 let floors = [], marks = [];
-let plan = { floorId: null, tool: 'pan', symbol: 'steckdose', hideYellow: true, view: null, imgURL: {}, cleanURL: {} };
+let plan = { floorId: null, tool: 'pan', symbol: 'steckdose', layer: 'elektro', hideYellow: true, view: null, imgURL: {}, cleanURL: {} };
 
 async function loadPlanData() { floors = (await getAll('floors')).sort((a, b) => (a.nr || 0) - (b.nr || 0)); marks = await getAll('marks'); }
 
@@ -1110,6 +1140,7 @@ async function viewGrundriss() {
   $('#view').innerHTML = `<div class="page-head"><div class="page-title">Grundriss</div><button class="btn sec small" data-action="plan-list">Liste &amp; Drucken</button></div>
     <div class="chips">${floors.map(x => `<button class="chip ${x.id === f.id ? 'on' : ''}" data-floor="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip" data-action="new-floor">+ Etage</button></div>
     <div class="plan-tools">
+      <span class="seg">${[['elektro','Elektro'],['wasser','Wasser'],['alle','Alle']].map(([k, l]) => `<button class="${plan.layer === k ? 'on' : ''}" data-layer="${k}">${l}</button>`).join('')}</span>
       <button class="tool ${plan.tool === 'pan' ? 'on' : ''}" data-tool="pan" title="Ansehen und verschieben">✋ Ansehen</button>
       <button class="tool ${plan.tool === 'symbol' ? 'on' : ''}" data-tool="symbol">${symbolChip(plan.symbol, 20)} Setzen: ${esc(symById(plan.symbol).name)} ▾</button>
       <button class="tool ${plan.tool === 'room' ? 'on' : ''}" data-tool="room">Raum benennen</button>
@@ -1135,10 +1166,11 @@ async function drawPlan(fitIfNew) {
   const v = plan.view; svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.w * ratio}`);
   const k = f.width / 1000;            // Symbolgröße relativ zum Plan
   const s = 32 * k * (plan.symScale || 1);
-  const fm = marks.filter(m => m.floorId === f.id);
+  const fm = marks.filter(m => m.floorId === f.id).sort((a, b) => (plan.layer === 'alle' || (a.ebene || 'elektro') === plan.layer) - (plan.layer === 'alle' || (b.ebene || 'elektro') === plan.layer));
   svg.innerHTML = `<image href="${url}" x="0" y="0" width="${f.width}" height="${f.height}"/>`
     + (f.rooms || []).map(r => `<g class="roomlbl" data-room="${r.id}" transform="translate(${r.x} ${r.y})"><text text-anchor="middle" font-size="${16 * k}" font-weight="700" font-family="Inter,sans-serif" fill="#2E5280" stroke="#fff" stroke-width="${4 * k}" paint-order="stroke">${esc(r.name)}</text></g>`).join('')
-    + fm.map(m => `<g class="mark" data-mark="${m.id}" transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:#2E5280;cursor:pointer"><circle r="11" fill="#fff" stroke="#3A659A" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}</g>`).join('');
+    + fm.map(m => { const eb = EBENEN[m.ebene || 'elektro'] || EBENEN.elektro; const dim = plan.layer !== 'alle' && (m.ebene || 'elektro') !== plan.layer;
+      return `<g class="mark${dim ? ' dim' : ''}" data-mark="${m.id}" transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe};cursor:pointer;opacity:${dim ? 0.22 : 1}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}</g>`; }).join('');
 }
 function svgPoint(evt) {
   const svg = $('#planSvg'); const pt = svg.createSVGPoint(); pt.x = evt.clientX; pt.y = evt.clientY;
@@ -1190,7 +1222,7 @@ function setupPlanInput() {
     if (rl) return roomForm(rl.dataset.room);
     if (plan.tool === 'symbol') {
       const sy = symById(plan.symbol);
-      const m = { id: uid(), floorId: f.id, type: sy.id, x: st.p.x, y: st.p.y, raum: nearestRoom(f, st.p.x, st.p.y), hoehe: sy.h, anzahl: sy.id === 'steckdose' ? (plan.lastAnzahl || 1) : 1, variante: '', notiz: '', ebene: 'elektro', erstellt: new Date().toISOString() };
+      const m = { id: uid(), floorId: f.id, type: sy.id, x: st.p.x, y: st.p.y, raum: nearestRoom(f, st.p.x, st.p.y), hoehe: sy.h, anzahl: sy.id === 'steckdose' ? (plan.lastAnzahl || 1) : 1, variante: '', notiz: '', ebene: sy.ebene || 'elektro', erstellt: new Date().toISOString() };
       await put('marks', m); marks.push(m); drawPlan(); $('.plan-hint').textContent = `${sy.name} gesetzt${m.raum ? ' · ' + m.raum : ''} – antippen zum Bearbeiten`;
     } else if (plan.tool === 'room') roomForm(null, st.p);
   };
@@ -1206,7 +1238,8 @@ function zoomPlan(factor, at) {
   svg.setAttribute('viewBox', `${plan.view.x} ${plan.view.y} ${plan.view.w} ${plan.view.w * svg.clientHeight / svg.clientWidth}`);
 }
 function symbolPicker() {
-  openSheet(`<h2>Was möchtest du setzen?</h2><div class="symgrid">${SYMBOLS.map(s => `<button class="opt" data-pick-symbol="${s.id}" style="${s.id === plan.symbol ? 'border-color:var(--accent);background:var(--accent-soft)' : ''}">${symbolChip(s.id, 30)}<div style="font-size:14px;font-weight:500">${esc(s.name)}</div></button>`).join('')}</div>
+  const grp = Object.keys(EBENEN).filter(k => plan.layer === 'alle' || plan.layer === k);
+  openSheet(`<h2>Was möchtest du setzen?</h2>${grp.map(k => `<div class="group-label">${EBENEN[k].titel}</div><div class="symgrid">${SYMBOLS.filter(s => (s.ebene || 'elektro') === k).map(s => `<button class="opt" data-pick-symbol="${s.id}" style="${s.id === plan.symbol ? 'border-color:var(--accent);background:var(--accent-soft)' : ''}">${symbolChip(s.id, 30)}<div style="font-size:14px;font-weight:500">${esc(s.name)}</div></button>`).join('')}</div>`).join('')}
     <div class="sheet-actions"><span></span><button class="btn sec" data-action="close">Abbrechen</button></div>`);
 }
 function markForm(id) {
@@ -1215,7 +1248,7 @@ function markForm(id) {
   openSheet(`<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">${symbolChip(m.type, 34)}<h2 style="margin:0">${esc(sy.name)}</h2></div>
   <form id="markForm">
     <div class="grid2">
-      <div class="field"><label for="m-type">Art</label><select id="m-type" name="type">${SYMBOLS.map(s => `<option value="${s.id}" ${s.id === m.type ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
+      <div class="field"><label for="m-type">Art</label><select id="m-type" name="type">${SYMBOLS.filter(s => (s.ebene || 'elektro') === (m.ebene || 'elektro')).map(s => `<option value="${s.id}" ${s.id === m.type ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
       <div class="field"><label for="m-raum">Raum</label><select id="m-raum" name="raum"><option value="">–</option>${rooms.map(r => `<option ${r === m.raum ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
     </div>
     <div class="grid2">
@@ -1345,20 +1378,24 @@ async function deleteFloor() {
 
 /* Liste pro Raum & Drucken */
 function planList() {
-  const rows = [];
-  floors.forEach(f => {
-    const fm = marks.filter(m => m.floorId === f.id); if (!fm.length) return;
-    const byRoom = {}; fm.forEach(m => (byRoom[m.raum || 'Ohne Raum'] = byRoom[m.raum || 'Ohne Raum'] || []).push(m));
-    rows.push(`<h3 style="margin:16px 0 6px">${esc(f.name)}</h3>`);
-    Object.keys(byRoom).sort((a, b) => a === 'Ohne Raum' ? 1 : b === 'Ohne Raum' ? -1 : a.localeCompare(b, 'de')).forEach(r => {
-      const grp = {}; byRoom[r].forEach(m => { const key = m.type + '|' + (m.anzahl || 1) + '|' + (m.hoehe ?? '') + '|' + (m.notiz || ''); grp[key] = (grp[key] || 0) + 1; });
-      rows.push(`<table class="ptable"><thead><tr><th colspan="4">${esc(r)}</th></tr></thead><tbody>${Object.entries(grp).sort().map(([key, cnt]) => { const [t, a, h, n] = key.split('|'); const sy = symById(t);
-        return `<tr><td style="width:36px">${symbolChip(t, 22)}</td><td>${cnt} × ${esc(sy.name)}${Number(a) > 1 ? ` (${a}-fach)` : ''}</td><td style="white-space:nowrap">${h ? h + ' cm' : ''}</td><td>${esc(n)}</td></tr>`; }).join('')}</tbody></table>`);
+  const layers = Object.keys(EBENEN).filter(k => plan.layer === 'alle' || plan.layer === k);
+  const parts = layers.map(L => {
+    const rows = [];
+    floors.forEach(f => {
+      const fm = marks.filter(m => m.floorId === f.id && (m.ebene || 'elektro') === L); if (!fm.length) return;
+      const byRoom = {}; fm.forEach(m => (byRoom[m.raum || 'Ohne Raum'] = byRoom[m.raum || 'Ohne Raum'] || []).push(m));
+      rows.push(`<h3 style="margin:16px 0 6px">${esc(f.name)}</h3>`);
+      Object.keys(byRoom).sort((a, b) => a === 'Ohne Raum' ? 1 : b === 'Ohne Raum' ? -1 : a.localeCompare(b, 'de')).forEach(r => {
+        const grp = {}; byRoom[r].forEach(m => { const key = m.type + '|' + (m.anzahl || 1) + '|' + (m.hoehe ?? '') + '|' + (m.notiz || ''); grp[key] = (grp[key] || 0) + 1; });
+        rows.push(`<table class="ptable"><thead><tr><th colspan="4">${esc(r)}</th></tr></thead><tbody>${Object.entries(grp).sort().map(([key, cnt]) => { const [t, a, h, n] = key.split('|'); const sy = symById(t);
+          return `<tr><td style="width:36px">${symbolChip(t, 22)}</td><td>${cnt} × ${esc(sy.name)}${Number(a) > 1 ? ` (${a}-fach)` : ''}</td><td style="white-space:nowrap">${h ? h + ' cm' : ''}</td><td>${esc(n)}</td></tr>`; }).join('')}</tbody></table>`);
+      });
     });
+    return `<div style="${L !== layers[0] ? 'page-break-before:always;margin-top:24px' : ''}"><h2>${EBENEN[L].titel}</h2><div style="font-size:13px;color:var(--muted)">Stand ${new Date().toLocaleDateString('de-DE')} · Höhen über Fertigfußboden</div>
+      ${rows.join('') || '<div class="empty">Noch keine Symbole gesetzt.</div>'}</div>`;
   });
-  openSheet(`<div class="printarea"><h2>Elektroplanung</h2><div style="font-size:13px;color:var(--muted)">Stand ${new Date().toLocaleDateString('de-DE')} · Höhen über Fertigfußboden</div>
-    ${rows.join('') || '<div class="empty">Noch keine Symbole gesetzt.</div>'}</div>
-    <div class="sheet-actions noprint"><span></span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Schließen</button><button class="btn" data-action="print">Drucken</button></div></div>`);
+  openSheet(`<div class="printarea">${parts.join('')}</div>
+    <div class="sheet-actions noprint"><span style="font-size:12px;color:var(--muted)">${plan.layer === 'alle' ? '' : 'Zeigt die gewählte Ebene. „Alle“ oben zeigt beide Listen.'}</span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Schließen</button><button class="btn" data-action="print">Drucken</button></div></div>`);
 }
 
 /* ---------- Mehr / Platzhalter ---------- */
@@ -1486,7 +1523,8 @@ function viewAnleitung() {
     <li><b>Setzen:</b> Symbol auswählen (Steckdose, Schalter, Lampe, LAN, TV, Starkstrom, Außensteckdose, Rauch- und Bewegungsmelder, Rollladenschalter, Klingel, Raumthermostat, Wallbox) und auf den Plan tippen. Im Setzen-Modus lassen sich Symbole ziehen.</li>
     <li>Ein Symbol antippen: Art, Raum, Anzahl (z. B. 2-fach), Höhe in cm und Notiz ändern, kopieren oder löschen.</li>
     <li><b>Ansehen:</b> ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen, „Ganz“ zeigt die ganze Etage.</li>
-    <li><b>Liste &amp; Drucken:</b> alle Symbole je Etage und Raum mit Anzahl, Höhe und Notiz – zum Ausdrucken für den Elektriker.</li></ul>
+    <li><b>Ebenen:</b> oben zwischen <b>Elektro</b>, <b>Wasser</b> und <b>Alle</b> wechseln. Die Symbole der anderen Ebene werden blass dargestellt. Wasser-Symbole sind petrolfarben: Kalt- und Warmwasser, Abfluss, Waschbecken, WC, Dusche, Badewanne, Spüle, Spül- und Waschmaschine, Trockner, Außenwasserhahn, Bodenablauf, Heizkreisverteiler FBH, Wasserenthärter, Hauswasseranschluss.</li>
+    <li><b>Liste &amp; Drucken:</b> alle Symbole je Etage und Raum mit Anzahl, Höhe und Notiz – getrennt nach Ebene, z. B. für Elektriker und Installateur.</li></ul>
   <h3>Sicherung – wichtig!</h3>
   <p>Alle Daten liegen nur in diesem Browser auf diesem Gerät. Wird der Browserspeicher gelöscht, sind sie weg. Deshalb unter <b>Einstellungen</b> regelmäßig <b>„Daten sichern“</b> und die Datei z. B. in der Cloud oder auf dem PC ablegen. Die Startseite erinnert dich, wenn die letzte Sicherung zu lange her ist.</p>
   <p>Mit <b>„Wiederherstellen“</b> lädst du eine Sicherung – auch auf einem anderen Gerät. Achtung: Die aktuellen Daten werden dabei ersetzt.</p>
@@ -1497,7 +1535,7 @@ function viewAnleitung() {
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
@@ -1507,6 +1545,7 @@ document.addEventListener('click', async e => {
   if (el.dataset.floor) { plan.floorId = el.dataset.floor; plan.view = null; return viewGrundriss(); }
   if (el.dataset.tool) { if (el.dataset.tool === 'symbol') return symbolPicker(); plan.tool = el.dataset.tool; return viewGrundriss(); }
   if (el.dataset.zoom) { if (el.dataset.zoom === 'fit') { plan.view = null; return drawPlan(); } return zoomPlan(1 / Number(el.dataset.zoom)); }
+  if (el.dataset.layer) { plan.layer = el.dataset.layer; if (plan.layer !== 'alle' && symEbene(plan.symbol) !== plan.layer) plan.symbol = SYMBOLS.find(x => (x.ebene || 'elektro') === plan.layer).id; return viewGrundriss(); }
   if (el.dataset.pickSymbol) { plan.symbol = el.dataset.pickSymbol; plan.tool = 'symbol'; closeSheet(); return viewGrundriss(); }
   if (el.dataset.delMark) { await del('marks', el.dataset.delMark); marks = marks.filter(m => m.id !== el.dataset.delMark); closeSheet(); drawPlan(); toast('Symbol gelöscht'); return; }
   if (el.dataset.copyMark) { const m0 = marks.find(m => m.id === el.dataset.copyMark); plan.symbol = m0.type; plan.lastAnzahl = m0.anzahl; plan.tool = 'symbol'; closeSheet(); viewGrundriss(); toast('Tippe auf den Plan, um eine Kopie zu setzen'); return; }
