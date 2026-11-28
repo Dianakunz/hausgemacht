@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.5.3 (28.11.2026) -->
+<!-- Hausgemacht – Version 0.6.0 (28.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -250,7 +250,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.5.3';
+const APP_VERSION = '0.6.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -296,15 +296,34 @@ function tx(store, mode, fn) {
   });
 }
 const getAll = store => tx(store, 'readonly', s => s.getAll());
-const put = (store, obj) => tx(store, 'readwrite', s => s.put(obj));
-const del = (store, id) => tx(store, 'readwrite', s => s.delete(id));
-const clearStore = store => tx(store, 'readwrite', s => s.clear());
+const rawPut = (store, obj) => tx(store, 'readwrite', s => s.put(obj));
+const rawDel = (store, id) => tx(store, 'readwrite', s => s.delete(id));
+const SYNC_STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'floors', 'marks'];
+// Jede Änderung bekommt einen Zeitstempel; Löschungen werden gemerkt – beides braucht der Abgleich zwischen Geräten
+async function put(store, obj) {
+  if (SYNC_STORES.includes(store)) obj.geaendert = new Date().toISOString();
+  await rawPut(store, obj);
+  if (SYNC_STORES.includes(store) || store === 'files') scheduleSync();
+}
+async function addTombstones(store, ids) {
+  if (!ids.length) return; const at = new Date().toISOString();
+  settings.tombstones = [...(settings.tombstones || []), ...ids.map(id => ({ store, id, at }))];
+  await rawPut('settings', { key: 'tombstones', value: settings.tombstones });
+}
+async function del(store, id) {
+  await rawDel(store, id);
+  if (SYNC_STORES.includes(store) || store === 'files') { await addTombstones(store, [id]); scheduleSync(); }
+}
+async function clearStore(store) {
+  if (SYNC_STORES.includes(store) || store === 'files') await addTombstones(store, await tx(store, 'readonly', s => s.getAllKeys()));
+  await tx(store, 'readwrite', s => s.clear());
+}
 
 /* Einstellungen */
 const DEFAULTS = { projektname: 'Hausgemacht', backupTage: 7, nachhakTage: 14, lastBackupData: null, lastBackupFull: null };
 let settings = { ...DEFAULTS };
 async function loadSettings() { (await getAll('settings')).forEach(r => settings[r.key] = r.value); }
-async function setSetting(key, value) { settings[key] = value; await put('settings', { key, value }); }
+async function setSetting(key, value) { settings[key] = value; await rawPut('settings', { key, value }); }
 
 /* Cache */
 let tasks = [], phases = [], contacts = [], docs = [];
@@ -418,7 +437,7 @@ function viewStart() {
     </div>
     <div class="backup ${warn ? 'warn' : ''}">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${warn ? '#B54708' : '#555D69'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
-      <div class="txt">${backupTxt}</div><button class="btn small" data-action="backup-data">Sichern</button>
+      <div class="txt">${backupTxt}${syncReady() ? `<div style="font-size:12px;color:${settings.syncError ? 'var(--danger)' : 'var(--muted)'};margin-top:2px">${esc(syncStatusText())}</div>` : ''}</div><button class="btn small" data-action="backup-data">Sichern</button>
     </div>
   </div></div>
   ${tasks.length ? '' : `<div class="card"><div style="font-weight:600;margin-bottom:4px">Willkommen bei Hausgemacht</div><div style="font-size:14px;color:var(--muted);line-height:1.5">Noch ist alles leer. Lege über das <b>＋</b> deine erste Aufgabe an oder importiere deine Excel-Liste unter <a href="#/einstellungen">Einstellungen</a>.</div></div>`}`;
@@ -1383,7 +1402,7 @@ async function rotateFloor(deg) {
   const cv = document.createElement('canvas'); cv.width = quarter ? H : W; cv.height = quarter ? W : H;
   const cx = cv.getContext('2d'); cx.translate(cv.width / 2, cv.height / 2); cx.rotate(deg * Math.PI / 180); cx.drawImage(bmp, -W / 2, -H / 2);
   const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
-  await put('files', { id: f.fileId, blob });
+  const newId = uid(); await put('files', { id: newId, blob }); await del('files', f.fileId); f.fileId = newId;   // neue Datei-ID, damit der Abgleich die gedrehte Fassung überträgt
   // Koordinaten mitdrehen (Plan-Pixel, bezogen auf die gespeicherte Bildgröße)
   const sx = W / f.width, sy = H / f.height;
   const turn = p => { const x = p.x * sx, y = p.y * sy; let nx, ny;
@@ -1444,6 +1463,125 @@ function planList() {
     <div class="sheet-actions noprint"><span style="font-size:12px;color:var(--muted)">${plan.layer === 'alle' ? '' : 'Zeigt die gewählte Ebene. „Alle“ oben zeigt beide Listen.'}</span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Schließen</button><button class="btn" data-action="print">Drucken</button></div></div>`);
 }
 
+/* ---------- Abgleich zwischen Geräten (privates GitHub-Repository) ---------- */
+let syncing = false, syncTimer = null, syncAgain = false;
+const syncReady = () => !!(settings.syncRepo && settings.syncToken);
+function scheduleSync() { if (!syncReady()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(false), 4000); }
+function toB64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+const textToB64 = t => toB64(new TextEncoder().encode(t));
+async function gh(path, { method = 'GET', body, raw } = {}) {
+  return fetch(`https://api.github.com/repos/${settings.syncRepo}/contents/${path}`, {
+    method, cache: 'no-store', body: body ? JSON.stringify(body) : undefined,
+    headers: { Authorization: `Bearer ${settings.syncToken}`, Accept: raw ? 'application/vnd.github.raw' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}) }
+  });
+}
+async function ghError(r) { let msg = ''; try { msg = (await r.json()).message || ''; } catch {} 
+  if (r.status === 401) return 'Token ungültig oder abgelaufen';
+  if (r.status === 403) return 'Keine Berechtigung – beim Token „Contents: Read and write“ für dieses Repository erlauben';
+  if (r.status === 404) return 'Repository nicht gefunden – Name prüfen (z. B. Dianakunz/hausgemacht-daten)';
+  return `GitHub-Fehler ${r.status}${msg ? ': ' + msg : ''}`; }
+const stamp = r => r.geaendert || r.erstellt || '';
+function mergeData(local, remote, tombs) {
+  const tomb = {}; tombs.forEach(t => { const k = t.store + '|' + t.id; if (!tomb[k] || tomb[k] < t.at) tomb[k] = t.at; });
+  const out = {};
+  for (const s of SYNC_STORES) {
+    const map = {};
+    [...(remote[s] || []), ...(local[s] || [])].forEach(r => { if (!r || !r.id) return; if (!map[r.id] || stamp(r) > stamp(map[r.id])) map[r.id] = r; });
+    out[s] = Object.values(map).filter(r => { const t = tomb[s + '|' + r.id]; return !t || stamp(r) > t; });
+  }
+  return out;
+}
+async function syncNow(manual) {
+  if (!syncReady() || !navigator.onLine) { if (manual) toast(navigator.onLine ? 'Abgleich ist nicht eingerichtet' : 'Keine Internetverbindung'); return; }
+  if (syncing) { syncAgain = true; return; }
+  syncing = true; setSyncState('läuft …');
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      // 1. Stand auf GitHub holen
+      let sha = null, remote = { data: {}, tombstones: [] };
+      const meta = await gh('data.json');
+      if (meta.ok) {
+        const j = await meta.json(); sha = j.sha;
+        const r = await gh('data.json', { raw: true }); if (!r.ok) throw new Error(await ghError(r));
+        remote = JSON.parse(await r.text());
+      } else if (meta.status !== 404) throw new Error(await ghError(meta));
+      // 2. Zusammenführen (neuere Änderung gewinnt, Löschungen werden übernommen)
+      const local = {}; for (const s of SYNC_STORES) local[s] = await getAll(s);
+      const tombs = [...(settings.tombstones || []), ...(remote.tombstones || [])];
+      const cutoff = new Date(Date.now() - 180 * 864e5).toISOString();
+      const uniqT = {}; tombs.forEach(t => { const k = t.store + '|' + t.id; if (t.at > cutoff && (!uniqT[k] || uniqT[k].at < t.at)) uniqT[k] = t; });
+      const tombList = Object.values(uniqT);
+      const merged = mergeData(local, remote.data || {}, tombList);
+      // 3. Dateien (Dokumente, Grundrisse) abgleichen
+      const needed = new Set([...merged.docs.map(d => d.fileId), ...merged.floors.map(f => f.fileId)].filter(Boolean));
+      const typeOf = id => (merged.docs.find(d => d.fileId === id) || {}).typ || 'image/png';
+      const lr = await gh('files'); let remoteFiles = [];
+      if (lr.ok) remoteFiles = (await lr.json()).filter(x => x.type === 'file'); else if (lr.status !== 404) throw new Error(await ghError(lr));
+      const remoteNames = new Set(remoteFiles.map(x => x.name));
+      const localKeys = new Set(await tx('files', 'readonly', s => s.getAllKeys()));
+      const deadFiles = new Set(tombList.filter(t => t.store === 'files').map(t => t.id));
+      let up = 0, down = 0;
+      for (const id of needed) {
+        if (localKeys.has(id) && !remoteNames.has(id)) {
+          const f = await tx('files', 'readonly', s => s.get(id)); if (!f || !f.blob) continue;
+          setSyncState(`lädt Dateien hoch (${++up}) …`);
+          const r = await gh('files/' + id, { method: 'PUT', body: { message: 'Datei', content: toB64(new Uint8Array(await f.blob.arrayBuffer())) } });
+          if (!r.ok && r.status !== 422) throw new Error(await ghError(r));
+        } else if (!localKeys.has(id) && remoteNames.has(id)) {
+          setSyncState(`lädt Dateien herunter (${++down}) …`);
+          const r = await gh('files/' + id, { raw: true }); if (!r.ok) throw new Error(await ghError(r));
+          await rawPut('files', { id, blob: new Blob([await r.arrayBuffer()], { type: typeOf(id) }) });
+        }
+      }
+      for (const f of remoteFiles) if (deadFiles.has(f.name) && !needed.has(f.name)) await gh('files/' + f.name, { method: 'DELETE', body: { message: 'Datei gelöscht', sha: f.sha } });
+      // 4. Zusammengeführten Stand hochladen
+      const payload = { app: 'hausgemacht', appVersion: APP_VERSION, geaendert: new Date().toISOString(), data: merged, tombstones: tombList };
+      const put1 = await gh('data.json', { method: 'PUT', body: { message: 'Abgleich', content: textToB64(JSON.stringify(payload)), ...(sha ? { sha } : {}) } });
+      if (put1.status === 409 || put1.status === 422) continue;     // anderes Gerät war schneller – neu versuchen
+      if (!put1.ok) throw new Error(await ghError(put1));
+      // 5. Lokal übernehmen
+      for (const s of SYNC_STORES) {
+        const cur = local[s], next = merged[s], nextIds = new Set(next.map(r => r.id));
+        for (const r of cur) if (!nextIds.has(r.id)) await rawDel(s, r.id);
+        const curMap = new Map(cur.map(r => [r.id, stamp(r)]));
+        for (const r of next) if (curMap.get(r.id) !== stamp(r)) await rawPut(s, r);
+      }
+      settings.tombstones = tombList; await rawPut('settings', { key: 'tombstones', value: tombList });
+      settings.lastSync = new Date().toISOString(); settings.syncError = '';
+      await rawPut('settings', { key: 'lastSync', value: settings.lastSync }); await rawPut('settings', { key: 'syncError', value: '' });
+      await loadData(); if (typeof loadPlanData === 'function') await loadPlanData();
+      setSyncState('');
+      if (!$('#sheetBg').classList.contains('open') && !document.activeElement?.matches('input,textarea,select')) render();
+      if (manual) toast('Abgeglichen ✓');
+      return;
+    }
+    throw new Error('Ein anderes Gerät gleicht gerade ab – bitte gleich noch einmal versuchen');
+  } catch (err) {
+    settings.syncError = err.message || String(err); await rawPut('settings', { key: 'syncError', value: settings.syncError });
+    setSyncState(''); if (manual) toast('Abgleich fehlgeschlagen: ' + settings.syncError);
+  } finally {
+    syncing = false;
+    if (syncAgain) { syncAgain = false; scheduleSync(); }
+  }
+}
+function setSyncState(t) { const el = $('#syncState'); if (el) el.textContent = t ? 'Abgleich ' + t : syncStatusText(); }
+function syncStatusText() {
+  if (!syncReady()) return 'Nicht eingerichtet';
+  if (settings.syncError) return '⚠ ' + settings.syncError;
+  if (!settings.lastSync) return 'Noch nicht abgeglichen';
+  const min = Math.round((Date.now() - new Date(settings.lastSync)) / 60000);
+  return 'Zuletzt abgeglichen ' + (min < 1 ? 'gerade eben' : min < 60 ? `vor ${min} Min.` : new Date(settings.lastSync).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }));
+}
+async function saveSyncSettings() {
+  const repo = $('#sy-repo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, '').replace(/\.git$/, '');
+  const token = $('#sy-token').value.trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { toast('Repository bitte als „Name/Repository“ angeben'); return; }
+  if (!token && !settings.syncToken) { toast('Bitte den Token einfügen'); return; }
+  await setSetting('syncRepo', repo); if (token) await setSetting('syncToken', token);
+  await setSetting('syncError', '');
+  render(); await syncNow(true); render();
+}
+
 /* ---------- Mehr / Platzhalter ---------- */
 function viewMehr() {
   const items = [['grundriss','Grundriss & Einrichtung',''],['kontakte','Kontakte',''],['zeitplan','Zeitplan','Etappe 5'],['kosten','Kosten','Etappe 6']];
@@ -1463,7 +1601,7 @@ const blobToDataURL = b => new Promise(r => { const fr = new FileReader(); fr.on
 async function backup(full) {
   const data = {};
   for (const s of STORES) { if (s === 'files' || s === 'settings') continue; data[s] = await getAll(s); }
-  data.settings = (await getAll('settings')).filter(r => !String(r.key).startsWith('lastBackup'));
+  data.settings = (await getAll('settings')).filter(r => !String(r.key).startsWith('lastBackup') && !['syncToken', 'syncRepo', 'syncError', 'lastSync', 'tombstones'].includes(r.key));
   if (full) data.files = await Promise.all((await getAll('files')).map(async f => ({ ...f, blob: f.blob ? await blobToDataURL(f.blob) : null })));
   const payload = { app: 'hausgemacht', art: full ? 'komplett' : 'daten', appVersion: APP_VERSION, exportiert: new Date().toISOString(), data };
   download(`hausgemacht-${full ? 'komplett' : 'daten'}-${todayISO()}.json`, JSON.stringify(payload));
@@ -1508,6 +1646,13 @@ async function viewEinstellungen() {
     </div>
     <div style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5">„Daten“ ist klein und schnell – für die regelmäßige Sicherung. „Komplett“ enthält zusätzlich alle hochgeladenen Dateien und wird entsprechend groß.</div>
   </div>
+  <div class="card"><div class="label" style="margin-bottom:10px">Abgleich zwischen Geräten</div>
+    <div style="font-size:14px;line-height:1.5;margin-bottom:10px">Hält Handy und Laptop automatisch auf demselben Stand – über dein privates GitHub-Repository. Wie das eingerichtet wird, steht in der Anleitung „GitHub-Abgleich einrichten“.</div>
+    <div class="field"><label for="sy-repo">Privates Repository</label><input id="sy-repo" value="${esc(settings.syncRepo || '')}" placeholder="Dianakunz/hausgemacht-daten" autocomplete="off"></div>
+    <div class="field"><label for="sy-token">Zugangs-Token <span class="hint">– bleibt nur auf diesem Gerät</span></label><input id="sy-token" type="password" value="" placeholder="${settings.syncToken ? '•••••• gespeichert – nur zum Ändern neu einfügen' : 'github_pat_…'}" autocomplete="off"></div>
+    <div id="syncState" style="font-size:13px;color:${settings.syncError ? 'var(--danger)' : 'var(--muted)'};margin-bottom:10px">${esc(syncStatusText())}</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-action="sync-save">${syncReady() ? 'Speichern' : 'Verbinden'}</button>${syncReady() ? '<button class="btn sec" data-action="sync-now">Jetzt abgleichen</button><button class="btn danger" data-action="sync-off">Trennen</button>' : ''}</div>
+  </div>
   <div class="card"><div class="label" style="margin-bottom:10px">Excel-Import</div>
     <div style="font-size:14px;line-height:1.5;margin-bottom:12px">Übernimmt Aufgaben, Kontakte, Zeitplan, Meilensteine und Kostenschätzung aus der vorbereiteten Excel-Datei (.xlsx). Die Datei wird nur auf diesem Gerät gelesen.</div>
     <button class="btn sec" data-action="import">Excel-Datei wählen …</button>
@@ -1546,7 +1691,9 @@ function viewAnleitung() {
     <li><b>Ziel:</b> genaues Datum oder mit „nur Monat“ nur einen Monat. Das Häkchen <b>feste Frist</b> markiert echte Deadlines.</li>
     <li><b>Gewerk/Thema, Ort, Verantwortlich und Kontakt:</b> es können jeweils mehrere sein (z. B. „Bad oben“ und „Bad unten“ oder „Wir“ und „Architektin“), Über den Pfeil wählst du aus den Vorschlägen oder tippst etwas Eigenes ein. Mit dem × am Eintrag nimmst du ihn wieder heraus. Die Aufgabe zählt bei jedem Thema mit.</li>
     <li><b>Ort</b> nur ausfüllen, wenn es um einen bestimmten Raum oder Bereich geht – bei Angeboten, Anträgen oder Telefonaten einfach leer lassen.</li></ul>
-  <h3>Mehrere Geräte</h3>
+  <h3>Abgleich zwischen Geräten</h3>
+  <p>Ist unter <b>Einstellungen → Abgleich zwischen Geräten</b> dein privates GitHub-Repository verbunden, gleicht die App beim Öffnen und kurz nach jeder Änderung automatisch ab – Aufgaben, Kontakte, Dokumente mit Dateien, Grundrisse und Symbole. Bei gleichzeitigen Änderungen gewinnt die neuere. Ohne Internet arbeitest du normal weiter; abgeglichen wird, sobald wieder Verbindung besteht. Der Zugangs-Token bleibt nur auf dem jeweiligen Gerät und ist nicht in Sicherungsdateien enthalten.</p>
+  <h3>Mehrere Geräte ohne Abgleich</h3>
   <p>Die Daten liegen getrennt auf jedem Gerät und in jedem Browser – auch die Adresse zählt (die Online-Adresse und eine lokal geöffnete Datei haben getrennte Speicher). Um Daten auf ein anderes Gerät zu bringen: dort „Daten sichern“, hier „Wiederherstellen“.</p>
   <h3>Am Laptop installieren</h3>
   <p>In Chrome oder Edge oben in der Adressleiste auf das Installations-Symbol klicken (oder Menü ⋮ → „Hausgemacht installieren“). In Safari auf dem Mac: Ablage → „Zum Dock hinzufügen“.</p>
@@ -1644,6 +1791,10 @@ document.addEventListener('click', async e => {
     case 'del-floor': return deleteFloor();
     case 'plan-list': return planList();
     case 'plan-print': return printPlan();
+    case 'sync-save': return saveSyncSettings();
+    case 'sync-now': return syncNow(true);
+    case 'sync-off': if (!confirm('Abgleich auf diesem Gerät trennen? Die Daten bleiben hier und auf GitHub erhalten.')) return;
+      await setSetting('syncToken', ''); await setSetting('syncRepo', ''); await setSetting('syncError', ''); render(); toast('Abgleich getrennt'); return;
     case 'print': return window.print();
     case 'pick-files': return pickFiles(false, window._uploadPreset);
     case 'pick-camera': return pickFiles(true, window._uploadPreset);
@@ -1680,6 +1831,9 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); });
   await loadSettings(); await loadData(); setupPlanInput();
   try { if (navigator.storage?.persist) await navigator.storage.persist(); } catch {}
   render();
+  if (syncReady()) syncNow(false);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && syncReady() && (!settings.lastSync || Date.now() - new Date(settings.lastSync) > 30000)) syncNow(false); });
+  window.addEventListener('online', () => { if (syncReady()) syncNow(false); });
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
       reg.update();
