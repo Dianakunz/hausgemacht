@@ -111,6 +111,16 @@ a{color:var(--accent)}
 .tag.frage{background:var(--accent-soft);color:var(--accent-dark)}
 .tag.bearb{background:var(--line2);color:#3A414C}
 .tag.frist{background:var(--danger-bg);color:var(--danger)}
+button.tag{border:0;cursor:pointer;min-height:28px;font-family:inherit}
+.tag.st-offen{background:var(--line2);color:#3A414C}
+.tag.st-bearb{background:var(--accent-soft);color:var(--accent-dark)}
+.tag.st-wartet{background:var(--warn-bg);color:var(--warn)}
+.tag.st-erledigt{background:#E7F3EC;color:#1E6B42}
+.selchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.selchips:empty{display:none}
+.selchip{display:inline-flex;align-items:center;gap:4px;background:var(--accent-soft);color:var(--accent-dark);border-radius:14px;padding:4px 4px 4px 10px;font-size:13px;font-weight:500}
+.selchip button{border:0;background:none;color:inherit;width:24px;height:24px;border-radius:12px;cursor:pointer;font-size:15px;line-height:1}
+.hint{font-size:12px;color:var(--muted);font-weight:400}
 .deadline{display:flex;gap:10px;align-items:center;padding:6px 0}
 .deadline .bar{width:4px;align-self:stretch;border-radius:2px;background:var(--warn)}
 .deadline.over .bar{background:var(--danger)}
@@ -209,7 +219,7 @@ a{color:var(--accent)}
 
 <script>
 'use strict';
-const APP_VERSION = '0.2.1';
+const APP_VERSION = '0.2.2';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -291,9 +301,13 @@ const ICONS = {
 const SIDE = [['start','Übersicht'],['aufgaben','Aufgaben'],['kontakte','Kontakte'],['dokumente','Dokumente'],['zeitplan','Zeitplan'],['kosten','Kosten'],['einstellungen','Einstellungen'],['anleitung','Anleitung']];
 const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
 
+let lastMainRoute = 'start';
+const closeBtn = '<button class="iconbtn" data-action="close-page" aria-label="Schließen" style="color:var(--text)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+const closableTitle = t => `<div style="display:flex;justify-content:space-between;align-items:center"><div class="page-title">${t}</div>${closeBtn}</div>`;
 function route() { return (location.hash.replace(/^#\//, '') || 'start').split('?')[0]; }
 function render() {
   const r = route();
+  if (!['einstellungen','anleitung'].includes(r)) lastMainRoute = r;
   $('#sidenav').innerHTML = SIDE.map(([k, l]) => `<a class="sidelink ${k === r ? 'active' : ''}" href="#/${k}">${ico(k)}${l}</a>`).join('');
   const mobileKey = ['start','aufgaben','dokumente'].includes(r) ? r : (['einstellungen','anleitung'].includes(r) ? '' : 'mehr');
   document.querySelectorAll('[data-top]').forEach(a => a.classList.toggle('active', a.dataset.top === r));
@@ -375,26 +389,42 @@ function viewStart() {
   ${tasks.length ? '' : `<div class="card"><div style="font-weight:600;margin-bottom:4px">Willkommen bei Hausgemacht</div><div style="font-size:14px;color:var(--muted);line-height:1.5">Noch ist alles leer. Lege über das <b>＋</b> deine erste Aufgabe an. Der Import deiner Excel-Liste kommt mit der nächsten Version.</div></div>`}`;
 }
 
+const STATUS_LABEL = { 'offen': 'offen', 'in Bearbeitung': 'in Arbeit', 'wartet': 'wartet', 'erledigt': 'erledigt' };
 function taskRow(t) {
   const done = t.status === 'erledigt';
-  let tag = '';
-  if (!done) {
-    if (t.status === 'wartet') tag = '<span class="tag wartet">wartet</span>';
-    else if (t.art === 'Frage') tag = '<span class="tag frage">Frage</span>';
-    else if (t.festeFrist && t.ziel) tag = '<span class="tag frist">Frist</span>';
-    else if (t.status === 'in Bearbeitung') tag = '<span class="tag bearb">in Arbeit</span>';
-  }
-  const meta = [t.ort, t.gewerk, t.kontakt || t.verantwortlich, t.ziel ? 'Ziel ' + fmtZiel(t.ziel) : ''].filter(Boolean).join(' · ');
+  const metaParts = [t.art === 'Frage' ? 'Frage' : '', t.gewerk, t.ort, t.kontakt || t.verantwortlich].filter(Boolean).map(esc);
+  if (t.ziel) metaParts.push(t.festeFrist && !done ? `<span style="color:var(--danger);font-weight:600">Frist ${esc(fmtZiel(t.ziel))}</span>` : 'Ziel ' + esc(fmtZiel(t.ziel)));
+  const pill = done ? '' : `<button class="tag st-${t.status === 'in Bearbeitung' ? 'bearb' : t.status}" data-status="${t.id}" aria-label="Status ändern, aktuell ${esc(t.status)}">${STATUS_LABEL[t.status] || t.status} ▾</button>`;
   return `<div class="row">
     <button class="check ${done ? 'done' : ''}" data-toggle="${t.id}" aria-label="${done ? 'Wieder öffnen' : 'Erledigt'}: ${esc(t.titel)}">${done ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>' : ''}</button>
-    <div class="body" data-edit="${t.id}"><div class="title ${done ? 'done-title' : ''}">${esc(t.titel)}</div>${meta ? `<div class="meta">${esc(meta)}</div>` : ''}</div>${tag}</div>`;
+    <div class="body" data-edit="${t.id}"><div class="title ${done ? 'done-title' : ''}">${esc(t.titel)}</div>${metaParts.length ? `<div class="meta">${metaParts.join(' · ')}</div>` : ''}</div>${pill}</div>`;
+}
+
+/* Status schnell ändern */
+function statusMenu(id) {
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  openSheet(`<h2 style="margin-bottom:4px">Status ändern</h2><div style="font-size:14px;color:var(--muted);margin-bottom:14px">${esc(t.titel)}</div>
+    <div class="optlist">${STATI.map(st => `<button class="opt" data-setstatus="${id}|${st}" style="${t.status === st ? 'border-color:var(--accent);background:var(--accent-soft)' : ''}"><span class="tag st-${st === 'in Bearbeitung' ? 'bearb' : st}">${STATUS_LABEL[st]}</span><span style="flex:1">${{'offen':'Noch nicht begonnen','in Bearbeitung':'Ich bin dran','wartet':'Warte auf jemand anderen','erledigt':'Fertig'}[st]}</span>${t.status === st ? '✓' : ''}</button>`).join('')}</div>
+    <div class="sheet-actions"><span></span><button class="btn sec" data-action="close">Abbrechen</button></div>`);
+}
+function applyStatus(t, st) {
+  const now = new Date().toISOString(), prev = t.status;
+  t.status = st; t.geaendert = now;
+  if (st === 'wartet' && prev !== 'wartet') t.wartetSeit = now;
+  if (st !== 'wartet') t.wartetSeit = null;
+  if (st === 'erledigt' && prev !== 'erledigt') t.erledigtAm = now;
+  if (st !== 'erledigt') t.erledigtAm = null;
+}
+async function setStatus(id, st) {
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  applyStatus(t, st); await put('tasks', t); closeSheet(); render(); toast('Status: ' + STATUS_LABEL[st]);
 }
 
 /* ---------- Aufgaben ---------- */
 let filter = 'offen', query = '';
 function viewAufgaben() {
   const q = location.hash.split('?')[1]; if (q) { filter = q; history.replaceState(null, '', '#/aufgaben'); }
-  const chips = [['offen','Offen'],['bearb','In Arbeit'],['wartet','Wartet'],['fragen','Fragen'],['fristen','Fristen'],['erledigt','Erledigt']];
+  const chips = [['offen','Alle offenen'],['bearb','In Arbeit'],['wartet','Wartet'],['fragen','Fragen'],['fristen','Fristen'],['erledigt','Erledigt'],['alle','Alle']];
   $('#view').innerHTML = `<div class="page-title">Aufgaben</div>
     <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#555D69" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
       <input id="q" placeholder="Suchen" aria-label="Aufgaben durchsuchen" value="${esc(query)}"></label>
@@ -421,18 +451,16 @@ function renderTaskList() {
     list.sort((a, b) => (b.erledigtAm || '').localeCompare(a.erledigtAm || ''));
     html = list.length ? `<div class="list">${list.map(taskRow).join('')}</div>` : '';
   } else {
-    const groups = [['1','Priorität 1 · Hoch'],['2','Priorität 2 · Mittel'],['3','Priorität 3 · Niedrig'],['F','Offene Fragen'],['','Ohne Priorität']];
+    const groups = [['1','Priorität 1 · Hoch'],['2','Priorität 2 · Mittel'],['3','Priorität 3 · Niedrig'],['F', filter === 'alle' ? 'Fragen' : 'Offene Fragen'],['','Ohne Priorität']];
     const key = t => t.art === 'Frage' ? 'F' : (t.prio ? String(t.prio) : '');
-    html = groups.map(([k, label]) => { const g = list.filter(t => key(t) === k).sort(byZiel); return g.length ? `<div class="group-label">${label} (${g.length})</div><div class="list">${g.map(taskRow).join('')}</div>` : ''; }).join('');
+    html = groups.map(([k, label]) => { const g = list.filter(t => key(t) === k).sort((a, b) => (isOpen(b) - isOpen(a)) || byZiel(a, b)); return g.length ? `<div class="group-label">${label} (${g.length})</div><div class="list">${g.map(taskRow).join('')}</div>` : ''; }).join('');
   }
   $('#tasklist').innerHTML = html || `<div class="empty" style="padding:16px 0">${tasks.length ? 'Keine passenden Aufgaben.' : 'Noch keine Aufgaben. Über das ＋ legst du die erste an.'}</div>`;
 }
 
 async function toggleTask(id) {
   const t = tasks.find(x => x.id === id); if (!t) return;
-  if (t.status === 'erledigt') { t.status = 'offen'; t.erledigtAm = null; }
-  else { t.status = 'erledigt'; t.erledigtAm = new Date().toISOString(); }
-  t.geaendert = new Date().toISOString();
+  applyStatus(t, t.status === 'erledigt' ? 'offen' : 'erledigt');
   await put('tasks', t); render();
   if (t.status === 'erledigt') toast('Erledigt ✓');
 }
@@ -444,94 +472,101 @@ function closeSheet() { $('#sheetBg').classList.remove('open'); document.body.st
 function taskForm(id) {
   const t = tasks.find(x => x.id === id) || { art: 'Aufgabe', status: 'offen', prio: '' };
   const monthOnly = /^\d{4}-\d{2}$/.test(t.ziel || '');
-  const opts = (arr, v) => arr.map(o => `<option ${String(o) === String(v) ? 'selected' : ''}>${esc(o)}</option>`).join('');
-  openSheet(`<h2>${id ? 'Aufgabe bearbeiten' : 'Neue Aufgabe'}</h2>
+  const opts = (arr, v, labels) => arr.map((o, i) => `<option value="${esc(o)}" ${String(o) === String(v) ? 'selected' : ''}>${esc(labels ? labels[i] : o)}</option>`).join('');
+  openSheet(`<h2>${id ? 'Bearbeiten' : 'Neu'}</h2>
   <form id="taskForm">
     <div class="field"><label for="f-titel">Aufgabe</label><input id="f-titel" name="titel" required value="${esc(t.titel)}" placeholder="z. B. Angebot Dachdecker einholen"></div>
+    <div style="font-size:12px;color:var(--muted);margin:-4px 0 12px">Nur der Titel ist Pflicht – alles andere nach Bedarf.</div>
     <div class="grid2">
       <div class="field"><label for="f-art">Art</label><select id="f-art" name="art">${opts(['Aufgabe','Frage'], t.art)}</select></div>
-      <div class="field"><label for="f-status">Status</label><select id="f-status" name="status">${opts(STATI, t.status)}</select></div>
+      <div class="field"><label for="f-status">Status</label><select id="f-status" name="status">${opts(STATI, t.status, STATI.map(x => STATUS_LABEL[x]))}</select></div>
     </div>
-    <div class="field" id="prioField"><label for="f-prio">Priorität</label><select id="f-prio" name="prio"><option value="">–</option>${[1,2,3].map(n => `<option value="${n}" ${String(t.prio) === String(n) ? 'selected' : ''}>${n} – ${['Hoch','Mittel','Niedrig'][n-1]}</option>`).join('')}</select></div>
-    <div class="field" id="antwortField"><label for="f-antwort">Antwort</label><textarea id="f-antwort" name="antwort">${esc(t.antwort)}</textarea></div>
-    <div class="field"><label for="f-notiz">Notiz</label><textarea id="f-notiz" name="notiz">${esc(t.notiz)}</textarea></div>
     <div class="grid2">
-      <div class="field"><label for="f-ort">Ort</label>${combo("f-ort", "ort", t.ort)}</div>
-      <div class="field"><label for="f-gewerk">Gewerk/Thema</label>${combo("f-gewerk", "gewerk", t.gewerk, "auch mehrere")}</div>
+      <div class="field" id="prioField"><label for="f-prio">Priorität</label><select id="f-prio" name="prio"><option value="">–</option>${[1,2,3].map(n => `<option value="${n}" ${String(t.prio) === String(n) ? 'selected' : ''}>${n} – ${['Hoch','Mittel','Niedrig'][n-1]}</option>`).join('')}</select></div>
+      <div class="field"><label for="f-verantw">Verantwortlich</label>${combo('f-verantw', 'verantwortlich', t.verantwortlich)}</div>
     </div>
-    <div class="field"><label for="f-verantw">Verantwortlich</label>${combo("f-verantw", "verantwortlich", t.verantwortlich)}</div>
-    <div class="field"><label for="f-kontakt">Kontakt</label>${combo("f-kontakt", "kontakt", t.kontakt, "Name, mehrere mit Komma")}</div>
+    <div class="field" id="antwortField"><label for="f-antwort">Antwort</label><textarea id="f-antwort" name="antwort">${esc(t.antwort)}</textarea></div>
+    <div class="field"><label for="f-gewerk">Gewerk/Thema <span class="hint">– worum geht es? Mehrere möglich</span></label>${combo('f-gewerk', 'gewerk', t.gewerk, 'Hinzufügen …', true)}</div>
+    <div class="field"><label for="f-ort">Ort <span class="hint">– nur, wenn es um einen bestimmten Raum oder Bereich geht</span></label>${combo('f-ort', 'ort', t.ort)}</div>
+    <div class="field"><label for="f-kontakt">Kontakt <span class="hint">– mehrere möglich</span></label>${combo('f-kontakt', 'kontakt', t.kontakt, 'Hinzufügen …', true)}</div>
     <div class="field"><label for="f-ziel">Ziel</label>
       <input id="f-ziel" name="ziel" type="${monthOnly ? 'month' : 'date'}" value="${esc(t.ziel || '')}">
       <label class="inline"><input type="checkbox" id="f-monat" ${monthOnly ? 'checked' : ''}> nur Monat</label>
       <label class="inline"><input type="checkbox" name="festeFrist" ${t.festeFrist ? 'checked' : ''}> feste Frist (echte Deadline)</label>
     </div>
+    <div class="field"><label for="f-notiz">Notiz</label><textarea id="f-notiz" name="notiz">${esc(t.notiz)}</textarea></div>
     <div class="sheet-actions">
       <div>${id ? `<button type="button" class="btn danger" data-del="${id}">Löschen</button>` : ''}</div>
       <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="close">Abbrechen</button><button class="btn" type="submit">Speichern</button></div>
     </div>
   </form>`);
-  const syncArt = () => { const frage = $('#f-art').value === 'Frage'; $('#antwortField').style.display = frage ? '' : 'none'; $('#prioField').style.display = frage ? 'none' : ''; };
+  const syncArt = () => { const frage = $('#f-art').value === 'Frage'; $('#antwortField').style.display = frage ? '' : 'none'; $('#prioField').style.visibility = frage ? 'hidden' : ''; };
   $('#f-art').addEventListener('change', syncArt); syncArt();
   setupCombo('f-ort', uniq([...ORTE, ...tasks.map(x => x.ort)]));
   setupCombo('f-gewerk', uniq([...GEWERKE, ...tasks.flatMap(x => splitList(x.gewerk))]), true);
   setupCombo('f-verantw', uniq([...VERANTWORTLICH, ...tasks.map(x => x.verantwortlich)]));
-  setupCombo('f-kontakt', uniq(tasks.flatMap(x => (x.kontakt || '').split(',').map(v => v.trim()))), true);
+  setupCombo('f-kontakt', uniq(tasks.flatMap(x => splitList(x.kontakt))), true);
   $('#f-monat').addEventListener('change', e => { const inp = $('#f-ziel'); const v = inp.value; inp.type = e.target.checked ? 'month' : 'date'; inp.value = e.target.checked ? (v ? v.slice(0, 7) : '') : (v ? v + '-01' : ''); });
   $('#taskForm').addEventListener('submit', async e => {
     e.preventDefault();
+    document.querySelectorAll('#taskForm .multi').forEach(m => m.flush && m.flush());
     const f = new FormData(e.target); const now = new Date().toISOString();
-    const isNew = !t.id; const prevStatus = t.status;
-    const n = { ...t, id: t.id || uid(), erstellt: t.erstellt || now, geaendert: now,
-      titel: f.get('titel').trim(), art: f.get('art'), status: f.get('status'),
+    const isNew = !t.id;
+    const n = { ...t, id: t.id || uid(), erstellt: t.erstellt || now,
+      titel: f.get('titel').trim(), art: f.get('art'),
       prio: f.get('art') === 'Frage' ? null : (f.get('prio') ? Number(f.get('prio')) : null),
-      antwort: f.get('antwort') || '', notiz: f.get('notiz') || '', ort: f.get('ort').trim(), gewerk: splitList(f.get('gewerk')).join(', '),
-      verantwortlich: f.get('verantwortlich').trim(), kontakt: f.get('kontakt').trim(),
+      antwort: f.get('antwort') || '', notiz: f.get('notiz') || '', ort: (f.get('ort') || '').trim(), gewerk: splitList(f.get('gewerk')).join(', '),
+      verantwortlich: (f.get('verantwortlich') || '').trim(), kontakt: splitList(f.get('kontakt')).join(', '),
       ziel: f.get('ziel') || '', festeFrist: f.get('festeFrist') === 'on' };
-    if (n.status === 'wartet' && (isNew || prevStatus !== 'wartet')) n.wartetSeit = now;
-    if (n.status !== 'wartet') n.wartetSeit = null;
-    if (n.status === 'erledigt' && prevStatus !== 'erledigt') n.erledigtAm = now;
-    if (n.status !== 'erledigt') n.erledigtAm = null;
-    await put('tasks', n); await loadData(); closeSheet(); render(); toast(isNew ? 'Aufgabe angelegt' : 'Gespeichert');
+    applyStatus(n, f.get('status')); if (isNew && n.status === 'wartet') n.wartetSeit = now;
+    await put('tasks', n); await loadData(); closeSheet(); render(); toast(isNew ? 'Angelegt' : 'Gespeichert');
   });
   setTimeout(() => { if (!id) $('#f-titel').focus(); }, 50);
 }
 
-/* Auswahlfeld mit Vorschlägen: zeigt beim Öffnen immer ALLE Vorschläge, eigene Einträge möglich */
-function combo(id, name, value, ph) {
-  return `<div class="combo"><input id="${id}" name="${name}" value="${esc(value)}" autocomplete="off" ${ph ? `placeholder="${esc(ph)}"` : ''}>`
-    + `<button type="button" class="combo-btn" aria-label="Vorschläge anzeigen"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`
-    + `<div class="combo-list" hidden></div></div>`;
+/* Auswahlfeld mit Vorschlägen: zeigt beim Öffnen immer ALLE Vorschläge, eigene Einträge möglich.
+   multi: ausgewählte Werte erscheinen als Chips mit × zum Entfernen. */
+function combo(id, name, value, ph, multi) {
+  const arrow = `<button type="button" class="combo-btn" aria-label="Vorschläge anzeigen"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`;
+  if (!multi) return `<div class="combo"><input id="${id}" name="${name}" value="${esc(value)}" autocomplete="off" ${ph ? `placeholder="${esc(ph)}"` : ''}>${arrow}<div class="combo-list" hidden></div></div>`;
+  return `<div class="multi"><div class="selchips"></div><input type="hidden" name="${name}" value="${esc(value)}">`
+    + `<div class="combo"><input id="${id}" autocomplete="off" placeholder="${esc(ph || '')}">${arrow}<div class="combo-list" hidden></div></div></div>`;
 }
 function setupCombo(id, options, multi) {
   const inp = document.getElementById(id), wrap = inp.parentElement, list = wrap.querySelector('.combo-list');
-  const current = () => multi ? inp.value.split(',').pop().trim() : inp.value.trim();
-  const show = filterText => {
-    const f = (filterText || '').toLowerCase();
-    const opts = f ? options.filter(o => o.toLowerCase().includes(f)) : options;
+  const box = multi ? wrap.parentElement : null, hidden = multi ? box.querySelector('input[type=hidden]') : null;
+  const chipsEl = multi ? box.querySelector('.selchips') : null;
+  const vals = () => splitList(hidden.value);
+  const drawChips = () => { chipsEl.innerHTML = vals().map(v => `<span class="selchip">${esc(v)}<button type="button" data-rm="${esc(v)}" aria-label="${esc(v)} entfernen">×</button></span>`).join(''); };
+  const add = v => { v = v.trim(); if (!v) return; hidden.value = [...new Set([...vals(), v])].join(', '); inp.value = ''; drawChips(); };
+  const show = f => {
+    f = (f || '').toLowerCase();
+    let opts = f ? options.filter(o => o.toLowerCase().includes(f)) : options;
+    if (multi) opts = opts.filter(o => !vals().includes(o));
     if (!opts.length) { list.hidden = true; return; }
     list.innerHTML = opts.map(o => `<button type="button" data-v="${esc(o)}">${esc(o)}</button>`).join('');
     list.hidden = false; list.scrollTop = 0;
   };
-  let typing = false;
-  const pick = v => {
-    if (multi) {
-      const parts = inp.value.split(',').map(x => x.trim());
-      if (typing) parts[parts.length - 1] = v; else parts.push(v);
-      inp.value = [...new Set(parts.filter(Boolean))].join(', ');
-    } else inp.value = v;
-    list.hidden = true; typing = false;
-  };
-  wrap.querySelector('.combo-btn').addEventListener('click', () => { if (!list.hidden) { list.hidden = true; return; } typing = false; show(''); });
-  inp.addEventListener('input', () => { typing = true; show(current()); });
+  const pick = v => { if (multi) add(v); else inp.value = v; list.hidden = true; };
+  wrap.querySelector('.combo-btn').addEventListener('click', () => { if (!list.hidden) { list.hidden = true; return; } show(multi ? '' : ''); });
+  inp.addEventListener('input', () => {
+    if (multi && inp.value.includes(',')) { inp.value.split(',').slice(0, -1).forEach(add); inp.value = inp.value.split(',').pop(); }
+    show(inp.value.trim());
+  });
   list.addEventListener('mousedown', e => e.preventDefault());
   list.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) pick(b.dataset.v); });
-  inp.addEventListener('blur', () => setTimeout(() => list.hidden = true, 150));
+  inp.addEventListener('blur', () => setTimeout(() => { list.hidden = true; if (multi && inp.value.trim()) add(inp.value); }, 150));
+  if (multi) {
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(inp.value); list.hidden = true; } });
+    chipsEl.addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) { hidden.value = vals().filter(v => v !== b.dataset.rm).join(', '); drawChips(); } });
+    box.flush = () => { if (inp.value.trim()) add(inp.value); };
+    drawChips();
+  }
 }
 
 function plusMenu() {
   openSheet(`<h2>Neu erfassen</h2><div class="optlist">
-    <button class="opt" data-action="new-task">${ico('aufgaben')}<div><div style="font-weight:600">Aufgabe oder Frage</div><div class="s">Mit Priorität, Ort, Gewerk und Ziel</div></div></button>
+    <button class="opt" data-action="new-task">${ico('aufgaben')}<div><div style="font-weight:600">Aufgabe oder Frage</div><div class="s">Mit Status, Priorität, Thema und Ziel</div></div></button>
     <button class="opt" disabled>${ico('dokumente')}<div><div style="font-weight:600">Dokument oder Foto</div><div class="s">kommt in Etappe 3</div></div></button>
     <button class="opt" disabled>${ico('kosten')}<div><div style="font-weight:600">Materialkauf</div><div class="s">kommt in Etappe 5</div></div></button>
   </div><div class="sheet-actions"><span></span><button class="btn sec" data-action="close">Schließen</button></div>`);
@@ -591,7 +626,7 @@ async function viewEinstellungen() {
     if (navigator.storage?.persisted) storage += (await navigator.storage.persisted()) ? ' · dauerhaft gespeichert' : ' · Browser darf Daten bei Platzmangel löschen';
   } catch {}
   const fmtLast = v => v ? new Date(v).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : 'noch nie';
-  $('#view').innerHTML = `<div class="page-title">Einstellungen</div>
+  $('#view').innerHTML = `${closableTitle('Einstellungen')}
   <div class="card"><div class="label" style="margin-bottom:10px">Sicherung</div>
     <div style="font-size:14px;line-height:1.6;margin-bottom:12px">Daten: <b>${fmtLast(settings.lastBackupData)}</b><br>Komplett mit Dateien: <b>${fmtLast(settings.lastBackupFull)}</b></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -617,7 +652,7 @@ async function viewEinstellungen() {
 
 /* ---------- Anleitung ---------- */
 function viewAnleitung() {
-  $('#view').innerHTML = `<div class="page-title">Anleitung</div><div class="card help">
+  $('#view').innerHTML = `${closableTitle('Anleitung')}<div class="card help">
   <p><b>Hausgemacht</b> ist die Projektzentrale für euren Umbau: Aufgaben, Fristen, Fragen und Fortschritt an einem Ort. Version ${APP_VERSION}.</p>
   <h3>Startseite</h3><ul>
     <li><b>Fristen:</b> Aufgaben mit Häkchen „feste Frist“, deren Ziel in den nächsten 30 Tagen liegt. Überfällige werden rot.</li>
@@ -627,10 +662,17 @@ function viewAnleitung() {
     <li><b>Fortschritt nach Thema:</b> erledigte Aufgaben je Gewerk/Thema (die sechs größten offenen Themen).</li></ul>
   <h3>Aufgaben anlegen und abhaken</h3><ul>
     <li>Über das <b>＋</b> (Handy unten, Laptop links oben) legst du eine Aufgabe an. Pflicht ist nur der Titel.</li>
-    <li>Der Kreis links hakt eine Aufgabe ab; noch einmal antippen öffnet sie wieder. Erledigte findest du unter dem Filter „Erledigt“.</li>
+    <li>Der Kreis links hakt eine Aufgabe ab; noch einmal antippen öffnet sie wieder.</li>
+    <li><b>Status schnell ändern:</b> rechts auf das Feld mit dem Status (z. B. „offen ▾“) tippen und den neuen Status wählen – ohne die Aufgabe zu öffnen.</li>
+    <li><b>Filter:</b> „Alle offenen“ zeigt alles, was nicht erledigt ist (offen, in Arbeit, wartet). „Alle“ zeigt zusätzlich die erledigten.</li>
     <li>Bei <b>Art = Frage</b> gibt es ein Feld für die Antwort statt der Priorität.</li>
     <li><b>Ziel:</b> genaues Datum oder mit „nur Monat“ nur einen Monat. Das Häkchen <b>feste Frist</b> markiert echte Deadlines.</li>
-    <li><b>Gewerk/Thema und Kontakt:</b> es können mehrere sein, z. B. „Heizung, Förderung“. Über den Pfeil fügst du weitere aus den Vorschlägen hinzu, oder du tippst sie mit Komma getrennt ein. Die Aufgabe zählt dann bei jedem Thema mit.</li></ul>
+    <li><b>Gewerk/Thema und Kontakt:</b> es können mehrere sein, z. B. „Heizung“ und „Förderung“. Über den Pfeil wählst du aus den Vorschlägen oder tippst etwas Eigenes ein. Mit dem × am Eintrag nimmst du ihn wieder heraus. Die Aufgabe zählt bei jedem Thema mit.</li>
+    <li><b>Ort</b> nur ausfüllen, wenn es um einen bestimmten Raum oder Bereich geht – bei Angeboten, Anträgen oder Telefonaten einfach leer lassen.</li></ul>
+  <h3>Mehrere Geräte</h3>
+  <p>Die Daten liegen getrennt auf jedem Gerät und in jedem Browser – auch die Adresse zählt (die Online-Adresse und eine lokal geöffnete Datei haben getrennte Speicher). Um Daten auf ein anderes Gerät zu bringen: dort „Daten sichern“, hier „Wiederherstellen“.</p>
+  <h3>Am Laptop installieren</h3>
+  <p>In Chrome oder Edge oben in der Adressleiste auf das Installations-Symbol klicken (oder Menü ⋮ → „Hausgemacht installieren“). In Safari auf dem Mac: Ablage → „Zum Dock hinzufügen“.</p>
   <h3>Sicherung – wichtig!</h3>
   <p>Alle Daten liegen nur in diesem Browser auf diesem Gerät. Wird der Browserspeicher gelöscht, sind sie weg. Deshalb unter <b>Einstellungen</b> regelmäßig <b>„Daten sichern“</b> und die Datei z. B. in der Cloud oder auf dem PC ablegen. Die Startseite erinnert dich, wenn die letzte Sicherung zu lange her ist.</p>
   <p>Mit <b>„Wiederherstellen“</b> lädst du eine Sicherung – auch auf einem anderen Gerät. Achtung: Die aktuellen Daten werden dabei ersetzt.</p>
@@ -641,10 +683,12 @@ function viewAnleitung() {
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
+  if (el.dataset.status) return statusMenu(el.dataset.status);
+  if (el.dataset.setstatus) { const [i, st] = el.dataset.setstatus.split('|'); return setStatus(i, st); }
   if (el.dataset.edit) return taskForm(el.dataset.edit);
   if (el.dataset.filter) { filter = el.dataset.filter; return viewAufgaben(); }
   if (el.dataset.goto) { location.hash = '#/' + el.dataset.goto; return; }
@@ -658,6 +702,7 @@ document.addEventListener('click', async e => {
     case 'install-hide': await setSetting('installHidden', true); return render();
     case 'new-task': return taskForm(null);
     case 'close': return closeSheet();
+    case 'close-page': location.hash = '#/' + lastMainRoute; return;
     case 'backup-data': return backup(false);
     case 'backup-full': return backup(true);
     case 'restore': return $('#restoreInput').click();
