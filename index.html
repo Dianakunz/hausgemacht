@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.2.4 (28.11.2026) -->
+<!-- Hausgemacht – Version 0.3.0 (28.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -217,10 +217,11 @@ button.tag{border:0;cursor:pointer;min-height:28px;font-family:inherit}
 <div class="sheet-bg" id="sheetBg"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <input type="file" id="restoreInput" accept=".json,application/json" class="sr" aria-hidden="true" tabindex="-1">
+<input type="file" id="importInput" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="sr" aria-hidden="true" tabindex="-1">
 
 <script>
 'use strict';
-const APP_VERSION = '0.2.4';
+const APP_VERSION = '0.3.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -277,8 +278,8 @@ async function loadSettings() { (await getAll('settings')).forEach(r => settings
 async function setSetting(key, value) { settings[key] = value; await put('settings', { key, value }); }
 
 /* Cache */
-let tasks = [], phases = [];
-async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); }
+let tasks = [], phases = [], contacts = [];
+async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); contacts = await getAll('contacts'); }
 
 /* ---------- Vorschlagslisten ---------- */
 const ORTE = ['Haus allgemein', 'Keller', 'EG', 'DG', 'Anbau', 'Dach', 'Küche', 'Wohnzimmer', 'Bad oben', 'Bad unten', 'Außen am Haus', 'Garten', 'Vorgarten', 'Einfahrt', 'Werkstatt', 'Schuppen'];
@@ -317,7 +318,7 @@ function render() {
   $('#phaseLine').innerHTML = cur ? `Aktuelle Phase: <b>${esc(cur.name)}</b>` : '';
   const views = { start: viewStart, aufgaben: viewAufgaben, mehr: viewMehr, einstellungen: viewEinstellungen, anleitung: viewAnleitung,
     dokumente: () => viewSoon('Dokumente', 'Pläne, Angebote und Fotos ablegen – kommt in Etappe 3.'),
-    kontakte: () => viewSoon('Kontakte', 'Kontakte mit Gewerk, Telefon und Verknüpfungen – kommt in Etappe 2.'),
+    kontakte: viewKontakte,
     zeitplan: () => viewSoon('Zeitplan', 'Phasen, Meilensteine und Gantt – kommt in Etappe 4.'),
     kosten: () => viewSoon('Kosten', 'Schätzung, Angebote, Rechnungen und Materialkäufe – kommt in Etappe 5.') };
   (views[r] || viewStart)();
@@ -363,12 +364,13 @@ function viewStart() {
       <div class="days">${d < 0 ? 'überfällig' : d === 0 ? 'heute' : d + (d === 1 ? ' Tag' : ' Tage')}</div></div>`).join('')
     : '<div class="empty">Keine festen Fristen in den nächsten 30 Tagen.</div>';
   const dringendHTML = dringend.length ? dringend.slice(0, 5).map(taskRow).join('') : '<div class="empty">Keine offenen Aufgaben mit Priorität 1.</div>';
-  const wartetHTML = wartet.length ? wartet.slice(0, 4).map(t => {
+  const wartetHTML = wartet.length ? wartet.slice(0, 3).map(t => {
       const d = t.wartetSeit ? daysBetween(new Date(t.wartetSeit), now) : null;
       const late = d !== null && d >= settings.nachhakTage;
       return `<div data-edit="${t.id}" style="cursor:pointer;margin:6px 0"><div style="font-size:14px;font-weight:600">${esc(t.kontakt || t.verantwortlich || 'Unbekannt')}</div>
         <div style="font-size:12px;color:${late ? 'var(--warn)' : 'var(--muted)'}">${esc(t.titel)}${d !== null ? ' · seit ' + (d === 0 ? 'heute' : d + ' Tagen') : ''}${late ? ' · nachhaken!' : ''}</div></div>`; }).join('')
     : '<div class="empty">Ihr wartet gerade auf niemanden.</div>';
+  const wartetMore = wartet.length > 3 ? `<a class="linkbtn" href="#/aufgaben?wartet">+ ${wartet.length - 3} weitere</a>` : '';
 
   $('#view').innerHTML = installHTML() + `
   <div class="home-grid"><div>
@@ -376,7 +378,7 @@ function viewStart() {
     <div class="card"><div class="card-head"><div class="label">Dringend</div><a class="linkbtn" href="#/aufgaben">${dringend.length > 5 ? 'Alle ' + dringend.length + ' anzeigen' : 'Zu den Aufgaben'}</a></div>${dringendHTML}</div>
   </div><div>
     <div class="two" style="margin-bottom:12px">
-      <div class="card"><div class="label" style="margin-bottom:4px">Wartet auf</div>${wartetHTML}</div>
+      <div class="card"><div class="label" style="margin-bottom:4px">Wartet auf</div>${wartetHTML}${wartetMore}</div>
       <div class="card" style="cursor:pointer" data-goto="aufgaben?fragen"><div class="label">Offene Fragen</div><div class="bignum">${fragen.length}</div><div style="font-size:12px;color:var(--muted)">antippen zum Anzeigen</div></div>
     </div>
     <div class="card"><div class="label" style="margin-bottom:6px">Fortschritt nach Thema</div>
@@ -387,7 +389,7 @@ function viewStart() {
       <div class="txt">${backupTxt}</div><button class="btn small" data-action="backup-data">Sichern</button>
     </div>
   </div></div>
-  ${tasks.length ? '' : `<div class="card"><div style="font-weight:600;margin-bottom:4px">Willkommen bei Hausgemacht</div><div style="font-size:14px;color:var(--muted);line-height:1.5">Noch ist alles leer. Lege über das <b>＋</b> deine erste Aufgabe an. Der Import deiner Excel-Liste kommt mit der nächsten Version.</div></div>`}`;
+  ${tasks.length ? '' : `<div class="card"><div style="font-weight:600;margin-bottom:4px">Willkommen bei Hausgemacht</div><div style="font-size:14px;color:var(--muted);line-height:1.5">Noch ist alles leer. Lege über das <b>＋</b> deine erste Aufgabe an oder importiere deine Excel-Liste unter <a href="#/einstellungen">Einstellungen</a>.</div></div>`}`;
 }
 
 const STATUS_LABEL = { 'offen': 'offen', 'in Bearbeitung': 'in Arbeit', 'wartet': 'wartet', 'erledigt': 'erledigt' };
@@ -506,7 +508,7 @@ function taskForm(id) {
   setupCombo('f-ort', uniq([...ORTE, ...tasks.flatMap(x => splitList(x.ort))]), true);
   setupCombo('f-gewerk', uniq([...GEWERKE, ...tasks.flatMap(x => splitList(x.gewerk))]), true);
   setupCombo('f-verantw', uniq([...VERANTWORTLICH, ...tasks.flatMap(x => splitList(x.verantwortlich))]), true);
-  setupCombo('f-kontakt', uniq(tasks.flatMap(x => splitList(x.kontakt))), true);
+  setupCombo('f-kontakt', uniq([...contacts.map(cName), ...tasks.flatMap(x => splitList(x.kontakt))]), true);
   $('#f-monat').addEventListener('change', e => { const inp = $('#f-ziel'); const v = inp.value; inp.type = e.target.checked ? 'month' : 'date'; inp.value = e.target.checked ? (v ? v.slice(0, 7) : '') : (v ? v + '-01' : ''); });
   $('#taskForm').addEventListener('submit', async e => {
     e.preventDefault();
@@ -569,13 +571,244 @@ function plusMenu() {
   openSheet(`<h2>Neu erfassen</h2><div class="optlist">
     <button class="opt" data-action="new-task">${ico('aufgaben')}<div><div style="font-weight:600">Aufgabe oder Frage</div><div class="s">Mit Status, Priorität, Thema und Ziel</div></div></button>
     <button class="opt" disabled>${ico('dokumente')}<div><div style="font-weight:600">Dokument oder Foto</div><div class="s">kommt in Etappe 3</div></div></button>
+    <button class="opt" data-action="new-contact">${ico('kontakte')}<div><div style="font-weight:600">Kontakt</div><div class="s">Name oder Firma, Telefon, E-Mail</div></div></button>
     <button class="opt" disabled>${ico('kosten')}<div><div style="font-weight:600">Materialkauf</div><div class="s">kommt in Etappe 5</div></div></button>
   </div><div class="sheet-actions"><span></span><button class="btn sec" data-action="close">Schließen</button></div>`);
 }
 
+/* ---------- Kontakte ---------- */
+const cName = c => (c.name || c.firma || '').trim();
+let contactQuery = '';
+function contactTasks(c) { const n = cName(c); return tasks.filter(t => splitList(t.kontakt).includes(n) || splitList(t.verantwortlich).includes(n)); }
+function viewKontakte() {
+  $('#view').innerHTML = `<div class="page-head"><div class="page-title">Kontakte</div><button class="btn small" data-action="new-contact">+ Kontakt</button></div>
+    <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#555D69" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
+      <input id="cq" placeholder="Name, Firma oder Gewerk suchen" aria-label="Kontakte durchsuchen" value="${esc(contactQuery)}"></label>
+    <div id="contactlist"></div>`;
+  $('#cq').addEventListener('input', e => { contactQuery = e.target.value; renderContactList(); });
+  renderContactList();
+}
+function contactRow(c) {
+  const open = contactTasks(c).filter(isOpen).length;
+  const sub = [c.name && c.firma ? c.firma : '', c.rolle, open ? open + ' offen' : ''].filter(Boolean).join(' · ');
+  const tel = c.telefon ? `<a class="iconbtn" href="tel:${esc(c.telefon.replace(/[^\d+]/g, ''))}" aria-label="${esc(cName(c))} anrufen" style="color:var(--accent)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></a>` : '';
+  return `<div class="row" style="align-items:center"><div class="body" data-contact="${c.id}"><div class="title" style="font-weight:600">${c.stern ? '★ ' : ''}${esc(cName(c))}</div>${sub ? `<div class="meta">${esc(sub)}</div>` : ''}</div>${tel}</div>`;
+}
+function renderContactList() {
+  const q = contactQuery.trim().toLowerCase();
+  const list = contacts.filter(c => !q || [c.name, c.firma, c.rolle, c.notiz].join(' ').toLowerCase().includes(q)).sort((a, b) => cName(a).localeCompare(cName(b), 'de'));
+  if (!list.length) { $('#contactlist').innerHTML = `<div class="empty" style="padding:16px 0">${contacts.length ? 'Keine passenden Kontakte.' : 'Noch keine Kontakte. Lege einen an oder importiere deine Excel-Datei (Einstellungen).'}</div>`; return; }
+  const groups = {};
+  list.forEach(c => { const g = c.stern ? '★ Wichtig' : (splitList(c.rolle)[0] || 'Ohne Rolle'); (groups[g] = groups[g] || []).push(c); });
+  const keys = Object.keys(groups).sort((a, b) => a === '★ Wichtig' ? -1 : b === '★ Wichtig' ? 1 : a === 'Ohne Rolle' ? 1 : b === 'Ohne Rolle' ? -1 : a.localeCompare(b, 'de'));
+  $('#contactlist').innerHTML = keys.map(k => `<div class="group-label">${esc(k)} (${groups[k].length})</div><div class="list">${groups[k].map(contactRow).join('')}</div>`).join('');
+}
+function contactDetail(id) {
+  const c = contacts.find(x => x.id === id); if (!c) return;
+  const ts = contactTasks(c).sort((a, b) => isOpen(b) - isOpen(a));
+  const act = (href, label) => `<a class="btn sec small" href="${href}" ${href.startsWith('http') ? 'target="_blank" rel="noopener"' : ''}>${label}</a>`;
+  openSheet(`<h2 style="margin-bottom:2px">${c.stern ? '★ ' : ''}${esc(cName(c))}</h2>
+    <div style="font-size:14px;color:var(--muted);margin-bottom:14px">${esc([c.name && c.firma ? c.firma : '', c.rolle].filter(Boolean).join(' · '))}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+      ${c.telefon ? act('tel:' + esc(c.telefon.replace(/[^\d+]/g, '')), 'Anrufen ' + esc(c.telefon)) : ''}
+      ${c.email ? act('mailto:' + esc(c.email), 'E-Mail') : ''}
+      ${c.adresse ? act('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(c.adresse), 'Karte') : ''}
+    </div>
+    ${c.email ? `<div style="font-size:14px;margin-bottom:4px">${esc(c.email)}</div>` : ''}${c.adresse ? `<div style="font-size:14px;margin-bottom:10px;white-space:pre-line">${esc(c.adresse)}</div>` : ''}
+    ${c.notiz ? `<div class="card" style="font-size:14px;white-space:pre-line">${esc(c.notiz)}</div>` : ''}
+    <div class="label" style="margin:10px 0 4px">Aufgaben (${ts.length})</div>
+    ${ts.length ? `<div class="list">${ts.map(taskRow).join('')}</div>` : '<div class="empty">Keine verknüpften Aufgaben.</div>'}
+    <div class="sheet-actions"><button class="btn sec" data-edit-contact="${c.id}">Bearbeiten</button><button class="btn sec" data-action="close">Schließen</button></div>`);
+}
+function contactForm(id) {
+  const c = contacts.find(x => x.id === id) || {};
+  const roles = uniq([...GEWERKE, 'Architektin', 'Statiker', 'Energieberater', 'Behörde', 'Elektriker', 'Installateur', 'Dachdecker', 'Tiefbau', 'Maler', 'Fliesenleger', ...contacts.flatMap(x => splitList(x.rolle))]);
+  openSheet(`<h2>${id ? 'Kontakt bearbeiten' : 'Neuer Kontakt'}</h2><form id="contactForm">
+    <div class="grid2"><div class="field"><label for="c-name">Name</label><input id="c-name" name="name" value="${esc(c.name)}"></div>
+      <div class="field"><label for="c-firma">Firma</label><input id="c-firma" name="firma" value="${esc(c.firma)}"></div></div>
+    <div style="font-size:12px;color:var(--muted);margin:-4px 0 12px">Name oder Firma reicht.</div>
+    <div class="field"><label for="c-rolle">Rolle/Gewerk <span class="hint">– mehrere möglich</span></label>${combo('c-rolle', 'rolle', c.rolle, 'Hinzufügen …', true)}</div>
+    <div class="grid2"><div class="field"><label for="c-tel">Telefon</label><input id="c-tel" name="telefon" type="tel" value="${esc(c.telefon)}"></div>
+      <div class="field"><label for="c-mail">E-Mail</label><input id="c-mail" name="email" type="email" value="${esc(c.email)}"></div></div>
+    <div class="field"><label for="c-adr">Adresse</label><textarea id="c-adr" name="adresse" style="min-height:60px">${esc(c.adresse)}</textarea></div>
+    <div class="field"><label for="c-notiz">Notiz</label><textarea id="c-notiz" name="notiz">${esc(c.notiz)}</textarea></div>
+    <label class="inline" style="margin-bottom:8px"><input type="checkbox" name="stern" ${c.stern ? 'checked' : ''}> ★ wichtig (steht oben in der Liste)</label>
+    <div class="sheet-actions"><div>${id ? `<button type="button" class="btn danger" data-del-contact="${id}">Löschen</button>` : ''}</div>
+      <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="close">Abbrechen</button><button class="btn" type="submit">Speichern</button></div></div>
+  </form>`);
+  setupCombo('c-rolle', roles, true);
+  $('#contactForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    document.querySelectorAll('#contactForm .multi').forEach(m => m.flush && m.flush());
+    const f = new FormData(e.target);
+    const n = { ...c, id: c.id || uid(), erstellt: c.erstellt || new Date().toISOString(), name: f.get('name').trim(), firma: f.get('firma').trim(),
+      rolle: splitList(f.get('rolle')).join(', '), telefon: f.get('telefon').trim(), email: f.get('email').trim(), adresse: f.get('adresse').trim(), notiz: f.get('notiz').trim(), stern: f.get('stern') === 'on' };
+    if (!cName(n)) { toast('Bitte Name oder Firma eintragen'); return; }
+    const oldName = c.id ? cName(c) : null, newName = cName(n);
+    if (oldName && oldName !== newName) {          // Umbenennen: Verknüpfungen in Aufgaben mitziehen
+      for (const t of tasks) {
+        let ch = false;
+        for (const fld of ['kontakt', 'verantwortlich']) { const l = splitList(t[fld]); if (l.includes(oldName)) { t[fld] = l.map(x => x === oldName ? newName : x).join(', '); ch = true; } }
+        if (ch) await put('tasks', t);
+      }
+    }
+    await put('contacts', n); await loadData(); closeSheet(); render(); toast(c.id ? 'Gespeichert' : 'Kontakt angelegt');
+  });
+}
+
+/* ---------- Excel-Import (.xlsx wird nur auf diesem Gerät gelesen) ---------- */
+async function unzip(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), files = {};
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('Keine gültige Excel-Datei (.xlsx)');
+  let p = dv.getUint32(eocd + 16, true); const n = dv.getUint16(eocd + 10, true);
+  for (let k = 0; k < n; k++) {
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl));
+    const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+    const data = u8.subarray(start, start + csize);
+    files[name] = { method, data };
+    p += 46 + nl + el + cl;
+  }
+  const text = async name => {
+    const f = files[name]; if (!f) return null;
+    if (f.method === 0) return new TextDecoder().decode(f.data);
+    const stream = new Blob([f.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new TextDecoder().decode(await new Response(stream).arrayBuffer());
+  };
+  return text;
+}
+async function readXlsx(file) {
+  const text = await unzip(await file.arrayBuffer());
+  const xml = s => new DOMParser().parseFromString(s, 'application/xml');
+  const wb = xml(await text('xl/workbook.xml'));
+  const rels = xml(await text('xl/_rels/workbook.xml.rels'));
+  const relMap = {}; [...rels.getElementsByTagName('Relationship')].forEach(r => relMap[r.getAttribute('Id')] = r.getAttribute('Target'));
+  const ssText = await text('xl/sharedStrings.xml');
+  const shared = ssText ? [...xml(ssText).getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
+  const colIdx = ref => { let n = 0; for (const ch of ref.replace(/\d+/g, '')) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+  const sheets = {};
+  for (const s of wb.getElementsByTagName('sheet')) {
+    let target = relMap[s.getAttribute('r:id')] || ''; target = target.replace(/^\/?xl\//, '');
+    const src = await text('xl/' + target.replace(/^\//, '')); if (!src) continue;
+    const rows = [];
+    for (const row of xml(src).getElementsByTagName('row')) {
+      const r = [];
+      for (const c of row.getElementsByTagName('c')) {
+        const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
+        let val = null;
+        if (t === 's') val = shared[Number(v?.textContent)] ?? null;
+        else if (t === 'inlineStr') val = [...c.getElementsByTagName('t')].map(x => x.textContent).join('');
+        else if (t === 'b') val = v?.textContent === '1';
+        else if (v) val = t === 'str' ? v.textContent : (isNaN(Number(v.textContent)) ? v.textContent : Number(v.textContent));
+        r[colIdx(c.getAttribute('r'))] = val;
+      }
+      rows.push(r);
+    }
+    sheets[s.getAttribute('name')] = rows;
+  }
+  return sheets;
+}
+// Zeilen eines Reiters als Objekte (Spaltennamen aus Zeile 1)
+function sheetObjects(rows) {
+  if (!rows || !rows.length) return [];
+  const head = (rows[0] || []).map(h => String(h ?? '').trim());
+  return rows.slice(1).map(r => { const o = {}; head.forEach((h, i) => { if (h) o[h] = r[i]; }); return o; });
+}
+const pick = (o, ...keys) => { for (const k of keys) { const hit = Object.keys(o).find(h => h.toLowerCase() === k.toLowerCase()); if (hit && o[hit] !== null && o[hit] !== undefined && String(o[hit]).trim() !== '') return o[hit]; } return ''; };
+const str = v => (v === null || v === undefined) ? '' : String(v).trim();
+function excelDate(n) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 86400000); return d.toISOString().slice(0, 10); }
+function parseZiel(v) {           // -> 'YYYY-MM' oder 'YYYY-MM-DD' oder ''
+  if (v === '' || v === null || v === undefined) return '';
+  if (typeof v === 'number') return excelDate(v);
+  const s = str(v); let m;
+  if ((m = s.match(/^(\d{1,2})[\/.](\d{4})$/))) return `${m[2]}-${m[1].padStart(2, '0')}`;
+  if ((m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/))) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  if ((m = s.match(/^(\d{4})-(\d{2})(-\d{2})?$/))) return s;
+  return '';
+}
+function normStatus(v, warn) {
+  const s = str(v).toLowerCase();
+  if (!s || s === 'offen') return 'offen';
+  if (s.startsWith('in bearb') || s.startsWith('in arbeit') || s === 'läuft') return 'in Bearbeitung';
+  if (s.startsWith('wart')) return 'wartet';
+  if (s.startsWith('erledigt') || s === 'fertig' || s === 'abgeschlossen') return 'erledigt';
+  warn.add(`Unbekannter Status „${str(v)}“ → als „offen“ übernommen`); return 'offen';
+}
+function buildImport(sheets) {
+  const warn = new Set(), now = new Date().toISOString();
+  const find = name => sheets[Object.keys(sheets).find(k => k.toLowerCase().includes(name))];
+  const T = sheetObjects(find('aufgabe') || find('todo')).filter(o => str(pick(o, 'Aufgabe', 'Was ist zu tun?', 'Titel')));
+  const newTasks = T.map(o => {
+    const art = /frage/i.test(str(pick(o, 'Art'))) ? 'Frage' : 'Aufgabe';
+    const p = parseInt(str(pick(o, 'Priorität', 'Prio')), 10);
+    const t = { id: uid(), erstellt: now, geaendert: now, titel: str(pick(o, 'Aufgabe', 'Was ist zu tun?', 'Titel')), art,
+      prio: art === 'Frage' ? null : ([1, 2, 3].includes(p) ? p : null), notiz: str(pick(o, 'Notiz', 'Anmerkungen')), antwort: str(pick(o, 'Antwort')),
+      ort: splitList(str(pick(o, 'Ort'))).join(', '), gewerk: splitList(str(pick(o, 'Gewerk/Thema', 'Gewerk', 'Thema'))).join(', '),
+      verantwortlich: splitList(str(pick(o, 'Verantwortlich')).replace(/\s\+\s/g, ',')).join(', '), kontakt: splitList(str(pick(o, 'Kontakt'))).join(', '),
+      ziel: parseZiel(pick(o, 'Ziel', 'Fällig am', 'bis wann?')), festeFrist: /^(ja|x|true|1)$/i.test(str(pick(o, 'Feste Frist'))), status: 'offen' };
+    applyStatus(t, normStatus(pick(o, 'Status'), warn));
+    return t;
+  });
+  const newContacts = sheetObjects(find('kontakt')).filter(o => str(pick(o, 'Name')) || str(pick(o, 'Firma'))).map(o => ({ id: uid(), erstellt: now,
+    name: str(pick(o, 'Name')), firma: str(pick(o, 'Firma')), rolle: splitList(str(pick(o, 'Rolle/Gewerk', 'Rolle', 'Gewerk'))).join(', '),
+    telefon: str(pick(o, 'Telefon', 'Tel')), email: str(pick(o, 'E-Mail', 'Email', 'Mail')), adresse: str(pick(o, 'Adresse')), notiz: str(pick(o, 'Notiz')), stern: false }));
+  const month = v => { const z = parseZiel(v); return z ? z.slice(0, 7) : ''; };
+  const newPhases = sheetObjects(find('zeitplan')).filter(o => str(pick(o, 'Phase'))).map((o, i) => ({ id: uid(), nr: i + 1, name: str(pick(o, 'Phase')),
+    startPlan: month(pick(o, 'Start geplant')), endePlan: month(pick(o, 'Ende geplant')), startIst: month(pick(o, 'Start tatsächlich')), endeIst: month(pick(o, 'Ende tatsächlich')),
+    status: str(pick(o, 'Status')) || 'offen', hinweis: str(pick(o, 'Hinweis')), details: str(pick(o, 'Details')) }));
+  const newMilestones = sheetObjects(find('meilenstein')).filter(o => str(pick(o, 'Meilenstein'))).map(o => ({ id: uid(), name: str(pick(o, 'Meilenstein')),
+    datum: parseZiel(pick(o, 'Datum')), status: str(pick(o, 'Status')) || 'geplant', details: str(pick(o, 'Details')) }));
+  const newEstimates = sheetObjects(find('kosten')).filter(o => str(pick(o, 'Bezeichnung'))).map(o => ({ id: uid(), kg: str(pick(o, 'Kostengruppe', 'KG')),
+    bezeichnung: str(pick(o, 'Bezeichnung')), netto: Number(pick(o, 'Netto (€)', 'Netto', 'Betrag')) || 0 }));
+  // Kontakt-Namen aus Aufgaben, die (noch) keinen Kontakt haben
+  const known = new Set(newContacts.map(cName));
+  const missing = uniq(newTasks.flatMap(t => splitList(t.kontakt)).filter(n => !known.has(n)));
+  if (missing.length) warn.add(`${missing.length} Namen in „Kontakt“ ohne Eintrag im Reiter Kontakte: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ' …' : ''}`);
+  return { tasks: newTasks, contacts: newContacts, phases: newPhases, milestones: newMilestones, estimates: newEstimates, warn: [...warn] };
+}
+async function startImport(file) {
+  let imp;
+  try { imp = buildImport(await readXlsx(file)); }
+  catch (err) { toast('Import nicht möglich: ' + err.message); return; }
+  if (!imp.tasks.length && !imp.contacts.length) { toast('In der Datei wurden keine Aufgaben oder Kontakte gefunden.'); return; }
+  const done = imp.tasks.filter(t => t.status === 'erledigt').length;
+  const line = (n, l) => n ? `<li><b>${n}</b> ${l}</li>` : '';
+  const hasData = tasks.length || contacts.length;
+  window._import = imp;
+  openSheet(`<h2>Excel importieren</h2>
+    <div style="font-size:14px;margin-bottom:8px">Gefunden in „${esc(file.name)}“:</div>
+    <ul style="font-size:14px;line-height:1.7;margin:0 0 12px;padding-left:20px">
+      ${line(imp.tasks.length, `Aufgaben und Fragen (davon ${done} erledigt)`)}${line(imp.contacts.length, 'Kontakte')}
+      ${line(imp.phases.length, 'Phasen (Zeitplan)')}${line(imp.milestones.length, 'Meilensteine')}${line(imp.estimates.length, 'Positionen Kostenschätzung')}</ul>
+    ${imp.warn.length ? `<div class="card" style="background:var(--warn-bg);border-color:var(--warn-line);font-size:13px;line-height:1.5">${imp.warn.map(esc).join('<br>')}</div>` : ''}
+    ${hasData ? `<div class="flabel" style="margin:8px 0">In der App sind schon ${tasks.length} Aufgaben und ${contacts.length} Kontakte.</div>
+      <label class="inline"><input type="radio" name="impmode" value="replace" checked> Ersetzen – vorhandene Aufgaben, Kontakte und Zeitplan löschen</label>
+      <label class="inline"><input type="radio" name="impmode" value="add"> Hinzufügen – gleiche Titel/Namen werden übersprungen</label>
+      <div style="font-size:12px;color:var(--muted);margin:6px 0 4px">Tipp: Vorher „Daten sichern“, dann kannst du jederzeit zurück.</div>` : ''}
+    <div class="sheet-actions"><span></span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Abbrechen</button><button class="btn" data-action="do-import">Importieren</button></div></div>`);
+}
+async function doImport() {
+  const imp = window._import; if (!imp) return;
+  const mode = document.querySelector('input[name=impmode]:checked')?.value || 'replace';
+  const stores = { tasks: imp.tasks, contacts: imp.contacts, phases: imp.phases, milestones: imp.milestones, estimates: imp.estimates };
+  let skipped = 0;
+  for (const [s, recs] of Object.entries(stores)) {
+    if (mode === 'replace') { if (recs.length || ['tasks', 'contacts'].includes(s)) await clearStore(s); }
+    let existing = mode === 'add' ? await getAll(s) : [];
+    const key = s === 'tasks' ? (x => x.titel) : s === 'contacts' ? cName : (x => x.name || x.bezeichnung);
+    const have = new Set(existing.map(key));
+    for (const r of recs) { if (mode === 'add' && have.has(key(r))) { skipped++; continue; } await put(s, r); }
+  }
+  window._import = null;
+  await loadData(); closeSheet(); location.hash = '#/start'; render();
+  toast(`Import fertig${skipped ? ` – ${skipped} doppelte übersprungen` : ''}`);
+}
+
 /* ---------- Mehr / Platzhalter ---------- */
 function viewMehr() {
-  const items = [['kontakte','Kontakte','Etappe 2'],['zeitplan','Zeitplan','Etappe 4'],['kosten','Kosten','Etappe 5']];
+  const items = [['kontakte','Kontakte',''],['zeitplan','Zeitplan','Etappe 4'],['kosten','Kosten','Etappe 5']];
   $('#view').innerHTML = `<div class="page-title">Mehr</div><div class="card menu" style="padding:0">${items.map(([k, l, s]) => `<a href="#/${k}"><span style="display:flex;gap:12px;align-items:center">${ico(k).replace('<svg', '<svg width="20" height="20"')}${l}</span><span class="soon">${s ? 'kommt in ' + s : '›'}</span></a>`).join('')}</div>`;
 }
 function viewSoon(title, text) {
@@ -637,6 +870,10 @@ async function viewEinstellungen() {
     </div>
     <div style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5">„Daten“ ist klein und schnell – für die regelmäßige Sicherung. „Komplett“ enthält zusätzlich alle hochgeladenen Dateien und wird entsprechend groß.</div>
   </div>
+  <div class="card"><div class="label" style="margin-bottom:10px">Excel-Import</div>
+    <div style="font-size:14px;line-height:1.5;margin-bottom:12px">Übernimmt Aufgaben, Kontakte, Zeitplan, Meilensteine und Kostenschätzung aus der vorbereiteten Excel-Datei (.xlsx). Die Datei wird nur auf diesem Gerät gelesen.</div>
+    <button class="btn sec" data-action="import">Excel-Datei wählen …</button>
+  </div>
   <div class="card"><div class="label" style="margin-bottom:10px">Erinnerungen</div>
     <div class="grid2">
       <div class="field"><label for="s-backup">Sicherung erinnern nach (Tagen)</label><input id="s-backup" type="number" min="1" max="60" value="${settings.backupTage}"></div>
@@ -674,21 +911,35 @@ function viewAnleitung() {
   <p>Die Daten liegen getrennt auf jedem Gerät und in jedem Browser – auch die Adresse zählt (die Online-Adresse und eine lokal geöffnete Datei haben getrennte Speicher). Um Daten auf ein anderes Gerät zu bringen: dort „Daten sichern“, hier „Wiederherstellen“.</p>
   <h3>Am Laptop installieren</h3>
   <p>In Chrome oder Edge oben in der Adressleiste auf das Installations-Symbol klicken (oder Menü ⋮ → „Hausgemacht installieren“). In Safari auf dem Mac: Ablage → „Zum Dock hinzufügen“.</p>
+  <h3>Kontakte</h3><ul>
+    <li>Unter <b>Kontakte</b> (Handy: „Mehr“) findest du alle Firmen und Personen, gruppiert nach Rolle/Gewerk. Mit ★ markierte stehen oben.</li>
+    <li>Antippen zeigt Telefon, E-Mail, Adresse und alle Aufgaben, in denen der Kontakt als Kontakt oder Verantwortlicher steht. Das Hörer-Symbol ruft direkt an.</li>
+    <li>Verknüpft wird über den Namen: Steht in einer Aufgabe bei „Kontakt“ z. B. „Anika“, gehört sie zum Kontakt „Anika“. Benennst du einen Kontakt um, ändert die App den Namen auch in den Aufgaben.</li></ul>
+  <h3>Excel-Import</h3>
+  <p>Unter <b>Einstellungen → Excel-Import</b> wählst du die vorbereitete Excel-Datei. Die App liest die Reiter Aufgaben, Kontakte, Zeitplan, Meilensteine und Kostenschätzung anhand der Spaltenüberschriften und zeigt vorher an, was sie gefunden hat. Mehrere Einträge in einer Zelle mit Komma trennen. Am besten vorher „Daten sichern“.</p>
   <h3>Sicherung – wichtig!</h3>
   <p>Alle Daten liegen nur in diesem Browser auf diesem Gerät. Wird der Browserspeicher gelöscht, sind sie weg. Deshalb unter <b>Einstellungen</b> regelmäßig <b>„Daten sichern“</b> und die Datei z. B. in der Cloud oder auf dem PC ablegen. Die Startseite erinnert dich, wenn die letzte Sicherung zu lange her ist.</p>
   <p>Mit <b>„Wiederherstellen“</b> lädst du eine Sicherung – auch auf einem anderen Gerät. Achtung: Die aktuellen Daten werden dabei ersetzt.</p>
   <h3>Was noch kommt</h3><ul>
-    <li>Etappe 2: Excel-Import und Kontakte</li><li>Etappe 3: Dokumente und Fotos</li><li>Etappe 4: Zeitplan mit Gantt</li><li>Etappe 5: Kosten und Materialkäufe</li></ul>
+    <li>Etappe 3: Dokumente und Fotos</li><li>Etappe 4: Zeitplan mit Gantt</li><li>Etappe 5: Kosten und Materialkäufe</li></ul>
   </div>`;
 }
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
   if (el.dataset.status) return statusMenu(el.dataset.status);
+  if (el.dataset.contact) return contactDetail(el.dataset.contact);
+  if (el.dataset.editContact) return contactForm(el.dataset.editContact);
+  if (el.dataset.delContact) {
+    const c = contacts.find(x => x.id === el.dataset.delContact);
+    const n = c ? contactTasks(c).length : 0;
+    if (!confirm(`Diesen Kontakt löschen?${n ? `\n\nEr ist mit ${n} Aufgaben verknüpft – dort bleibt der Name als Text stehen.` : ''}`)) return;
+    await del('contacts', el.dataset.delContact); await loadData(); closeSheet(); render(); toast('Kontakt gelöscht'); return;
+  }
   if (el.dataset.setstatus) { const [i, st] = el.dataset.setstatus.split('|'); return setStatus(i, st); }
   if (el.dataset.edit) return taskForm(el.dataset.edit);
   if (el.dataset.filter) { filter = el.dataset.filter; return viewAufgaben(); }
@@ -702,6 +953,9 @@ document.addEventListener('click', async e => {
     case 'install': if (installPrompt) { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; render(); } return;
     case 'install-hide': await setSetting('installHidden', true); return render();
     case 'new-task': return taskForm(null);
+    case 'new-contact': return contactForm(null);
+    case 'import': return $('#importInput').click();
+    case 'do-import': return doImport();
     case 'close': return closeSheet();
     case 'close-page': location.hash = '#/' + lastMainRoute; return;
     case 'backup-data': return backup(false);
@@ -714,6 +968,7 @@ document.addEventListener('click', async e => {
   }
 });
 $('#restoreInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); });
+$('#importInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) startImport(f); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   const openList = [...document.querySelectorAll('.combo-list')].find(l => !l.hidden);
