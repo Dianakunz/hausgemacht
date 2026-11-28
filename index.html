@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.5.1 (28.11.2026) -->
+<!-- Hausgemacht – Version 0.5.2 (28.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -250,7 +250,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.5.1';
+const APP_VERSION = '0.5.2';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -507,7 +507,7 @@ async function toggleTask(id) {
 
 /* ---------- Formular Aufgabe ---------- */
 function openSheet(html) { $('#sheet').innerHTML = html; $('#sheetBg').classList.add('open'); document.body.style.overflow = 'hidden'; }
-function closeSheet() { $('#sheetBg').classList.remove('open'); document.body.style.overflow = ''; }
+function closeSheet() { $('#sheet').style.maxWidth = ''; $('#sheetBg').classList.remove('open'); document.body.style.overflow = ''; }
 
 function taskForm(id) {
   const t = tasks.find(x => x.id === id) || { art: 'Aufgabe', status: 'offen', prio: '' };
@@ -1137,7 +1137,7 @@ async function viewGrundriss() {
   if (!floors.find(f => f.id === plan.floorId)) plan.floorId = floors[0].id;
   const f = floors.find(x => x.id === plan.floorId);
   const fm = marks.filter(m => m.floorId === f.id);
-  $('#view').innerHTML = `<div class="page-head"><div class="page-title">Grundriss</div><button class="btn sec small" data-action="plan-list">Liste &amp; Drucken</button></div>
+  $('#view').innerHTML = `<div class="page-head"><div class="page-title">Grundriss</div><div style="display:flex;gap:8px"><button class="btn sec small" data-action="plan-print">Plan drucken</button><button class="btn sec small" data-action="plan-list">Liste</button></div></div>
     <div class="chips">${floors.map(x => `<button class="chip ${x.id === f.id ? 'on' : ''}" data-floor="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip" data-action="new-floor">+ Etage</button></div>
     <div class="plan-tools">
       <span class="seg">${[['elektro','Elektro'],['wasser','Wasser'],['alle','Alle']].map(([k, l]) => `<button class="${plan.layer === k ? 'on' : ''}" data-layer="${k}">${l}</button>`).join('')}</span>
@@ -1149,7 +1149,7 @@ async function viewGrundriss() {
       <button class="tool" data-zoom="1.4" aria-label="Vergrößern">＋</button><button class="tool" data-zoom="0.7" aria-label="Verkleinern">－</button><button class="tool" data-zoom="fit">Ganz</button>
       <button class="tool" data-action="edit-floor" aria-label="Etage bearbeiten">⋯</button>
     </div>
-    <div class="plan-hint">${plan.tool === 'symbol' ? 'Tippe auf den Plan, um „' + esc(symById(plan.symbol).name) + '“ zu setzen. Symbole lassen sich ziehen.' : plan.tool === 'room' ? 'Tippe auf einen Raum, um ihn zu benennen. Symbole werden dem nächstgelegenen Raumnamen zugeordnet.' : 'Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen. Tippe auf ein Symbol, um es zu bearbeiten.'} · ${fm.length} Symbole</div>
+    <div class="plan-hint">${plan.tool === 'symbol' ? 'Tippe auf den Plan, um „' + esc(symById(plan.symbol).name) + '“ zu setzen. Symbole lassen sich ziehen; antippen zum Bearbeiten (Höhe, Löschen).' : plan.tool === 'room' ? 'Tippe in einen Raum, um ihn zu benennen. Raumnamen lassen sich ziehen; antippen zum Umbenennen. Symbole werden dem nächstgelegenen Raumnamen zugeordnet.' : 'Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen. Tippe auf ein Symbol, um Höhe, Raum oder Notiz zu ändern oder es zu löschen.'} · ${fm.length} Symbole</div>
     <div class="plan-wrap" id="planWrap"><svg id="planSvg" xmlns="http://www.w3.org/2000/svg"></svg></div>`;
   $('#hideY').addEventListener('change', e => { plan.hideYellow = e.target.checked; drawPlan(); });
   await drawPlan(true);
@@ -1183,15 +1183,17 @@ function nearestRoom(f, x, y) {
 }
 /* Maus/Touch: verschieben, zoomen, setzen, Symbole ziehen */
 function setupPlanInput() {
-  const pointers = new Map(); let start = null, dragMark = null, moved = false, pinch = null;
+  const pointers = new Map(); let start = null, dragMark = null, dragRoom = null, moved = false, pinch = null;
   document.addEventListener('pointerdown', e => {
     const svg = e.target.closest && e.target.closest('#planSvg'); if (!svg) return;
     svg.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved = false;
     if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), w: plan.view.w }; start = null; dragMark = null; return; }
-    const mk = e.target.closest('.mark');
+    const mk = e.target.closest('.mark'), rl = e.target.closest('.roomlbl');
     dragMark = mk && plan.tool === 'symbol' ? marks.find(m => m.id === mk.dataset.mark) : null;
-    start = { cx: e.clientX, cy: e.clientY, vx: plan.view.x, vy: plan.view.y, p: svgPoint(e) };
+    const f = floors.find(x => x.id === plan.floorId);
+    dragRoom = !mk && rl && plan.tool !== 'pan' && f ? (f.rooms || []).find(r => r.id === rl.dataset.room) : null;
+    start = { cx: e.clientX, cy: e.clientY, vx: plan.view.x, vy: plan.view.y, p: svgPoint(e), mark: mk ? mk.dataset.mark : null, room: rl ? rl.dataset.room : null };
   });
   document.addEventListener('pointermove', e => {
     if (!pointers.has(e.pointerId)) return;
@@ -1204,6 +1206,7 @@ function setupPlanInput() {
     if (!start) return;
     if (Math.hypot(e.clientX - start.cx, e.clientY - start.cy) > 5) moved = true;
     if (!moved) return;
+    if (dragRoom) { const p = svgPoint(e); dragRoom.x = p.x; dragRoom.y = p.y; const g = svg.querySelector(`[data-room="${dragRoom.id}"]`); if (g) g.setAttribute('transform', `translate(${p.x} ${p.y})`); return; }
     if (dragMark) { const p = svgPoint(e); dragMark.x = p.x; dragMark.y = p.y; const g = svg.querySelector(`[data-mark="${dragMark.id}"]`); if (g) g.setAttribute('transform', g.getAttribute('transform').replace(/translate\([^)]*\)/, `translate(${p.x} ${p.y})`)); return; }
     const scale = plan.view.w / svg.clientWidth;
     plan.view.x = start.vx - (e.clientX - start.cx) * scale; plan.view.y = start.vy - (e.clientY - start.cy) * scale;
@@ -1215,11 +1218,12 @@ function setupPlanInput() {
     if (pinch) { if (pointers.size < 2) pinch = null; start = null; return; }
     if (!start) return;
     const f = floors.find(x => x.id === plan.floorId); const st = start; start = null;
+    if (dragRoom && moved) { await put('floors', f); dragRoom = null; return; }
     if (dragMark && moved) { dragMark.raum = nearestRoom(f, dragMark.x, dragMark.y) || dragMark.raum; await put('marks', dragMark); dragMark = null; return; }
+    dragRoom = null; dragMark = null;
     if (moved) return;
-    const mk = e.target.closest && e.target.closest('.mark'), rl = e.target.closest && e.target.closest('.roomlbl');
-    if (mk) return markForm(mk.dataset.mark);
-    if (rl) return roomForm(rl.dataset.room);
+    if (st.mark) return markForm(st.mark);
+    if (st.room) return roomForm(st.room);
     if (plan.tool === 'symbol') {
       const sy = symById(plan.symbol);
       const m = { id: uid(), floorId: f.id, type: sy.id, x: st.p.x, y: st.p.y, raum: nearestRoom(f, st.p.x, st.p.y), hoehe: sy.h, anzahl: sy.id === 'steckdose' ? (plan.lastAnzahl || 1) : 1, variante: '', notiz: '', ebene: sy.ebene || 'elektro', erstellt: new Date().toISOString() };
@@ -1376,6 +1380,25 @@ async function deleteFloor() {
   await del('files', f.fileId); await del('floors', f.id); plan.floorId = null; plan.view = null; closeSheet(); viewGrundriss(); toast('Etage gelöscht');
 }
 
+/* Plan mit Symbolen drucken */
+async function printPlan() {
+  const f = floors.find(x => x.id === plan.floorId); if (!f) return;
+  const url = await floorURL(f);
+  const show = m => plan.layer === 'alle' || (m.ebene || 'elektro') === plan.layer;
+  const fm = marks.filter(m => m.floorId === f.id && show(m));
+  const k = f.width / 1000, s = 32 * k * (plan.symScale || 1);
+  const svg = `<svg viewBox="0 0 ${f.width} ${f.height}" style="width:100%;height:auto;max-height:80vh;border:1px solid #ccc" xmlns="http://www.w3.org/2000/svg"><image href="${url}" x="0" y="0" width="${f.width}" height="${f.height}"/>`
+    + (f.rooms || []).map(r => `<text x="${r.x}" y="${r.y}" text-anchor="middle" font-size="${16 * k}" font-weight="700" font-family="Inter,sans-serif" fill="#2E5280" stroke="#fff" stroke-width="${4 * k}" paint-order="stroke">${esc(r.name)}</text>`).join('')
+    + fm.map(m => { const eb = EBENEN[m.ebene || 'elektro']; return `<g transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}</g>`; }).join('') + '</svg>';
+  const used = {}; fm.forEach(m => used[m.type] = (used[m.type] || 0) + 1);
+  const legend = Object.keys(used).sort((a, b) => symById(a).name.localeCompare(symById(b).name, 'de')).map(t => `<span style="display:inline-flex;align-items:center;gap:4px;margin:0 14px 6px 0;font-size:12px">${symbolChip(t, 18)} ${esc(symById(t).name)} (${used[t]})</span>`).join('');
+  const titel = plan.layer === 'alle' ? 'Elektro & Wasser' : EBENEN[plan.layer].titel;
+  openSheet(`<div class="printarea"><h2 style="margin-bottom:2px">${esc(f.name)} – ${titel}</h2><div style="font-size:12px;color:var(--muted);margin-bottom:8px">Stand ${new Date().toLocaleDateString('de-DE')} · ${fm.length} ${fm.length === 1 ? 'Symbol' : 'Symbole'}</div>
+    ${svg}<div style="margin-top:8px">${legend}</div></div>
+    <div class="sheet-actions noprint"><span style="font-size:12px;color:var(--muted)">Gedruckt wird die gewählte Etage und Ebene (oben umschaltbar).</span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Schließen</button><button class="btn" data-action="print">Drucken</button></div></div>`);
+  $('#sheet').style.maxWidth = '960px';
+}
+
 /* Liste pro Raum & Drucken */
 function planList() {
   const layers = Object.keys(EBENEN).filter(k => plan.layer === 'alle' || plan.layer === k);
@@ -1524,7 +1547,9 @@ function viewAnleitung() {
     <li>Ein Symbol antippen: Art, Raum, Anzahl (z. B. 2-fach), Höhe in cm und Notiz ändern, kopieren oder löschen.</li>
     <li><b>Ansehen:</b> ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen, „Ganz“ zeigt die ganze Etage.</li>
     <li><b>Ebenen:</b> oben zwischen <b>Elektro</b>, <b>Wasser</b> und <b>Alle</b> wechseln. Die Symbole der anderen Ebene werden blass dargestellt. Wasser-Symbole sind petrolfarben: Kalt- und Warmwasser, Abfluss, Waschbecken, WC, Dusche, Badewanne, Spüle, Spül- und Waschmaschine, Trockner, Außenwasserhahn, Bodenablauf, Heizkreisverteiler FBH, Wasserenthärter, Hauswasseranschluss.</li>
-    <li><b>Liste &amp; Drucken:</b> alle Symbole je Etage und Raum mit Anzahl, Höhe und Notiz – getrennt nach Ebene, z. B. für Elektriker und Installateur.</li></ul>
+    <li><b>Raumnamen verschieben:</b> Im Modus „Raum benennen“ (oder „Setzen“) den Namen einfach ziehen; antippen zum Umbenennen oder Entfernen.</li>
+    <li><b>Plan drucken:</b> druckt die gewählte Etage mit allen Symbolen der gewählten Ebene und einer Legende.</li>
+    <li><b>Liste:</b> alle Symbole je Etage und Raum mit Anzahl, Höhe und Notiz – getrennt nach Ebene, z. B. für Elektriker und Installateur.</li></ul>
   <h3>Sicherung – wichtig!</h3>
   <p>Alle Daten liegen nur in diesem Browser auf diesem Gerät. Wird der Browserspeicher gelöscht, sind sie weg. Deshalb unter <b>Einstellungen</b> regelmäßig <b>„Daten sichern“</b> und die Datei z. B. in der Cloud oder auf dem PC ablegen. Die Startseite erinnert dich, wenn die letzte Sicherung zu lange her ist.</p>
   <p>Mit <b>„Wiederherstellen“</b> lädst du eine Sicherung – auch auf einem anderen Gerät. Achtung: Die aktuellen Daten werden dabei ersetzt.</p>
@@ -1593,6 +1618,7 @@ document.addEventListener('click', async e => {
     case 'edit-floor': return floorMenu();
     case 'del-floor': return deleteFloor();
     case 'plan-list': return planList();
+    case 'plan-print': return printPlan();
     case 'print': return window.print();
     case 'pick-files': return pickFiles(false, window._uploadPreset);
     case 'pick-camera': return pickFiles(true, window._uploadPreset);
