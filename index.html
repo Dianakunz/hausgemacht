@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hausgemacht</title>
+<meta name="theme-color" content="#F5F6F8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hausgemacht">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,400;1,9..144,300&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F5F6F8; --card:#FFFFFF; --line:#E3E6EB; --line2:#EEF0F3;
+  --text:#14171C; --muted:#555D69; --faint:#8A929E;
+  --accent:#3A659A; --accent-dark:#2E5280; --accent-soft:#EAF0F7;
+  --warn:#B54708; --warn-bg:#FFF6ED; --warn-line:#F5D2B0;
+  --danger:#B42318; --danger-bg:#FDECEA;
+  --radius:12px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,sans-serif;font-size:15px;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent)}
+.wordmark{font-family:Fraunces,Georgia,serif;font-weight:400;letter-spacing:-0.3px;line-height:1}
+.wordmark i{font-style:italic;font-weight:300;color:var(--accent)}
+
+/* Layout */
+.app{display:flex;min-height:100%}
+.sidebar{display:none}
+.main{flex:1;min-width:0;padding:16px 16px calc(96px + env(safe-area-inset-bottom));max-width:1100px;margin:0 auto;width:100%}
+.topbar{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin:4px 0 14px}
+.topbar .wordmark{font-size:28px}
+.topbar .sub{font-size:13px;color:var(--muted);margin-top:4px}
+.topbar .sub b{color:var(--text);font-weight:600}
+.version{font-size:11px;color:var(--muted);padding-top:6px;white-space:nowrap}
+.page-title{font-size:22px;font-weight:700;margin:4px 0 14px}
+
+.bottomnav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:center;padding:6px 4px calc(8px + env(safe-area-inset-bottom));z-index:20}
+.navbtn{display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none;color:var(--muted);font-size:11px;min-width:60px;min-height:44px;justify-content:center;background:none;border:0;cursor:pointer}
+.navbtn.active{color:var(--accent);font-weight:600}
+.navbtn svg{width:24px;height:24px}
+.plusbtn{width:52px;height:52px;border-radius:26px;background:var(--text);border:0;display:flex;align-items:center;justify-content:center;cursor:pointer;margin-top:-10px}
+
+@media (min-width:900px){
+  .sidebar{display:flex;flex-direction:column;gap:2px;width:240px;flex:none;background:#fff;border-right:1px solid var(--line);padding:20px 14px;position:sticky;top:0;height:100vh}
+  .side-brand{display:flex;align-items:center;gap:10px;padding:0 8px 18px}
+  .side-brand .logo{width:36px;height:36px;border-radius:9px;background:var(--accent);display:flex;align-items:center;justify-content:center}
+  .side-brand .wordmark{font-size:23px}
+  .sidelink{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;text-decoration:none;color:var(--text);font-size:14px}
+  .sidelink svg{width:18px;height:18px;color:var(--muted)}
+  .sidelink.active{background:var(--accent-soft);color:var(--accent-dark);font-weight:600}
+  .sidelink.active svg{color:var(--accent-dark)}
+  .side-new{margin:0 0 12px;border:0;border-radius:10px;background:var(--text);color:#fff;font-weight:600;padding:10px;cursor:pointer}
+  .side-foot{margin-top:auto;padding:8px 10px;font-size:11px;color:var(--muted)}
+  .bottomnav{display:none}
+  .main{padding:28px 32px 40px}
+  .topbar .wordmark{display:none}
+  .topbar .sub{font-size:14px;margin-top:0}
+  .home-grid{display:grid;grid-template-columns:2fr 1fr;gap:16px;align-items:start}
+}
+
+/* Cards & rows */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:12px}
+.card-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.label{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.linkbtn{background:none;border:0;color:var(--accent);font-weight:600;font-size:13px;cursor:pointer;padding:6px 0}
+.empty{font-size:13px;color:var(--muted);padding:4px 0}
+.row{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line2)}
+.row:last-child{border-bottom:0}
+.row .body{flex:1;min-width:0;cursor:pointer}
+.row .title{font-size:15px;line-height:1.3}
+.row .meta{font-size:12px;color:var(--muted);margin-top:2px}
+.check{width:22px;height:22px;border:2px solid var(--faint);border-radius:50%;flex:none;margin-top:1px;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.check.done{background:var(--accent);border-color:var(--accent)}
+.done-title{text-decoration:line-through;color:var(--muted)}
+.tag{font-size:11px;font-weight:600;border-radius:6px;padding:3px 7px;white-space:nowrap}
+.tag.wartet{background:var(--warn-bg);color:var(--warn)}
+.tag.frage{background:var(--accent-soft);color:var(--accent-dark)}
+.tag.bearb{background:var(--line2);color:#3A414C}
+.tag.frist{background:var(--danger-bg);color:var(--danger)}
+.deadline{display:flex;gap:10px;align-items:center;padding:6px 0}
+.deadline .bar{width:4px;align-self:stretch;border-radius:2px;background:var(--warn)}
+.deadline.over .bar{background:var(--danger)}
+.deadline .days{font-size:13px;font-weight:600;color:var(--warn);white-space:nowrap}
+.deadline.over .days{color:var(--danger)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.two .card{margin-bottom:0}
+.bignum{font-size:34px;font-weight:700;color:var(--accent);line-height:1.1}
+.prog{display:flex;align-items:center;gap:10px;margin:6px 0}
+.prog .n{width:108px;font-size:13px}
+.prog .track{flex:1;height:8px;background:#E9ECF0;border-radius:4px;overflow:hidden}
+.prog .fill{height:8px;background:var(--accent)}
+.prog .v{width:64px;text-align:right;font-size:12px;color:var(--muted)}
+.backup{display:flex;gap:10px;align-items:center;border-radius:var(--radius);padding:12px 14px;margin-bottom:12px;background:var(--card);border:1px solid var(--line)}
+.backup.warn{background:var(--warn-bg);border-color:var(--warn-line)}
+.backup .txt{flex:1;font-size:13px}
+.btn{border:0;border-radius:10px;padding:10px 14px;min-height:44px;font-weight:600;cursor:pointer;background:var(--text);color:#fff}
+.btn.sec{background:#fff;color:var(--text);border:1px solid #D5D9E0}
+.btn.danger{background:#fff;color:var(--danger);border:1px solid #F1C4BF}
+.btn.small{min-height:36px;padding:7px 12px;font-size:13px}
+
+/* Aufgaben */
+.search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:0 12px;height:44px;margin-bottom:10px}
+.search input{border:0;outline:none;flex:1;background:transparent;font-size:15px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chip{border:1px solid #D5D9E0;background:#fff;border-radius:16px;padding:6px 12px;min-height:34px;font-size:13px;font-weight:500;cursor:pointer}
+.chip.on{background:var(--text);color:#fff;border-color:var(--text)}
+.group-label{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin:14px 0 6px}
+.list{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:0 14px}
+
+/* Sheet / form */
+.sheet-bg{position:fixed;inset:0;background:rgba(20,23,28,.35);z-index:40;display:none;align-items:flex-end;justify-content:center}
+.sheet-bg.open{display:flex}
+.sheet{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+@media (min-width:900px){.sheet-bg{align-items:center}.sheet{border-radius:16px}}
+.sheet h2{font-size:18px;margin:0 0 14px}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+.field label,.flabel{font-size:13px;font-weight:600;color:var(--muted)}
+.field input,.field select,.field textarea{border:1px solid #D5D9E0;border-radius:10px;padding:10px 12px;min-height:44px;background:#fff;font-size:15px}
+.field textarea{min-height:80px;resize:vertical}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.inline{display:flex;align-items:center;gap:8px;font-size:14px;min-height:36px}
+.sheet-actions{display:flex;gap:10px;justify-content:space-between;margin-top:8px;flex-wrap:wrap}
+.optlist{display:flex;flex-direction:column;gap:8px}
+.opt{display:flex;align-items:center;gap:12px;border:1px solid var(--line);background:#fff;border-radius:12px;padding:12px 14px;min-height:56px;cursor:pointer;text-align:left}
+.opt .s{font-size:12px;color:var(--muted)}
+.opt[disabled]{opacity:.55;cursor:default}
+.menu a{display:flex;justify-content:space-between;align-items:center;padding:14px;border-bottom:1px solid var(--line2);text-decoration:none;color:var(--text)}
+.menu a:last-child{border-bottom:0}
+.soon{font-size:12px;color:var(--muted)}
+.help h3{font-size:16px;margin:18px 0 6px}
+.help p,.help li{font-size:14px;line-height:1.55;color:#2B3038}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:60;display:none;max-width:90vw}
+@media (min-width:900px){.toast{bottom:32px}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" aria-label="Navigation">
+    <div class="side-brand">
+      <div class="logo" aria-hidden="true">
+        <svg width="30" height="30" viewBox="0 0 96 96" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"><circle cx="48" cy="48" r="40" stroke-width="5"/><g transform="translate(19 19) scale(0.6)"><path d="M14 12h12v54h56v12H14z" stroke-width="7"/><path d="M30 62.5h28" stroke-width="5"/><g transform="translate(59 62.5) rotate(-62)" stroke-width="6"><path d="M0 0l11-4.6v9.2z"/><rect x="11" y="-4.6" width="34" height="9.2" rx="1"/></g></g></svg>
+      </div>
+      <div class="wordmark">Haus<i>gemacht</i></div>
+    </div>
+    <button class="side-new" data-action="plus">+ Neu</button>
+    <nav id="sidenav"></nav>
+  </aside>
+
+  <main class="main" id="main">
+    <div class="topbar">
+      <div>
+        <div class="wordmark">Haus<i>gemacht</i></div>
+        <div class="sub" id="phaseLine"></div>
+      </div>
+      <div class="version">v<span class="appver"></span></div>
+    </div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<nav class="bottomnav" aria-label="Hauptnavigation">
+  <a class="navbtn" href="#/start" data-nav="start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-6 8 6v9H4z"/><path d="M10 20v-5h4v5"/></svg>Start</a>
+  <a class="navbtn" href="#/aufgaben" data-nav="aufgaben"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>Aufgaben</a>
+  <button class="plusbtn" data-action="plus" aria-label="Neu erfassen"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <a class="navbtn" href="#/dokumente" data-nav="dokumente"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3z"/></svg>Dokumente</a>
+  <a class="navbtn" href="#/mehr" data-nav="mehr"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>Mehr</a>
+</nav>
+
+<div class="sheet-bg" id="sheetBg"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<input type="file" id="restoreInput" accept=".json,application/json" class="sr" aria-hidden="true" tabindex="-1">
+
+<script>
+'use strict';
+const APP_VERSION = '0.1.0';
+
+/* ---------- Hilfsfunktionen ---------- */
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+const startOfDay = d => { const x = new Date(d); x.setHours(0,0,0,0); return x; };
+const daysBetween = (a, b) => Math.round((startOfDay(b) - startOfDay(a)) / 86400000);
+function zielDate(z) {            // 'YYYY-MM' -> letzter Tag des Monats, 'YYYY-MM-DD' -> Datum
+  if (!z) return null;
+  if (/^\d{4}-\d{2}$/.test(z)) { const [y, m] = z.split('-').map(Number); return new Date(y, m, 0); }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(z)) { const [y, m, d] = z.split('-').map(Number); return new Date(y, m-1, d); }
+  return null;
+}
+function fmtZiel(z) {
+  if (!z) return '';
+  if (/^\d{4}-\d{2}$/.test(z)) { const [y, m] = z.split('-'); return m + '/' + y; }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(z)) { const [y, m, d] = z.split('-'); return d + '.' + m + '.' + y; }
+  return z;
+}
+const fmtDate = iso => iso ? new Date(iso).toLocaleDateString('de-DE') : '';
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', 2600); }
+
+/* ---------- Datenbank (IndexedDB, nur auf diesem Gerät) ---------- */
+const DB_NAME = 'hausgemacht';
+const STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'files', 'settings'];
+let db;
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const d = req.result;
+      STORES.forEach(s => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: s === 'settings' ? 'key' : 'id' }); });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function tx(store, mode, fn) {
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(store, mode); const s = t.objectStore(store);
+    const r = fn(s); t.oncomplete = () => resolve(r && r.result); t.onerror = () => reject(t.error);
+  });
+}
+const getAll = store => tx(store, 'readonly', s => s.getAll());
+const put = (store, obj) => tx(store, 'readwrite', s => s.put(obj));
+const del = (store, id) => tx(store, 'readwrite', s => s.delete(id));
+const clearStore = store => tx(store, 'readwrite', s => s.clear());
+
+/* Einstellungen */
+const DEFAULTS = { projektname: 'Hausgemacht', backupTage: 7, nachhakTage: 14, lastBackupData: null, lastBackupFull: null };
+let settings = { ...DEFAULTS };
+async function loadSettings() { (await getAll('settings')).forEach(r => settings[r.key] = r.value); }
+async function setSetting(key, value) { settings[key] = value; await put('settings', { key, value }); }
+
+/* Cache */
+let tasks = [], phases = [];
+async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); }
+
+/* ---------- Vorschlagslisten ---------- */
+const ORTE = ['Haus allgemein', 'Keller', 'EG', 'DG', 'Anbau', 'Dach', 'Küche', 'Wohnzimmer', 'Bad', 'Außen am Haus', 'Garten', 'Vorgarten', 'Einfahrt', 'Werkstatt', 'Schuppen'];
+const GEWERKE = ['Planung', 'Einreichung/Behörde', 'Förderung', 'Verwaltung', 'Statik', 'Rohbau', 'Abdichtung', 'Zimmerei', 'Dach', 'Fenster', 'Rückbau', 'Elektro', 'Sanitär', 'Heizung', 'Innenausbau', 'Küche', 'Garten'];
+const ABSCHNITTE = ['Planung', 'Rückbau', 'Rohbau/Statik', 'Installation', 'Ausbau', 'Außenbereich'];
+const STATI = ['offen', 'in Bearbeitung', 'wartet', 'erledigt'];
+const uniq = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+
+/* ---------- Navigation ---------- */
+const ICONS = {
+  start: '<path d="M4 11l8-6 8 6v9H4z"/><path d="M10 20v-5h4v5"/>',
+  aufgaben: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
+  kontakte: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>',
+  dokumente: '<path d="M3 7h6l2 2h10v10H3z"/>',
+  zeitplan: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  kosten: '<path d="M4 7h16v12H4z"/><path d="M4 11h16"/><path d="M15 15h2"/>',
+  einstellungen: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
+  anleitung: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><path d="M12 17h.01"/>'
+};
+const SIDE = [['start','Übersicht'],['aufgaben','Aufgaben'],['kontakte','Kontakte'],['dokumente','Dokumente'],['zeitplan','Zeitplan'],['kosten','Kosten'],['einstellungen','Einstellungen'],['anleitung','Anleitung']];
+const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
+
+function route() { return (location.hash.replace(/^#\//, '') || 'start').split('?')[0]; }
+function render() {
+  const r = route();
+  $('#sidenav').innerHTML = SIDE.map(([k, l]) => `<a class="sidelink ${k === r ? 'active' : ''}" href="#/${k}">${ico(k)}${l}</a>`).join('');
+  const mobileKey = ['start','aufgaben','dokumente'].includes(r) ? r : 'mehr';
+  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === mobileKey));
+  const cur = phases.find(p => p.status === 'läuft');
+  $('#phaseLine').innerHTML = cur ? `Aktuelle Phase: <b>${esc(cur.name)}</b>` : '';
+  const views = { start: viewStart, aufgaben: viewAufgaben, mehr: viewMehr, einstellungen: viewEinstellungen, anleitung: viewAnleitung,
+    dokumente: () => viewSoon('Dokumente', 'Pläne, Angebote und Fotos ablegen – kommt in Etappe 3.'),
+    kontakte: () => viewSoon('Kontakte', 'Kontakte mit Gewerk, Telefon und Verknüpfungen – kommt in Etappe 2.'),
+    zeitplan: () => viewSoon('Zeitplan', 'Phasen, Meilensteine und Gantt – kommt in Etappe 4.'),
+    kosten: () => viewSoon('Kosten', 'Schätzung, Angebote, Rechnungen und Materialkäufe – kommt in Etappe 5.') };
+  (views[r] || viewStart)();
+  window.scrollTo(0, 0);
+}
+
+/* ---------- Startseite ---------- */
+const isOpen = t => t.status !== 'erledigt';
+function viewStart() {
+  const now = new Date();
+  const fristen = tasks.filter(t => isOpen(t) && t.festeFrist && zielDate(t.ziel))
+    .map(t => ({ t, d: daysBetween(now, zielDate(t.ziel)) })).filter(x => x.d <= 30).sort((a, b) => a.d - b.d);
+  const dringend = tasks.filter(t => isOpen(t) && t.art !== 'Frage' && Number(t.prio) === 1)
+    .sort((a, b) => (zielDate(a.ziel) || 8e15) - (zielDate(b.ziel) || 8e15));
+  const wartet = tasks.filter(t => t.status === 'wartet');
+  const fragen = tasks.filter(t => isOpen(t) && t.art === 'Frage');
+  const prog = ABSCHNITTE.map(a => { const all = tasks.filter(t => t.abschnitt === a); return { a, n: all.length, d: all.filter(t => !isOpen(t)).length }; }).filter(x => x.n);
+
+  const last = settings.lastBackupData;
+  const since = last ? daysBetween(new Date(last), now) : null;
+  const warn = tasks.length && (since === null || since >= settings.backupTage);
+  const backupTxt = last ? `Letzte Sicherung ${since === 0 ? 'heute' : 'vor ' + since + (since === 1 ? ' Tag' : ' Tagen')}` : 'Noch keine Sicherung';
+
+  const fristenHTML = fristen.length ? fristen.map(({ t, d }) => `
+    <div class="deadline ${d < 0 ? 'over' : ''}" data-edit="${t.id}" style="cursor:pointer"><div class="bar"></div>
+      <div style="flex:1"><div style="font-weight:600">${esc(t.titel)}</div><div class="meta" style="font-size:13px;color:var(--muted)">Ziel ${esc(fmtZiel(t.ziel))} · feste Frist</div></div>
+      <div class="days">${d < 0 ? 'überfällig' : d === 0 ? 'heute' : d + (d === 1 ? ' Tag' : ' Tage')}</div></div>`).join('')
+    : '<div class="empty">Keine festen Fristen in den nächsten 30 Tagen.</div>';
+  const dringendHTML = dringend.length ? dringend.slice(0, 5).map(taskRow).join('') : '<div class="empty">Keine offenen Aufgaben mit Priorität 1.</div>';
+  const wartetHTML = wartet.length ? wartet.slice(0, 4).map(t => {
+      const d = t.wartetSeit ? daysBetween(new Date(t.wartetSeit), now) : null;
+      const late = d !== null && d >= settings.nachhakTage;
+      return `<div data-edit="${t.id}" style="cursor:pointer;margin:6px 0"><div style="font-size:14px;font-weight:600">${esc(t.kontakt || t.verantwortlich || 'Unbekannt')}</div>
+        <div style="font-size:12px;color:${late ? 'var(--warn)' : 'var(--muted)'}">${esc(t.titel)}${d !== null ? ' · seit ' + (d === 0 ? 'heute' : d + ' Tagen') : ''}${late ? ' · nachhaken!' : ''}</div></div>`; }).join('')
+    : '<div class="empty">Ihr wartet gerade auf niemanden.</div>';
+
+  $('#view').innerHTML = `
+  <div class="home-grid"><div>
+    <div class="card"><div class="card-head"><div class="label">Fristen</div><div style="font-size:12px;color:var(--muted)">nächste 30 Tage</div></div>${fristenHTML}</div>
+    <div class="card"><div class="card-head"><div class="label">Dringend</div><a class="linkbtn" href="#/aufgaben">Alle ${dringend.length} anzeigen</a></div>${dringendHTML}</div>
+  </div><div>
+    <div class="two" style="margin-bottom:12px">
+      <div class="card"><div class="label" style="margin-bottom:4px">Wartet auf</div>${wartetHTML}</div>
+      <div class="card" style="cursor:pointer" data-goto="aufgaben?fragen"><div class="label">Offene Fragen</div><div class="bignum">${fragen.length}</div><div style="font-size:12px;color:var(--muted)">antippen zum Anzeigen</div></div>
+    </div>
+    <div class="card"><div class="label" style="margin-bottom:6px">Fortschritt</div>
+      ${prog.length ? prog.map(p => { const pct = Math.round(100 * p.d / p.n); return `<div class="prog"><div class="n">${esc(p.a)}</div><div class="track"><div class="fill" style="width:${pct}%"></div></div><div class="v">${p.d} von ${p.n}</div></div>`; }).join('') : '<div class="empty">Sobald Aufgaben einen Bauabschnitt haben, erscheint hier der Fortschritt.</div>'}
+    </div>
+    <div class="backup ${warn ? 'warn' : ''}">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${warn ? '#B54708' : '#555D69'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+      <div class="txt">${backupTxt}</div><button class="btn small" data-action="backup-data">Sichern</button>
+    </div>
+  </div></div>
+  ${tasks.length ? '' : `<div class="card"><div style="font-weight:600;margin-bottom:4px">Willkommen bei Hausgemacht</div><div style="font-size:14px;color:var(--muted);line-height:1.5">Noch ist alles leer. Lege über das <b>＋</b> deine erste Aufgabe an. Der Import deiner Excel-Liste kommt mit der nächsten Version.</div></div>`}`;
+}
+
+function taskRow(t) {
+  const done = t.status === 'erledigt';
+  let tag = '';
+  if (!done) {
+    if (t.status === 'wartet') tag = '<span class="tag wartet">wartet</span>';
+    else if (t.art === 'Frage') tag = '<span class="tag frage">Frage</span>';
+    else if (t.festeFrist && t.ziel) tag = '<span class="tag frist">Frist</span>';
+    else if (t.status === 'in Bearbeitung') tag = '<span class="tag bearb">in Arbeit</span>';
+  }
+  const meta = [t.ort, t.gewerk, t.kontakt || t.verantwortlich, t.ziel ? 'Ziel ' + fmtZiel(t.ziel) : ''].filter(Boolean).join(' · ');
+  return `<div class="row">
+    <button class="check ${done ? 'done' : ''}" data-toggle="${t.id}" aria-label="${done ? 'Wieder öffnen' : 'Erledigt'}: ${esc(t.titel)}">${done ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>' : ''}</button>
+    <div class="body" data-edit="${t.id}"><div class="title ${done ? 'done-title' : ''}">${esc(t.titel)}</div>${meta ? `<div class="meta">${esc(meta)}</div>` : ''}</div>${tag}</div>`;
+}
+
+/* ---------- Aufgaben ---------- */
+let filter = 'offen', query = '';
+function viewAufgaben() {
+  const q = location.hash.split('?')[1]; if (q) { filter = q; history.replaceState(null, '', '#/aufgaben'); }
+  const chips = [['offen','Offen'],['wartet','Wartet'],['fragen','Fragen'],['fristen','Fristen'],['erledigt','Erledigt']];
+  $('#view').innerHTML = `<div class="page-title">Aufgaben</div>
+    <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#555D69" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
+      <input id="q" placeholder="Suchen" aria-label="Aufgaben durchsuchen" value="${esc(query)}"></label>
+    <div class="chips">${chips.map(([k, l]) => `<button class="chip ${filter === k ? 'on' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>
+    <div id="tasklist"></div>`;
+  $('#q').addEventListener('input', e => { query = e.target.value; renderTaskList(); });
+  renderTaskList();
+}
+function renderTaskList() {
+  const ql = query.trim().toLowerCase();
+  let list = tasks.filter(t => {
+    if (filter === 'offen' && !isOpen(t)) return false;
+    if (filter === 'wartet' && t.status !== 'wartet') return false;
+    if (filter === 'fragen' && !(isOpen(t) && t.art === 'Frage')) return false;
+    if (filter === 'fristen' && !(isOpen(t) && t.festeFrist)) return false;
+    if (filter === 'erledigt' && isOpen(t)) return false;
+    if (ql && ![t.titel, t.notiz, t.antwort, t.ort, t.gewerk, t.kontakt, t.verantwortlich].join(' ').toLowerCase().includes(ql)) return false;
+    return true;
+  });
+  const byZiel = (a, b) => ((zielDate(a.ziel) || 8e15) - (zielDate(b.ziel) || 8e15)) || a.titel.localeCompare(b.titel, 'de');
+  let html = '';
+  if (filter === 'erledigt') {
+    list.sort((a, b) => (b.erledigtAm || '').localeCompare(a.erledigtAm || ''));
+    html = list.length ? `<div class="list">${list.map(taskRow).join('')}</div>` : '';
+  } else {
+    const groups = [['1','Priorität 1 · Hoch'],['2','Priorität 2 · Mittel'],['3','Priorität 3 · Niedrig'],['F','Offene Fragen'],['','Ohne Priorität']];
+    const key = t => t.art === 'Frage' ? 'F' : (t.prio ? String(t.prio) : '');
+    html = groups.map(([k, label]) => { const g = list.filter(t => key(t) === k).sort(byZiel); return g.length ? `<div class="group-label">${label} (${g.length})</div><div class="list">${g.map(taskRow).join('')}</div>` : ''; }).join('');
+  }
+  $('#tasklist').innerHTML = html || `<div class="empty" style="padding:16px 0">${tasks.length ? 'Keine passenden Aufgaben.' : 'Noch keine Aufgaben. Über das ＋ legst du die erste an.'}</div>`;
+}
+
+async function toggleTask(id) {
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  if (t.status === 'erledigt') { t.status = 'offen'; t.erledigtAm = null; }
+  else { t.status = 'erledigt'; t.erledigtAm = new Date().toISOString(); }
+  t.geaendert = new Date().toISOString();
+  await put('tasks', t); render();
+  if (t.status === 'erledigt') toast('Erledigt ✓');
+}
+
+/* ---------- Formular Aufgabe ---------- */
+function openSheet(html) { $('#sheet').innerHTML = html; $('#sheetBg').classList.add('open'); document.body.style.overflow = 'hidden'; }
+function closeSheet() { $('#sheetBg').classList.remove('open'); document.body.style.overflow = ''; }
+
+function taskForm(id) {
+  const t = tasks.find(x => x.id === id) || { art: 'Aufgabe', status: 'offen', prio: '' };
+  const monthOnly = /^\d{4}-\d{2}$/.test(t.ziel || '');
+  const opts = (arr, v) => arr.map(o => `<option ${String(o) === String(v) ? 'selected' : ''}>${esc(o)}</option>`).join('');
+  const dl = (id, arr) => `<datalist id="${id}">${arr.map(o => `<option value="${esc(o)}">`).join('')}</datalist>`;
+  openSheet(`<h2>${id ? 'Aufgabe bearbeiten' : 'Neue Aufgabe'}</h2>
+  <form id="taskForm">
+    <div class="field"><label for="f-titel">Aufgabe</label><input id="f-titel" name="titel" required value="${esc(t.titel)}" placeholder="z. B. Angebot Dachdecker einholen"></div>
+    <div class="grid2">
+      <div class="field"><label for="f-art">Art</label><select id="f-art" name="art">${opts(['Aufgabe','Frage'], t.art)}</select></div>
+      <div class="field"><label for="f-status">Status</label><select id="f-status" name="status">${opts(STATI, t.status)}</select></div>
+    </div>
+    <div class="field" id="prioField"><label for="f-prio">Priorität</label><select id="f-prio" name="prio"><option value="">–</option>${[1,2,3].map(n => `<option value="${n}" ${String(t.prio) === String(n) ? 'selected' : ''}>${n} – ${['Hoch','Mittel','Niedrig'][n-1]}</option>`).join('')}</select></div>
+    <div class="field" id="antwortField"><label for="f-antwort">Antwort</label><textarea id="f-antwort" name="antwort">${esc(t.antwort)}</textarea></div>
+    <div class="field"><label for="f-notiz">Notiz</label><textarea id="f-notiz" name="notiz">${esc(t.notiz)}</textarea></div>
+    <div class="grid2">
+      <div class="field"><label for="f-ort">Ort</label><input id="f-ort" name="ort" list="dl-ort" value="${esc(t.ort)}"></div>
+      <div class="field"><label for="f-gewerk">Gewerk/Thema</label><input id="f-gewerk" name="gewerk" list="dl-gewerk" value="${esc(t.gewerk)}"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="f-abschnitt">Bauabschnitt</label><select id="f-abschnitt" name="abschnitt"><option value="">–</option>${opts(ABSCHNITTE, t.abschnitt)}</select></div>
+      <div class="field"><label for="f-verantw">Verantwortlich</label><input id="f-verantw" name="verantwortlich" list="dl-verantw" value="${esc(t.verantwortlich)}"></div>
+    </div>
+    <div class="field"><label for="f-kontakt">Kontakt</label><input id="f-kontakt" name="kontakt" list="dl-kontakt" value="${esc(t.kontakt)}" placeholder="Name, mehrere mit Komma"></div>
+    <div class="field"><label for="f-ziel">Ziel</label>
+      <input id="f-ziel" name="ziel" type="${monthOnly ? 'month' : 'date'}" value="${esc(t.ziel || '')}">
+      <label class="inline"><input type="checkbox" id="f-monat" ${monthOnly ? 'checked' : ''}> nur Monat</label>
+      <label class="inline"><input type="checkbox" name="festeFrist" ${t.festeFrist ? 'checked' : ''}> feste Frist (echte Deadline)</label>
+    </div>
+    ${dl('dl-ort', uniq([...ORTE, ...tasks.map(x => x.ort)]))}${dl('dl-gewerk', uniq([...GEWERKE, ...tasks.map(x => x.gewerk)]))}
+    ${dl('dl-verantw', uniq(['Wir', ...tasks.map(x => x.verantwortlich)]))}${dl('dl-kontakt', uniq(tasks.flatMap(x => (x.kontakt || '').split(',').map(s => s.trim()))))}
+    <div class="sheet-actions">
+      <div>${id ? `<button type="button" class="btn danger" data-del="${id}">Löschen</button>` : ''}</div>
+      <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="close">Abbrechen</button><button class="btn" type="submit">Speichern</button></div>
+    </div>
+  </form>`);
+  const syncArt = () => { const frage = $('#f-art').value === 'Frage'; $('#antwortField').style.display = frage ? '' : 'none'; $('#prioField').style.display = frage ? 'none' : ''; };
+  $('#f-art').addEventListener('change', syncArt); syncArt();
+  $('#f-monat').addEventListener('change', e => { const inp = $('#f-ziel'); const v = inp.value; inp.type = e.target.checked ? 'month' : 'date'; inp.value = e.target.checked ? (v ? v.slice(0, 7) : '') : (v ? v + '-01' : ''); });
+  $('#taskForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = new FormData(e.target); const now = new Date().toISOString();
+    const isNew = !t.id; const prevStatus = t.status;
+    const n = { ...t, id: t.id || uid(), erstellt: t.erstellt || now, geaendert: now,
+      titel: f.get('titel').trim(), art: f.get('art'), status: f.get('status'),
+      prio: f.get('art') === 'Frage' ? null : (f.get('prio') ? Number(f.get('prio')) : null),
+      antwort: f.get('antwort') || '', notiz: f.get('notiz') || '', ort: f.get('ort').trim(), gewerk: f.get('gewerk').trim(),
+      abschnitt: f.get('abschnitt'), verantwortlich: f.get('verantwortlich').trim(), kontakt: f.get('kontakt').trim(),
+      ziel: f.get('ziel') || '', festeFrist: f.get('festeFrist') === 'on' };
+    if (n.status === 'wartet' && (isNew || prevStatus !== 'wartet')) n.wartetSeit = now;
+    if (n.status !== 'wartet') n.wartetSeit = null;
+    if (n.status === 'erledigt' && prevStatus !== 'erledigt') n.erledigtAm = now;
+    if (n.status !== 'erledigt') n.erledigtAm = null;
+    await put('tasks', n); await loadData(); closeSheet(); render(); toast(isNew ? 'Aufgabe angelegt' : 'Gespeichert');
+  });
+  setTimeout(() => { if (!id) $('#f-titel').focus(); }, 50);
+}
+
+function plusMenu() {
+  openSheet(`<h2>Neu erfassen</h2><div class="optlist">
+    <button class="opt" data-action="new-task">${ico('aufgaben')}<div><div style="font-weight:600">Aufgabe oder Frage</div><div class="s">Mit Priorität, Ort, Gewerk und Ziel</div></div></button>
+    <button class="opt" disabled>${ico('dokumente')}<div><div style="font-weight:600">Dokument oder Foto</div><div class="s">kommt in Etappe 3</div></div></button>
+    <button class="opt" disabled>${ico('kosten')}<div><div style="font-weight:600">Materialkauf</div><div class="s">kommt in Etappe 5</div></div></button>
+  </div><div class="sheet-actions"><span></span><button class="btn sec" data-action="close">Schließen</button></div>`);
+}
+
+/* ---------- Mehr / Platzhalter ---------- */
+function viewMehr() {
+  const items = [['kontakte','Kontakte','Etappe 2'],['zeitplan','Zeitplan','Etappe 4'],['kosten','Kosten','Etappe 5'],['einstellungen','Einstellungen & Sicherung',''],['anleitung','Anleitung','']];
+  $('#view').innerHTML = `<div class="page-title">Mehr</div><div class="card menu" style="padding:0">${items.map(([k, l, s]) => `<a href="#/${k}"><span style="display:flex;gap:12px;align-items:center">${ico(k).replace('<svg', '<svg width="20" height="20"')}${l}</span><span class="soon">${s ? 'kommt in ' + s : '›'}</span></a>`).join('')}</div>`;
+}
+function viewSoon(title, text) {
+  $('#view').innerHTML = `<div class="page-title">${esc(title)}</div><div class="card"><div style="font-size:14px;color:var(--muted);line-height:1.5">${esc(text)}</div></div>`;
+}
+
+/* ---------- Sicherung ---------- */
+function download(name, text) {
+  const blob = new Blob([text], { type: 'application/json' }); const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+const blobToDataURL = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
+async function backup(full) {
+  const data = {};
+  for (const s of STORES) { if (s === 'files' || s === 'settings') continue; data[s] = await getAll(s); }
+  data.settings = (await getAll('settings')).filter(r => !String(r.key).startsWith('lastBackup'));
+  if (full) data.files = await Promise.all((await getAll('files')).map(async f => ({ ...f, blob: f.blob ? await blobToDataURL(f.blob) : null })));
+  const payload = { app: 'hausgemacht', art: full ? 'komplett' : 'daten', appVersion: APP_VERSION, exportiert: new Date().toISOString(), data };
+  download(`hausgemacht-${full ? 'komplett' : 'daten'}-${todayISO()}.json`, JSON.stringify(payload));
+  await setSetting(full ? 'lastBackupFull' : 'lastBackupData', new Date().toISOString());
+  if (full) await setSetting('lastBackupData', new Date().toISOString());
+  toast('Sicherung erstellt – bitte die Datei gut aufbewahren');
+  render();
+}
+async function restore(file) {
+  let payload;
+  try { payload = JSON.parse(await file.text()); } catch { toast('Die Datei konnte nicht gelesen werden.'); return; }
+  if (!payload || payload.app !== 'hausgemacht' || !payload.data) { toast('Das ist keine Hausgemacht-Sicherung.'); return; }
+  const n = (payload.data.tasks || []).length;
+  if (!confirm(`Sicherung vom ${fmtDate(payload.exportiert)} wiederherstellen?\n\n${n} Aufgaben. Alle aktuellen Daten in der App werden dabei ersetzt.`)) return;
+  for (const s of STORES) {
+    if (s === 'files' && !payload.data.files) continue;          // Daten-Sicherung: Dateien bleiben erhalten
+    if (!payload.data[s]) continue;
+    await clearStore(s);
+    for (const rec of payload.data[s]) {
+      if (s === 'files' && rec.blob) rec.blob = await (await fetch(rec.blob)).blob();
+      await put(s, rec);
+    }
+  }
+  await loadSettings(); await loadData(); render(); toast('Sicherung wiederhergestellt');
+}
+
+/* ---------- Einstellungen ---------- */
+async function viewEinstellungen() {
+  let storage = '';
+  try {
+    if (navigator.storage?.estimate) { const e = await navigator.storage.estimate(); storage = `${(e.usage / 1048576).toFixed(1)} MB belegt`; }
+    if (navigator.storage?.persisted) storage += (await navigator.storage.persisted()) ? ' · dauerhaft gespeichert' : ' · Browser darf Daten bei Platzmangel löschen';
+  } catch {}
+  const fmtLast = v => v ? new Date(v).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : 'noch nie';
+  $('#view').innerHTML = `<div class="page-title">Einstellungen</div>
+  <div class="card"><div class="label" style="margin-bottom:10px">Sicherung</div>
+    <div style="font-size:14px;line-height:1.6;margin-bottom:12px">Daten: <b>${fmtLast(settings.lastBackupData)}</b><br>Komplett mit Dateien: <b>${fmtLast(settings.lastBackupFull)}</b></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn" data-action="backup-data">Daten sichern</button>
+      <button class="btn sec" data-action="backup-full">Komplett sichern</button>
+      <button class="btn sec" data-action="restore">Wiederherstellen …</button>
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5">„Daten“ ist klein und schnell – für die regelmäßige Sicherung. „Komplett“ enthält zusätzlich alle hochgeladenen Dateien und wird entsprechend groß.</div>
+  </div>
+  <div class="card"><div class="label" style="margin-bottom:10px">Erinnerungen</div>
+    <div class="grid2">
+      <div class="field"><label for="s-backup">Sicherung erinnern nach (Tagen)</label><input id="s-backup" type="number" min="1" max="60" value="${settings.backupTage}"></div>
+      <div class="field"><label for="s-nach">Nachhaken bei „wartet“ nach (Tagen)</label><input id="s-nach" type="number" min="1" max="90" value="${settings.nachhakTage}"></div>
+    </div>
+  </div>
+  <div class="card"><div class="label" style="margin-bottom:6px">Speicher</div><div style="font-size:14px">${esc(storage || 'Keine Angabe verfügbar')}</div>
+    <div style="font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5">Alle Daten liegen nur in diesem Browser auf diesem Gerät. Nichts wird ins Internet hochgeladen.</div></div>
+  <div class="card"><div class="label" style="margin-bottom:10px">Alles löschen</div>
+    <button class="btn danger" data-action="wipe">Alle Daten in der App löschen …</button></div>`;
+  $('#s-backup').addEventListener('change', e => setSetting('backupTage', Math.max(1, Number(e.target.value) || 7)));
+  $('#s-nach').addEventListener('change', e => setSetting('nachhakTage', Math.max(1, Number(e.target.value) || 14)));
+}
+
+/* ---------- Anleitung ---------- */
+function viewAnleitung() {
+  $('#view').innerHTML = `<div class="page-title">Anleitung</div><div class="card help">
+  <p><b>Hausgemacht</b> ist die Projektzentrale für euren Umbau: Aufgaben, Fristen, Fragen und Fortschritt an einem Ort. Version ${APP_VERSION}.</p>
+  <h3>Startseite</h3><ul>
+    <li><b>Fristen:</b> Aufgaben mit Häkchen „feste Frist“, deren Ziel in den nächsten 30 Tagen liegt. Überfällige werden rot.</li>
+    <li><b>Dringend:</b> offene Aufgaben mit Priorität 1, die mit dem nächsten Ziel zuerst.</li>
+    <li><b>Wartet auf:</b> Aufgaben mit Status „wartet“. Nach der eingestellten Zeit (Standard 14 Tage) erscheint „nachhaken!“.</li>
+    <li><b>Offene Fragen:</b> alles mit der Art „Frage“, das noch nicht erledigt ist.</li>
+    <li><b>Fortschritt:</b> erledigte Aufgaben je Bauabschnitt.</li></ul>
+  <h3>Aufgaben anlegen und abhaken</h3><ul>
+    <li>Über das <b>＋</b> (Handy unten, Laptop links oben) legst du eine Aufgabe an. Pflicht ist nur der Titel.</li>
+    <li>Der Kreis links hakt eine Aufgabe ab; noch einmal antippen öffnet sie wieder. Erledigte findest du unter dem Filter „Erledigt“.</li>
+    <li>Bei <b>Art = Frage</b> gibt es ein Feld für die Antwort statt der Priorität.</li>
+    <li><b>Ziel:</b> genaues Datum oder mit „nur Monat“ nur einen Monat. Das Häkchen <b>feste Frist</b> markiert echte Deadlines.</li>
+    <li><b>Kontakt:</b> mehrere Namen mit Komma trennen.</li></ul>
+  <h3>Sicherung – wichtig!</h3>
+  <p>Alle Daten liegen nur in diesem Browser auf diesem Gerät. Wird der Browserspeicher gelöscht, sind sie weg. Deshalb unter <b>Einstellungen</b> regelmäßig <b>„Daten sichern“</b> und die Datei z. B. in der Cloud oder auf dem PC ablegen. Die Startseite erinnert dich, wenn die letzte Sicherung zu lange her ist.</p>
+  <p>Mit <b>„Wiederherstellen“</b> lädst du eine Sicherung – auch auf einem anderen Gerät. Achtung: Die aktuellen Daten werden dabei ersetzt.</p>
+  <h3>Was noch kommt</h3><ul>
+    <li>Etappe 2: Excel-Import und Kontakte</li><li>Etappe 3: Dokumente und Fotos</li><li>Etappe 4: Zeitplan mit Gantt</li><li>Etappe 5: Kosten und Materialkäufe</li></ul>
+  </div>`;
+}
+
+/* ---------- Ereignisse ---------- */
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto]');
+  if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
+  if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
+  if (el.dataset.edit) return taskForm(el.dataset.edit);
+  if (el.dataset.filter) { filter = el.dataset.filter; return viewAufgaben(); }
+  if (el.dataset.goto) { location.hash = '#/' + el.dataset.goto; return; }
+  if (el.dataset.del) {
+    if (!confirm('Diese Aufgabe wirklich löschen?')) return;
+    await del('tasks', el.dataset.del); await loadData(); closeSheet(); render(); toast('Gelöscht'); return;
+  }
+  switch (el.dataset.action) {
+    case 'plus': return plusMenu();
+    case 'new-task': return taskForm(null);
+    case 'close': return closeSheet();
+    case 'backup-data': return backup(false);
+    case 'backup-full': return backup(true);
+    case 'restore': return $('#restoreInput').click();
+    case 'wipe':
+      if (!confirm('Wirklich ALLE Daten löschen? Das lässt sich nur mit einer Sicherung rückgängig machen.')) return;
+      for (const s of STORES) await clearStore(s);
+      settings = { ...DEFAULTS }; await loadData(); render(); toast('Alle Daten gelöscht'); return;
+  }
+});
+$('#restoreInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) restore(f); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#sheetBg').classList.contains('open')) closeSheet(); });
+window.addEventListener('hashchange', render);
+
+/* ---------- Start ---------- */
+(async function init() {
+  document.querySelectorAll('.appver').forEach(s => s.textContent = APP_VERSION);
+  try { db = await openDB(); } catch (err) { $('#view').innerHTML = '<div class="card">Der Speicher dieses Browsers ist nicht verfügbar (z. B. im privaten Modus). Bitte normal öffnen.</div>'; return; }
+  await loadSettings(); await loadData();
+  try { if (navigator.storage?.persist) await navigator.storage.persist(); } catch {}
+  render();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
