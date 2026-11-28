@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.4.0 (28.11.2026) -->
+<!-- Hausgemacht – Version 0.5.0 (28.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -124,6 +124,18 @@ button.tag{border:0;cursor:pointer;min-height:28px;font-family:inherit}
 .selchip{display:inline-flex;align-items:center;gap:4px;background:var(--accent-soft);color:var(--accent-dark);border-radius:14px;padding:4px 4px 4px 10px;font-size:13px;font-weight:500}
 .selchip button{border:0;background:none;color:inherit;width:24px;height:24px;border-radius:12px;cursor:pointer;font-size:15px;line-height:1}
 .hint{font-size:12px;color:var(--muted);font-weight:400}
+.plan-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.tool{display:inline-flex;align-items:center;gap:6px;border:1px solid #D5D9E0;background:#fff;border-radius:10px;padding:6px 10px;min-height:38px;font-size:13px;font-weight:500;cursor:pointer}
+.tool.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-dark)}
+.plan-hint{font-size:12px;color:var(--muted);margin-bottom:6px}
+.plan-wrap{height:calc(100vh - 290px);min-height:380px;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden;touch-action:none}
+.plan-wrap svg{width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
+@media (min-width:900px){.plan-wrap{height:calc(100vh - 230px)}}
+.symgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.ptable{width:100%;border-collapse:collapse;margin-bottom:10px;font-size:14px}
+.ptable th{text-align:left;background:var(--line2);padding:6px 8px;font-size:13px}
+.ptable td{border-bottom:1px solid var(--line2);padding:5px 8px;vertical-align:middle}
+@media print{body *{visibility:hidden}.printarea,.printarea *{visibility:visible}.printarea{position:absolute;left:0;top:0;width:100%}.sheet-bg{position:static;background:none}.sheet{max-height:none;box-shadow:none}}
 .crow{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line2);text-decoration:none;color:var(--text)}
 .crow:last-child{border-bottom:0}
 .clabel{width:72px;flex:none;font-size:13px;color:var(--muted)}
@@ -234,7 +246,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.4.0';
+const APP_VERSION = '0.5.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -260,11 +272,11 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.displa
 
 /* ---------- Datenbank (IndexedDB, nur auf diesem Gerät) ---------- */
 const DB_NAME = 'hausgemacht';
-const STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'files', 'settings'];
+const STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'floors', 'marks', 'files', 'settings'];
 let db;
 function openDB() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME, 2);
     req.onupgradeneeded = () => {
       const d = req.result;
       STORES.forEach(s => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: s === 'settings' ? 'key' : 'id' }); });
@@ -314,7 +326,7 @@ const ICONS = {
   einstellungen: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   anleitung: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><path d="M12 17h.01"/>'
 };
-const SIDE = [['start','Übersicht'],['aufgaben','Aufgaben'],['grundriss','Grundriss & Einrichtung'],['kontakte','Kontakte'],['dokumente','Dokumente'],['zeitplan','Zeitplan'],['kosten','Kosten'],['einstellungen','Einstellungen'],['anleitung','Anleitung']];
+const SIDE = [['start','Übersicht'],['aufgaben','Aufgaben'],['grundriss','Grundriss & Einrichtung'],['dokumente','Dokumente'],['kontakte','Kontakte'],['zeitplan','Zeitplan'],['kosten','Kosten'],['einstellungen','Einstellungen'],['anleitung','Anleitung']];
 const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
 
 let lastMainRoute = 'start';
@@ -333,7 +345,7 @@ function render() {
   const views = { start: viewStart, aufgaben: viewAufgaben, mehr: viewMehr, einstellungen: viewEinstellungen, anleitung: viewAnleitung,
     dokumente: viewDokumente,
     kontakte: viewKontakte,
-    grundriss: () => viewSoon('Grundriss & Einrichtung', 'Hier entsteht die Planung deines Hauses: Grundriss als Bild oder PDF hinterlegen, Wände nachziehen, Steckdosen, Schalter und Leitungen einzeichnen, später Wasser, Heizung und Möbel. Mit druckbarer Liste pro Raum für den Elektriker. Kommt als nächste Etappe – am besten am Laptop zu bedienen.'),
+    grundriss: viewGrundriss,
     zeitplan: () => viewSoon('Zeitplan', 'Phasen, Meilensteine und Gantt – kommt in Etappe 5.'),
     kosten: () => viewSoon('Kosten', 'Schätzung, Angebote, Rechnungen und Materialkäufe – kommt in Etappe 6.') };
   (views[r] || viewStart)();
@@ -569,7 +581,7 @@ function setupCombo(id, options, multi) {
     f = (f || '').toLowerCase();
     let opts = f ? options.filter(o => o.toLowerCase().includes(f)) : options;
     if (multi) opts = opts.filter(o => !vals().includes(o));
-    if (!opts.length) { list.hidden = true; return; }
+    if (!opts.length || (f && opts.length === 1 && opts[0].toLowerCase() === f)) { list.hidden = true; return; }
     list.innerHTML = opts.map(o => `<button type="button" data-v="${esc(o)}">${esc(o)}</button>`).join('');
     list.hidden = false; list.scrollTop = 0;
   };
@@ -1021,9 +1033,337 @@ async function deleteDoc(id) {
   await del('docs', id); await loadData(); closeSheet(); render(); toast('Gelöscht');
 }
 
+/* ---------- Grundriss & Einrichtung ---------- */
+// Symbole für die Elektro-Ebene (Höhe = übliche Montagehöhe als Vorschlag, in cm)
+const SYMBOLS = [
+  { id: 'steckdose', name: 'Steckdose', h: 30, varianten: ['einfach', 'doppelt', 'dreifach'] },
+  { id: 'schalter', name: 'Schalter', h: 105, varianten: ['einfach', 'Serie', 'Wechsel', 'Taster'] },
+  { id: 'lampe', name: 'Deckenlampe', h: null },
+  { id: 'wandlampe', name: 'Wandlampe', h: 200 },
+  { id: 'lan', name: 'Netzwerk (LAN)', h: 30 },
+  { id: 'tv', name: 'TV / Antenne', h: 30 },
+  { id: 'herd', name: 'Herd / Starkstrom', h: 30 },
+  { id: 'aussen', name: 'Außensteckdose', h: 30 },
+  { id: 'rauch', name: 'Rauchmelder', h: null },
+  { id: 'bewegung', name: 'Bewegungsmelder', h: 220 },
+  { id: 'rollladen', name: 'Rollladenschalter', h: 105 },
+  { id: 'klingel', name: 'Klingel / Sprechanlage', h: 140 },
+  { id: 'thermostat', name: 'Raumthermostat FBH', h: 150 },
+  { id: 'wallbox', name: 'Wallbox', h: 120 }
+];
+const symById = id => SYMBOLS.find(s => s.id === id) || SYMBOLS[0];
+function symbolSVG(id, n) {          // Symbol in einem 24er-Raster, zentriert auf 0,0
+  const S = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
+  const txt = t => `<text x="0" y="3.6" text-anchor="middle" font-size="${t.length > 2 ? 7 : 9}" font-weight="700" font-family="Inter,sans-serif" fill="currentColor" stroke="none">${t}</text>`;
+  const p = {
+    steckdose: `<path ${S} d="M-7 2a7 7 0 0 1 14 0"/><path ${S} d="M0 2v-9"/><path ${S} d="M-7 2h14"/>${n > 1 ? `<text x="7" y="-3" font-size="8" font-weight="700" font-family="Inter,sans-serif" fill="currentColor">${n}</text>` : ''}`,
+    schalter: `<circle ${S} cx="-2" cy="2" r="3.5"/><path ${S} d="M0.5 -0.5l6-6M6.5 -6.5l2 2"/>`,
+    lampe: `<circle ${S} cx="0" cy="0" r="7"/><path ${S} d="M-5 -5l10 10M5 -5l-10 10"/>`,
+    wandlampe: `<path ${S} d="M-7 4h14"/><path ${S} d="M-6 4a6 6 0 0 1 12 0"/><path ${S} d="M-3 -1l6 5M3 -1l-6 5"/>`,
+    lan: txt('LAN'), tv: txt('TV'), herd: txt('400V'), rauch: txt('RM'), bewegung: txt('BM'), wallbox: txt('WB'), klingel: txt('KL'), thermostat: txt('°C'),
+    aussen: `<path ${S} d="M-7 2a7 7 0 0 1 14 0"/><path ${S} d="M0 2v-9M-7 2h14"/><path fill="currentColor" d="M5 -8l2.5 3.5a2.5 2.5 0 1 1-5 0z"/>`,
+    rollladen: `<path ${S} d="M-3 -2l3-4 3 4M-3 2l3 4 3-4"/>`
+  };
+  return p[id] || txt('?');
+}
+const symbolChip = (id, size) => `<svg width="${size}" height="${size}" viewBox="-12 -12 24 24" aria-hidden="true" style="color:var(--accent-dark)">${symbolSVG(id, 1)}</svg>`;
+
+let floors = [], marks = [];
+let plan = { floorId: null, tool: 'pan', symbol: 'steckdose', hideYellow: true, view: null, imgURL: {}, cleanURL: {} };
+
+async function loadPlanData() { floors = (await getAll('floors')).sort((a, b) => (a.nr || 0) - (b.nr || 0)); marks = await getAll('marks'); }
+
+/* Gelb ausblenden: gelbe Pixel werden weiß */
+async function cleanYellow(blob) {
+  const bmp = await createImageBitmap(blob);
+  const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+  const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0);
+  const img = cx.getImageData(0, 0, cv.width, cv.height), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    if (r > 140 && g > 120 && (r + g) / 2 - b > 35 && Math.abs(r - g) < 80) { d[i] = d[i + 1] = d[i + 2] = 255; }
+  }
+  cx.putImageData(img, 0, 0);
+  return new Promise(r => cv.toBlob(r, 'image/png'));
+}
+async function floorURL(f) {
+  const key = f.id + (plan.hideYellow ? 'c' : '');
+  if (plan.imgURL[key]) return plan.imgURL[key];
+  const file = await tx('files', 'readonly', s => s.get(f.fileId)); if (!file) return '';
+  let blob = file.blob;
+  if (plan.hideYellow) blob = await cleanYellow(blob);
+  return plan.imgURL[key] = URL.createObjectURL(blob);
+}
+
+async function viewGrundriss() {
+  await loadPlanData();
+  if (!floors.length) {
+    $('#view').innerHTML = `<div class="page-title">Grundriss & Einrichtung</div>
+      <div class="card"><div style="font-weight:600;margin-bottom:6px">Leg los mit deinem ersten Plan</div>
+      <div style="font-size:14px;color:var(--muted);line-height:1.55;margin-bottom:12px">Lade einen Grundriss als PDF oder Bild hoch. Sind mehrere Etagen auf einer Seite, schneidest du die gewünschte Etage einfach aus. Danach setzt du Steckdosen, Schalter, Lampen &amp; Co. direkt auf den Plan. Am bequemsten geht das am Laptop.</div>
+      <button class="btn" data-action="new-floor">+ Etage hinzufügen</button></div>`;
+    return;
+  }
+  if (!floors.find(f => f.id === plan.floorId)) plan.floorId = floors[0].id;
+  const f = floors.find(x => x.id === plan.floorId);
+  const fm = marks.filter(m => m.floorId === f.id);
+  $('#view').innerHTML = `<div class="page-head"><div class="page-title">Grundriss</div><button class="btn sec small" data-action="plan-list">Liste &amp; Drucken</button></div>
+    <div class="chips">${floors.map(x => `<button class="chip ${x.id === f.id ? 'on' : ''}" data-floor="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip" data-action="new-floor">+ Etage</button></div>
+    <div class="plan-tools">
+      <button class="tool ${plan.tool === 'pan' ? 'on' : ''}" data-tool="pan" title="Ansehen und verschieben">✋ Ansehen</button>
+      <button class="tool ${plan.tool === 'symbol' ? 'on' : ''}" data-tool="symbol">${symbolChip(plan.symbol, 20)} Setzen: ${esc(symById(plan.symbol).name)} ▾</button>
+      <button class="tool ${plan.tool === 'room' ? 'on' : ''}" data-tool="room">Raum benennen</button>
+      <label class="tool"><input type="checkbox" id="hideY" ${plan.hideYellow ? 'checked' : ''}> Gelb ausblenden</label>
+      <span style="flex:1"></span>
+      <button class="tool" data-zoom="1.4" aria-label="Vergrößern">＋</button><button class="tool" data-zoom="0.7" aria-label="Verkleinern">－</button><button class="tool" data-zoom="fit">Ganz</button>
+      <button class="tool" data-action="edit-floor" aria-label="Etage bearbeiten">⋯</button>
+    </div>
+    <div class="plan-hint">${plan.tool === 'symbol' ? 'Tippe auf den Plan, um „' + esc(symById(plan.symbol).name) + '“ zu setzen. Symbole lassen sich ziehen.' : plan.tool === 'room' ? 'Tippe auf einen Raum, um ihn zu benennen. Symbole werden dem nächstgelegenen Raumnamen zugeordnet.' : 'Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen. Tippe auf ein Symbol, um es zu bearbeiten.'} · ${fm.length} Symbole</div>
+    <div class="plan-wrap" id="planWrap"><svg id="planSvg" xmlns="http://www.w3.org/2000/svg"></svg></div>`;
+  $('#hideY').addEventListener('change', e => { plan.hideYellow = e.target.checked; drawPlan(); });
+  await drawPlan(true);
+}
+async function drawPlan(fitIfNew) {
+  const f = floors.find(x => x.id === plan.floorId); if (!f) return;
+  const svg = $('#planSvg'); if (!svg) return;
+  const url = await floorURL(f);
+  const wrap = $('#planWrap'); const ratio = wrap.clientHeight / Math.max(1, wrap.clientWidth);
+  if (!plan.view || plan.view.floor !== f.id) {      // ganze Etage einpassen, mittig
+    const w = Math.max(f.width, f.height / ratio) * 1.02;
+    plan.view = { floor: f.id, w, x: (f.width - w) / 2, y: (f.height - w * ratio) / 2 };
+  }
+  const v = plan.view; svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.w * ratio}`);
+  const k = f.width / 1000;            // Symbolgröße relativ zum Plan
+  const s = 32 * k * (plan.symScale || 1);
+  const fm = marks.filter(m => m.floorId === f.id);
+  svg.innerHTML = `<image href="${url}" x="0" y="0" width="${f.width}" height="${f.height}"/>`
+    + (f.rooms || []).map(r => `<g class="roomlbl" data-room="${r.id}" transform="translate(${r.x} ${r.y})"><text text-anchor="middle" font-size="${16 * k}" font-weight="700" font-family="Inter,sans-serif" fill="#2E5280" stroke="#fff" stroke-width="${4 * k}" paint-order="stroke">${esc(r.name)}</text></g>`).join('')
+    + fm.map(m => `<g class="mark" data-mark="${m.id}" transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:#2E5280;cursor:pointer"><circle r="11" fill="#fff" stroke="#3A659A" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}</g>`).join('');
+}
+function svgPoint(evt) {
+  const svg = $('#planSvg'); const pt = svg.createSVGPoint(); pt.x = evt.clientX; pt.y = evt.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+function nearestRoom(f, x, y) {
+  let best = '', bd = Infinity;
+  (f.rooms || []).forEach(r => { const d = (r.x - x) ** 2 + (r.y - y) ** 2; if (d < bd) { bd = d; best = r.name; } });
+  return best;
+}
+/* Maus/Touch: verschieben, zoomen, setzen, Symbole ziehen */
+function setupPlanInput() {
+  const pointers = new Map(); let start = null, dragMark = null, moved = false, pinch = null;
+  document.addEventListener('pointerdown', e => {
+    const svg = e.target.closest && e.target.closest('#planSvg'); if (!svg) return;
+    svg.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved = false;
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), w: plan.view.w }; start = null; dragMark = null; return; }
+    const mk = e.target.closest('.mark');
+    dragMark = mk && plan.tool === 'symbol' ? marks.find(m => m.id === mk.dataset.mark) : null;
+    start = { cx: e.clientX, cy: e.clientY, vx: plan.view.x, vy: plan.view.y, p: svgPoint(e) };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const svg = $('#planSvg'); if (!svg) return;
+    if (pinch && pointers.size === 2) {
+      const [a, b] = [...pointers.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+      zoomPlan(pinch.w / (d / pinch.d) / plan.view.w, { clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 }); moved = true; return;
+    }
+    if (!start) return;
+    if (Math.hypot(e.clientX - start.cx, e.clientY - start.cy) > 5) moved = true;
+    if (!moved) return;
+    if (dragMark) { const p = svgPoint(e); dragMark.x = p.x; dragMark.y = p.y; const g = svg.querySelector(`[data-mark="${dragMark.id}"]`); if (g) g.setAttribute('transform', g.getAttribute('transform').replace(/translate\([^)]*\)/, `translate(${p.x} ${p.y})`)); return; }
+    const scale = plan.view.w / svg.clientWidth;
+    plan.view.x = start.vx - (e.clientX - start.cx) * scale; plan.view.y = start.vy - (e.clientY - start.cy) * scale;
+    const ratio = svg.clientHeight / svg.clientWidth; svg.setAttribute('viewBox', `${plan.view.x} ${plan.view.y} ${plan.view.w} ${plan.view.w * ratio}`);
+  });
+  const end = async e => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (pinch) { if (pointers.size < 2) pinch = null; start = null; return; }
+    if (!start) return;
+    const f = floors.find(x => x.id === plan.floorId); const st = start; start = null;
+    if (dragMark && moved) { dragMark.raum = nearestRoom(f, dragMark.x, dragMark.y) || dragMark.raum; await put('marks', dragMark); dragMark = null; return; }
+    if (moved) return;
+    const mk = e.target.closest && e.target.closest('.mark'), rl = e.target.closest && e.target.closest('.roomlbl');
+    if (mk) return markForm(mk.dataset.mark);
+    if (rl) return roomForm(rl.dataset.room);
+    if (plan.tool === 'symbol') {
+      const sy = symById(plan.symbol);
+      const m = { id: uid(), floorId: f.id, type: sy.id, x: st.p.x, y: st.p.y, raum: nearestRoom(f, st.p.x, st.p.y), hoehe: sy.h, anzahl: sy.id === 'steckdose' ? (plan.lastAnzahl || 1) : 1, variante: '', notiz: '', ebene: 'elektro', erstellt: new Date().toISOString() };
+      await put('marks', m); marks.push(m); drawPlan(); $('.plan-hint').textContent = `${sy.name} gesetzt${m.raum ? ' · ' + m.raum : ''} – antippen zum Bearbeiten`;
+    } else if (plan.tool === 'room') roomForm(null, st.p);
+  };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); start = null; pinch = null; });
+  document.addEventListener('wheel', e => { if (!e.target.closest || !e.target.closest('#planSvg')) return; e.preventDefault(); zoomPlan(e.deltaY > 0 ? 1.15 : 1 / 1.15, e); }, { passive: false });
+}
+function zoomPlan(factor, at) {
+  const svg = $('#planSvg'); const f = floors.find(x => x.id === plan.floorId); if (!svg || !f) return;
+  const nw = Math.min(f.width * 3, Math.max(f.width / 20, plan.view.w * factor));
+  const p = at ? svgPoint(at) : { x: plan.view.x + plan.view.w / 2, y: plan.view.y + plan.view.w * svg.clientHeight / svg.clientWidth / 2 };
+  const real = nw / plan.view.w;
+  plan.view.x = p.x - (p.x - plan.view.x) * real; plan.view.y = p.y - (p.y - plan.view.y) * real; plan.view.w = nw;
+  svg.setAttribute('viewBox', `${plan.view.x} ${plan.view.y} ${plan.view.w} ${plan.view.w * svg.clientHeight / svg.clientWidth}`);
+}
+function symbolPicker() {
+  openSheet(`<h2>Was möchtest du setzen?</h2><div class="symgrid">${SYMBOLS.map(s => `<button class="opt" data-pick-symbol="${s.id}" style="${s.id === plan.symbol ? 'border-color:var(--accent);background:var(--accent-soft)' : ''}">${symbolChip(s.id, 30)}<div style="font-size:14px;font-weight:500">${esc(s.name)}</div></button>`).join('')}</div>
+    <div class="sheet-actions"><span></span><button class="btn sec" data-action="close">Abbrechen</button></div>`);
+}
+function markForm(id) {
+  const m = marks.find(x => x.id === id); if (!m) return; const sy = symById(m.type); const f = floors.find(x => x.id === m.floorId);
+  const rooms = uniq((f.rooms || []).map(r => r.name));
+  openSheet(`<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">${symbolChip(m.type, 34)}<h2 style="margin:0">${esc(sy.name)}</h2></div>
+  <form id="markForm">
+    <div class="grid2">
+      <div class="field"><label for="m-type">Art</label><select id="m-type" name="type">${SYMBOLS.map(s => `<option value="${s.id}" ${s.id === m.type ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
+      <div class="field"><label for="m-raum">Raum</label><select id="m-raum" name="raum"><option value="">–</option>${rooms.map(r => `<option ${r === m.raum ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
+    </div>
+    <div class="grid2">
+      <div class="field" id="anzField"><label for="m-anz">Anzahl / Fach</label><select id="m-anz" name="anzahl">${[1, 2, 3, 4].map(n => `<option value="${n}" ${n === (m.anzahl || 1) ? 'selected' : ''}>${n === 1 ? 'einfach' : n + '-fach'}</option>`).join('')}</select></div>
+      <div class="field"><label for="m-h">Höhe (cm) <span class="hint">– über Fertigfußboden</span></label><input id="m-h" name="hoehe" type="number" inputmode="numeric" value="${m.hoehe ?? ''}" placeholder="${sy.h ? sy.h : 'Decke'}"></div>
+    </div>
+    <div class="field"><label for="m-notiz">Notiz</label><input id="m-notiz" name="notiz" value="${esc(m.notiz)}" placeholder="z. B. über Arbeitsplatte, für Kühlschrank, USB"></div>
+    <div class="sheet-actions"><button type="button" class="btn danger" data-del-mark="${m.id}">Löschen</button>
+      <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-copy-mark="${m.id}">Kopieren</button><button class="btn" type="submit">Speichern</button></div></div>
+  </form>`);
+  const syncAnz = () => { $('#anzField').style.visibility = ['steckdose', 'aussen', 'lan', 'schalter'].includes($('#m-type').value) ? '' : 'hidden'; };
+  $('#m-type').addEventListener('change', syncAnz); syncAnz();
+  $('#markForm').addEventListener('submit', async e => {
+    e.preventDefault(); const fd = new FormData(e.target);
+    Object.assign(m, { type: fd.get('type'), raum: fd.get('raum'), anzahl: Number(fd.get('anzahl')) || 1, hoehe: fd.get('hoehe') === '' ? null : Number(fd.get('hoehe')), notiz: fd.get('notiz').trim() });
+    if (m.type === 'steckdose') plan.lastAnzahl = m.anzahl;
+    await put('marks', m); closeSheet(); drawPlan(); toast('Gespeichert');
+  });
+}
+function roomForm(id, p) {
+  const f = floors.find(x => x.id === plan.floorId); const r = id ? (f.rooms || []).find(x => x.id === id) : null;
+  openSheet(`<h2>${r ? 'Raum umbenennen' : 'Raum benennen'}</h2><form id="roomForm">
+    <div class="field"><label for="r-name">Name</label>${combo('r-name', 'name', r ? r.name : '', 'z. B. Küche')}</div>
+    <div class="sheet-actions"><div>${r ? `<button type="button" class="btn danger" data-del-room="${r.id}">Entfernen</button>` : ''}</div>
+      <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="close">Abbrechen</button><button class="btn" type="submit">Speichern</button></div></div></form>`);
+  setupCombo('r-name', uniq([...ORTE.filter(o => !['Haus allgemein', 'Außen am Haus', 'Garten', 'Vorgarten', 'Einfahrt', 'EG', 'DG', 'Keller', 'Dach'].includes(o)), 'Flur', 'Treppe', 'Schlafzimmer', 'Kinderzimmer', 'Arbeitszimmer', 'Gäste-WC', 'Abstellraum', 'Hauswirtschaftsraum', 'Technik', 'Esszimmer', 'Terrasse']));
+  setTimeout(() => $('#r-name').focus(), 50);
+  $('#roomForm').addEventListener('submit', async e => {
+    e.preventDefault(); const name = $('#r-name').value.trim(); if (!name) return;
+    f.rooms = f.rooms || [];
+    if (r) { marks.filter(m => m.floorId === f.id && m.raum === r.name).forEach(m => { m.raum = name; put('marks', m); }); r.name = name; }
+    else f.rooms.push({ id: uid(), name, x: p.x, y: p.y });
+    await put('floors', f); closeSheet(); drawPlan(); toast('Raum gespeichert');
+  });
+}
+
+/* Etage anlegen: PDF oder Bild, Seite wählen, Ausschnitt ziehen */
+let pdfjs = null;
+async function loadPdfjs() {
+  if (pdfjs) return pdfjs;
+  pdfjs = await import('./lib/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = './lib/pdf.worker.min.mjs';
+  return pdfjs;
+}
+async function renderPdfPage(pdf, n) {
+  const page = await pdf.getPage(n); const v0 = page.getViewport({ scale: 1 });
+  const scale = Math.min(4, 3000 / Math.max(v0.width, v0.height));
+  const vp = page.getViewport({ scale }); const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+  const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+  await page.render({ canvasContext: cx, viewport: vp, canvas: cv }).promise;
+  return cv;
+}
+function pickPlanFile() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,.pdf,image/*'; inp.className = 'sr'; document.body.appendChild(inp);
+  inp.onchange = async () => { const file = inp.files[0]; inp.remove(); if (file) startFloor(file); };
+  inp.click();
+}
+async function startFloor(file) {
+  openSheet(`<h2>Plan wird geladen …</h2><div class="empty">Einen Moment, große PDFs brauchen ein paar Sekunden.</div>`);
+  try {
+    let canvas, pages = 1, pdf = null;
+    if (/pdf/i.test(file.type) || /\.pdf$/i.test(file.name)) {
+      const lib = await loadPdfjs(); pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise; pages = pdf.numPages;
+      canvas = await renderPdfPage(pdf, 1);
+    } else {
+      const bmp = await createImageBitmap(file); canvas = document.createElement('canvas'); canvas.width = bmp.width; canvas.height = bmp.height; canvas.getContext('2d').drawImage(bmp, 0, 0);
+    }
+    window._floorSrc = { canvas, pdf, pages, page: 1, name: file.name };
+    cropSheet();
+  } catch (err) { closeSheet(); toast('Plan konnte nicht geladen werden: ' + (err.message || err)); }
+}
+function cropSheet() {
+  const s = window._floorSrc; const url = s.canvas.toDataURL('image/jpeg', 0.7);
+  const used = floors.map(f => f.name);
+  const preset = ['EG', 'DG', 'OG', 'Keller', 'Dachboden'].find(n => !used.includes(n)) || '';
+  openSheet(`<h2>Etage ausschneiden</h2>
+    ${s.pages > 1 ? `<div class="chips">${Array.from({ length: s.pages }, (_, i) => `<button class="chip ${s.page === i + 1 ? 'on' : ''}" data-pdfpage="${i + 1}">Seite ${i + 1}</button>`).join('')}</div>` : ''}
+    <div style="font-size:13px;color:var(--muted);margin-bottom:8px">Ziehe einen Rahmen um die Etage. Ohne Rahmen wird die ganze Seite übernommen.</div>
+    <div id="cropBox" style="position:relative;touch-action:none;user-select:none;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff">
+      <img src="${url}" alt="Plan" style="display:block;width:100%;pointer-events:none">
+      <div id="cropRect" style="position:absolute;border:2px solid var(--accent);background:rgba(58,101,154,.12);display:none"></div></div>
+    <div class="field" style="margin-top:12px"><label for="fl-name">Name der Etage</label>${combo('fl-name', 'name', preset, 'z. B. EG')}</div>
+    <div class="sheet-actions"><span></span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Abbrechen</button><button class="btn" data-action="save-floor">Übernehmen</button></div></div>`);
+  setupCombo('fl-name', ['EG', 'OG', 'DG', 'Keller', 'Dachboden', 'Anbau', 'Außenanlage']);
+  const box = $('#cropBox'), rect = $('#cropRect'); let a = null; s.crop = null;
+  box.addEventListener('pointerdown', e => { box.setPointerCapture(e.pointerId); const b = box.getBoundingClientRect(); a = { x: e.clientX - b.left, y: e.clientY - b.top }; rect.style.display = 'none'; });
+  box.addEventListener('pointermove', e => {
+    if (!a) return; const b = box.getBoundingClientRect(); const x = Math.max(0, Math.min(b.width, e.clientX - b.left)), y = Math.max(0, Math.min(b.height, e.clientY - b.top));
+    const r = { x: Math.min(a.x, x), y: Math.min(a.y, y), w: Math.abs(x - a.x), h: Math.abs(y - a.y) };
+    Object.assign(rect.style, { display: 'block', left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+    s.crop = r.w > 20 && r.h > 20 ? { x: r.x / b.width, y: r.y / b.height, w: r.w / b.width, h: r.h / b.height } : null;
+  });
+  box.addEventListener('pointerup', () => { a = null; });
+}
+async function saveFloor() {
+  const s = window._floorSrc; if (!s) return;
+  const name = ($('#fl-name').value || '').trim() || 'Etage ' + (floors.length + 1);
+  const src = s.canvas, c = s.crop || { x: 0, y: 0, w: 1, h: 1 };
+  const sx = Math.round(c.x * src.width), sy = Math.round(c.y * src.height), sw = Math.round(c.w * src.width), sh = Math.round(c.h * src.height);
+  const k = Math.min(1, 2400 / Math.max(sw, sh));
+  const out = document.createElement('canvas'); out.width = Math.round(sw * k); out.height = Math.round(sh * k);
+  const ox = out.getContext('2d'); ox.fillStyle = '#fff'; ox.fillRect(0, 0, out.width, out.height); ox.drawImage(src, sx, sy, sw, sh, 0, 0, out.width, out.height);
+  const blob = await new Promise(r => out.toBlob(r, 'image/png'));
+  const fileId = uid(); await put('files', { id: fileId, blob });
+  const f = { id: uid(), nr: (floors.reduce((m, x) => Math.max(m, x.nr || 0), 0) + 1), name, fileId, width: out.width, height: out.height, rooms: [], quelle: s.name, erstellt: new Date().toISOString() };
+  await put('floors', f); window._floorSrc = null; plan.floorId = f.id; plan.view = null; plan.tool = 'room';
+  closeSheet(); await viewGrundriss(); toast(`${name} angelegt – jetzt Räume benennen`);
+}
+function floorMenu() {
+  const f = floors.find(x => x.id === plan.floorId); if (!f) return;
+  openSheet(`<h2>Etage „${esc(f.name)}“</h2><form id="floorForm">
+    <div class="field"><label for="fe-name">Name</label><input id="fe-name" value="${esc(f.name)}"></div>
+    <div class="field"><label for="fe-size">Symbolgröße</label><input id="fe-size" type="range" min="0.5" max="2" step="0.1" value="${plan.symScale || 1}"></div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Quelle: ${esc(f.quelle || '')} · ${marks.filter(m => m.floorId === f.id).length} Symbole · ${(f.rooms || []).length} Räume</div>
+    <div class="sheet-actions"><button type="button" class="btn danger" data-action="del-floor">Etage löschen</button>
+      <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="close">Abbrechen</button><button class="btn" type="submit">Speichern</button></div></div></form>`);
+  $('#fe-size').addEventListener('input', e => { plan.symScale = Number(e.target.value); drawPlan(); });
+  $('#floorForm').addEventListener('submit', async e => { e.preventDefault(); f.name = $('#fe-name').value.trim() || f.name; await put('floors', f); closeSheet(); viewGrundriss(); });
+}
+async function deleteFloor() {
+  const f = floors.find(x => x.id === plan.floorId); if (!f) return;
+  const n = marks.filter(m => m.floorId === f.id).length;
+  if (!confirm(`Etage „${f.name}“ mit ${n} Symbolen wirklich löschen?`)) return;
+  for (const m of marks.filter(m => m.floorId === f.id)) await del('marks', m.id);
+  await del('files', f.fileId); await del('floors', f.id); plan.floorId = null; plan.view = null; closeSheet(); viewGrundriss(); toast('Etage gelöscht');
+}
+
+/* Liste pro Raum & Drucken */
+function planList() {
+  const rows = [];
+  floors.forEach(f => {
+    const fm = marks.filter(m => m.floorId === f.id); if (!fm.length) return;
+    const byRoom = {}; fm.forEach(m => (byRoom[m.raum || 'Ohne Raum'] = byRoom[m.raum || 'Ohne Raum'] || []).push(m));
+    rows.push(`<h3 style="margin:16px 0 6px">${esc(f.name)}</h3>`);
+    Object.keys(byRoom).sort((a, b) => a === 'Ohne Raum' ? 1 : b === 'Ohne Raum' ? -1 : a.localeCompare(b, 'de')).forEach(r => {
+      const grp = {}; byRoom[r].forEach(m => { const key = m.type + '|' + (m.anzahl || 1) + '|' + (m.hoehe ?? '') + '|' + (m.notiz || ''); grp[key] = (grp[key] || 0) + 1; });
+      rows.push(`<table class="ptable"><thead><tr><th colspan="4">${esc(r)}</th></tr></thead><tbody>${Object.entries(grp).sort().map(([key, cnt]) => { const [t, a, h, n] = key.split('|'); const sy = symById(t);
+        return `<tr><td style="width:36px">${symbolChip(t, 22)}</td><td>${cnt} × ${esc(sy.name)}${Number(a) > 1 ? ` (${a}-fach)` : ''}</td><td style="white-space:nowrap">${h ? h + ' cm' : ''}</td><td>${esc(n)}</td></tr>`; }).join('')}</tbody></table>`);
+    });
+  });
+  openSheet(`<div class="printarea"><h2>Elektroplanung</h2><div style="font-size:13px;color:var(--muted)">Stand ${new Date().toLocaleDateString('de-DE')} · Höhen über Fertigfußboden</div>
+    ${rows.join('') || '<div class="empty">Noch keine Symbole gesetzt.</div>'}</div>
+    <div class="sheet-actions noprint"><span></span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Schließen</button><button class="btn" data-action="print">Drucken</button></div></div>`);
+}
+
 /* ---------- Mehr / Platzhalter ---------- */
 function viewMehr() {
-  const items = [['grundriss','Grundriss & Einrichtung','Etappe 4'],['kontakte','Kontakte',''],['zeitplan','Zeitplan','Etappe 5'],['kosten','Kosten','Etappe 6']];
+  const items = [['grundriss','Grundriss & Einrichtung',''],['kontakte','Kontakte',''],['zeitplan','Zeitplan','Etappe 5'],['kosten','Kosten','Etappe 6']];
   $('#view').innerHTML = `<div class="page-title">Mehr</div><div class="card menu" style="padding:0">${items.map(([k, l, s]) => `<a href="#/${k}"><span style="display:flex;gap:12px;align-items:center">${ico(k).replace('<svg', '<svg width="20" height="20"')}${l}</span><span class="soon">${s ? 'kommt in ' + s : '›'}</span></a>`).join('')}</div>`;
 }
 function viewSoon(title, text) {
@@ -1139,23 +1479,39 @@ function viewAnleitung() {
     <li>Fotos werden automatisch verkleinert, damit der Speicher nicht vollläuft.</li>
     <li>In einer Aufgabe hängst du Dateien mit <b>„+ Datei anhängen“</b> an; beim Kontakt zeigt „Dokumente anzeigen“ alle Dateien mit diesem Kontakt.</li>
     <li>„Öffnen“ zeigt die Datei, „Teilen / Speichern“ schickt sie z. B. per Mail oder speichert sie.</li></ul>
+  <h3>Grundriss &amp; Einrichtung</h3><ul>
+    <li><b>Etage hinzufügen:</b> Plan als PDF oder Bild wählen. Bei PDFs mit mehreren Seiten oben die Seite wählen. Sind mehrere Etagen auf einer Seite, ziehst du einen Rahmen um die gewünschte Etage. Für die zweite Etage einfach dieselbe Datei noch einmal wählen.</li>
+    <li><b>Gelb ausblenden</b> blendet die gelb markierten (wegfallenden) Teile aus.</li>
+    <li><b>Raum benennen:</b> Werkzeug wählen und in den Raum tippen. Neue Symbole werden automatisch dem nächstgelegenen Raumnamen zugeordnet.</li>
+    <li><b>Setzen:</b> Symbol auswählen (Steckdose, Schalter, Lampe, LAN, TV, Starkstrom, Außensteckdose, Rauch- und Bewegungsmelder, Rollladenschalter, Klingel, Raumthermostat, Wallbox) und auf den Plan tippen. Im Setzen-Modus lassen sich Symbole ziehen.</li>
+    <li>Ein Symbol antippen: Art, Raum, Anzahl (z. B. 2-fach), Höhe in cm und Notiz ändern, kopieren oder löschen.</li>
+    <li><b>Ansehen:</b> ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen, „Ganz“ zeigt die ganze Etage.</li>
+    <li><b>Liste &amp; Drucken:</b> alle Symbole je Etage und Raum mit Anzahl, Höhe und Notiz – zum Ausdrucken für den Elektriker.</li></ul>
   <h3>Sicherung – wichtig!</h3>
   <p>Alle Daten liegen nur in diesem Browser auf diesem Gerät. Wird der Browserspeicher gelöscht, sind sie weg. Deshalb unter <b>Einstellungen</b> regelmäßig <b>„Daten sichern“</b> und die Datei z. B. in der Cloud oder auf dem PC ablegen. Die Startseite erinnert dich, wenn die letzte Sicherung zu lange her ist.</p>
   <p>Mit <b>„Wiederherstellen“</b> lädst du eine Sicherung – auch auf einem anderen Gerät. Achtung: Die aktuellen Daten werden dabei ersetzt.</p>
   <h3>Was noch kommt</h3><ul>
-    <li>Etappe 4: Grundriss &amp; Einrichtung – Steckdosen, Leitungen, später Möbel</li><li>Etappe 5: Zeitplan mit Gantt</li><li>Etappe 6: Kosten und Materialkäufe</li></ul>
+    <li>Grundriss: später Wände nachzeichnen, Ebenen Wasser und Heizung, Möbel</li><li>Etappe 5: Zeitplan mit Gantt</li><li>Etappe 6: Kosten und Materialkäufe</li></ul>
   </div>`;
 }
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
   if (el.dataset.status) return statusMenu(el.dataset.status);
   if (el.dataset.contact) return contactDetail(el.dataset.contact);
   if (el.dataset.doc) return docDetail(el.dataset.doc);
+  if (el.dataset.floor) { plan.floorId = el.dataset.floor; plan.view = null; return viewGrundriss(); }
+  if (el.dataset.tool) { if (el.dataset.tool === 'symbol') return symbolPicker(); plan.tool = el.dataset.tool; return viewGrundriss(); }
+  if (el.dataset.zoom) { if (el.dataset.zoom === 'fit') { plan.view = null; return drawPlan(); } return zoomPlan(1 / Number(el.dataset.zoom)); }
+  if (el.dataset.pickSymbol) { plan.symbol = el.dataset.pickSymbol; plan.tool = 'symbol'; closeSheet(); return viewGrundriss(); }
+  if (el.dataset.delMark) { await del('marks', el.dataset.delMark); marks = marks.filter(m => m.id !== el.dataset.delMark); closeSheet(); drawPlan(); toast('Symbol gelöscht'); return; }
+  if (el.dataset.copyMark) { const m0 = marks.find(m => m.id === el.dataset.copyMark); plan.symbol = m0.type; plan.lastAnzahl = m0.anzahl; plan.tool = 'symbol'; closeSheet(); viewGrundriss(); toast('Tippe auf den Plan, um eine Kopie zu setzen'); return; }
+  if (el.dataset.delRoom) { const f = floors.find(x => x.id === plan.floorId); f.rooms = f.rooms.filter(r => r.id !== el.dataset.delRoom); await put('floors', f); closeSheet(); drawPlan(); return; }
+  if (el.dataset.pdfpage) { const s0 = window._floorSrc; s0.page = Number(el.dataset.pdfpage); s0.canvas = await renderPdfPage(s0.pdf, s0.page); return cropSheet(); }
   if (el.dataset.dfilter) { docFilter = el.dataset.dfilter; return viewDokumente(); }
   if (el.dataset.docShare) return shareDoc(el.dataset.docShare);
   if (el.dataset.editDoc) return docForm(el.dataset.editDoc);
@@ -1193,6 +1549,12 @@ document.addEventListener('click', async e => {
     case 'new-task': return taskForm(null);
     case 'new-contact': return contactForm(null);
     case 'new-doc': return uploadChoice({});
+    case 'new-floor': return pickPlanFile();
+    case 'save-floor': return saveFloor();
+    case 'edit-floor': return floorMenu();
+    case 'del-floor': return deleteFloor();
+    case 'plan-list': return planList();
+    case 'print': return window.print();
     case 'pick-files': return pickFiles(false, window._uploadPreset);
     case 'pick-camera': return pickFiles(true, window._uploadPreset);
     case 'save-upload': return saveUpload();
@@ -1225,7 +1587,7 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); });
 (async function init() {
   document.querySelectorAll('.appver').forEach(s => s.textContent = APP_VERSION);
   try { db = await openDB(); } catch (err) { $('#view').innerHTML = '<div class="card">Der Speicher dieses Browsers ist nicht verfügbar (z. B. im privaten Modus). Bitte normal öffnen.</div>'; return; }
-  await loadSettings(); await loadData();
+  await loadSettings(); await loadData(); setupPlanInput();
   try { if (navigator.storage?.persist) await navigator.storage.persist(); } catch {}
   render();
   if ('serviceWorker' in navigator) {
