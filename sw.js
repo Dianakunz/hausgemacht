@@ -1,6 +1,7 @@
 // Hausgemacht – Service Worker
 // Strategie: zuerst Netz (Updates kommen sofort an), ohne Netz aus dem Cache.
-const CACHE = 'hausgemacht-cache-1';
+// Eigene Dateien immer beim Server nachfragen (cache: 'no-cache'), damit keine veraltete Version aus dem Browser-Zwischenspeicher kommt.
+const CACHE = 'hausgemacht-cache-2';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -13,7 +14,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || !req.url.startsWith('http')) return;
   e.respondWith(
-    fetch(req).then(res => {
+    fetch(new URL(req.url).origin === location.origin ? new Request(req, { cache: 'no-cache' }) : req).then(res => {
       if (res.ok && (new URL(req.url).origin === location.origin || req.url.includes('fonts.g'))) {
         const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy));
       }

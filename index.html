@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.2.3 (28.11.2026) -->
+<!-- Hausgemacht – Version 0.2.4 (28.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -220,7 +220,7 @@ button.tag{border:0;cursor:pointer;min-height:28px;font-family:inherit}
 
 <script>
 'use strict';
-const APP_VERSION = '0.2.3';
+const APP_VERSION = '0.2.4';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -729,7 +729,15 @@ window.addEventListener('hashchange', render);
   await loadSettings(); await loadData();
   try { if (navigator.storage?.persist) await navigator.storage.persist(); } catch {}
   render();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      reg.update();
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update(); });
+    }).catch(() => {});
+    // Wird ein neuer Service Worker aktiv, einmal neu laden, damit die neue Version sofort sichtbar ist
+    let reloaded = false; const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+  }
 })();
 </script>
 </body>
