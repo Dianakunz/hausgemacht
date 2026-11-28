@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Hausgemacht – Version 0.2.3 (28.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -219,7 +220,7 @@ button.tag{border:0;cursor:pointer;min-height:28px;font-family:inherit}
 
 <script>
 'use strict';
-const APP_VERSION = '0.2.2';
+const APP_VERSION = '0.2.3';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -483,11 +484,11 @@ function taskForm(id) {
     </div>
     <div class="grid2">
       <div class="field" id="prioField"><label for="f-prio">Priorität</label><select id="f-prio" name="prio"><option value="">–</option>${[1,2,3].map(n => `<option value="${n}" ${String(t.prio) === String(n) ? 'selected' : ''}>${n} – ${['Hoch','Mittel','Niedrig'][n-1]}</option>`).join('')}</select></div>
-      <div class="field"><label for="f-verantw">Verantwortlich</label>${combo('f-verantw', 'verantwortlich', t.verantwortlich)}</div>
+      <div class="field"><label for="f-verantw">Verantwortlich</label>${combo('f-verantw', 'verantwortlich', t.verantwortlich, 'Hinzufügen …', true)}</div>
     </div>
     <div class="field" id="antwortField"><label for="f-antwort">Antwort</label><textarea id="f-antwort" name="antwort">${esc(t.antwort)}</textarea></div>
     <div class="field"><label for="f-gewerk">Gewerk/Thema <span class="hint">– worum geht es? Mehrere möglich</span></label>${combo('f-gewerk', 'gewerk', t.gewerk, 'Hinzufügen …', true)}</div>
-    <div class="field"><label for="f-ort">Ort <span class="hint">– nur, wenn es um einen bestimmten Raum oder Bereich geht</span></label>${combo('f-ort', 'ort', t.ort)}</div>
+    <div class="field"><label for="f-ort">Ort <span class="hint">– nur, wenn es um bestimmte Räume oder Bereiche geht. Mehrere möglich</span></label>${combo('f-ort', 'ort', t.ort, 'Hinzufügen …', true)}</div>
     <div class="field"><label for="f-kontakt">Kontakt <span class="hint">– mehrere möglich</span></label>${combo('f-kontakt', 'kontakt', t.kontakt, 'Hinzufügen …', true)}</div>
     <div class="field"><label for="f-ziel">Ziel</label>
       <input id="f-ziel" name="ziel" type="${monthOnly ? 'month' : 'date'}" value="${esc(t.ziel || '')}">
@@ -502,9 +503,9 @@ function taskForm(id) {
   </form>`);
   const syncArt = () => { const frage = $('#f-art').value === 'Frage'; $('#antwortField').style.display = frage ? '' : 'none'; $('#prioField').style.visibility = frage ? 'hidden' : ''; };
   $('#f-art').addEventListener('change', syncArt); syncArt();
-  setupCombo('f-ort', uniq([...ORTE, ...tasks.map(x => x.ort)]));
+  setupCombo('f-ort', uniq([...ORTE, ...tasks.flatMap(x => splitList(x.ort))]), true);
   setupCombo('f-gewerk', uniq([...GEWERKE, ...tasks.flatMap(x => splitList(x.gewerk))]), true);
-  setupCombo('f-verantw', uniq([...VERANTWORTLICH, ...tasks.map(x => x.verantwortlich)]));
+  setupCombo('f-verantw', uniq([...VERANTWORTLICH, ...tasks.flatMap(x => splitList(x.verantwortlich))]), true);
   setupCombo('f-kontakt', uniq(tasks.flatMap(x => splitList(x.kontakt))), true);
   $('#f-monat').addEventListener('change', e => { const inp = $('#f-ziel'); const v = inp.value; inp.type = e.target.checked ? 'month' : 'date'; inp.value = e.target.checked ? (v ? v.slice(0, 7) : '') : (v ? v + '-01' : ''); });
   $('#taskForm').addEventListener('submit', async e => {
@@ -515,8 +516,8 @@ function taskForm(id) {
     const n = { ...t, id: t.id || uid(), erstellt: t.erstellt || now,
       titel: f.get('titel').trim(), art: f.get('art'),
       prio: f.get('art') === 'Frage' ? null : (f.get('prio') ? Number(f.get('prio')) : null),
-      antwort: f.get('antwort') || '', notiz: f.get('notiz') || '', ort: (f.get('ort') || '').trim(), gewerk: splitList(f.get('gewerk')).join(', '),
-      verantwortlich: (f.get('verantwortlich') || '').trim(), kontakt: splitList(f.get('kontakt')).join(', '),
+      antwort: f.get('antwort') || '', notiz: f.get('notiz') || '', ort: splitList(f.get('ort')).join(', '), gewerk: splitList(f.get('gewerk')).join(', '),
+      verantwortlich: splitList(f.get('verantwortlich')).join(', '), kontakt: splitList(f.get('kontakt')).join(', '),
       ziel: f.get('ziel') || '', festeFrist: f.get('festeFrist') === 'on' };
     applyStatus(n, f.get('status')); if (isNew && n.status === 'wartet') n.wartetSeit = now;
     await put('tasks', n); await loadData(); closeSheet(); render(); toast(isNew ? 'Angelegt' : 'Gespeichert');
@@ -667,7 +668,7 @@ function viewAnleitung() {
     <li><b>Filter:</b> „Alle offenen“ zeigt alles, was nicht erledigt ist (offen, in Arbeit, wartet). „Alle“ zeigt zusätzlich die erledigten.</li>
     <li>Bei <b>Art = Frage</b> gibt es ein Feld für die Antwort statt der Priorität.</li>
     <li><b>Ziel:</b> genaues Datum oder mit „nur Monat“ nur einen Monat. Das Häkchen <b>feste Frist</b> markiert echte Deadlines.</li>
-    <li><b>Gewerk/Thema und Kontakt:</b> es können mehrere sein, z. B. „Heizung“ und „Förderung“. Über den Pfeil wählst du aus den Vorschlägen oder tippst etwas Eigenes ein. Mit dem × am Eintrag nimmst du ihn wieder heraus. Die Aufgabe zählt bei jedem Thema mit.</li>
+    <li><b>Gewerk/Thema, Ort, Verantwortlich und Kontakt:</b> es können jeweils mehrere sein (z. B. „Bad oben“ und „Bad unten“ oder „Wir“ und „Architektin“), Über den Pfeil wählst du aus den Vorschlägen oder tippst etwas Eigenes ein. Mit dem × am Eintrag nimmst du ihn wieder heraus. Die Aufgabe zählt bei jedem Thema mit.</li>
     <li><b>Ort</b> nur ausfüllen, wenn es um einen bestimmten Raum oder Bereich geht – bei Angeboten, Anträgen oder Telefonaten einfach leer lassen.</li></ul>
   <h3>Mehrere Geräte</h3>
   <p>Die Daten liegen getrennt auf jedem Gerät und in jedem Browser – auch die Adresse zählt (die Online-Adresse und eine lokal geöffnete Datei haben getrennte Speicher). Um Daten auf ein anderes Gerät zu bringen: dort „Daten sichern“, hier „Wiederherstellen“.</p>
