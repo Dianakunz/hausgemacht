@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.3.1 (28.11.2026) -->
+<!-- Hausgemacht – Version 0.3.2 (28.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -124,6 +124,15 @@ button.tag{border:0;cursor:pointer;min-height:28px;font-family:inherit}
 .selchip{display:inline-flex;align-items:center;gap:4px;background:var(--accent-soft);color:var(--accent-dark);border-radius:14px;padding:4px 4px 4px 10px;font-size:13px;font-weight:500}
 .selchip button{border:0;background:none;color:inherit;width:24px;height:24px;border-radius:12px;cursor:pointer;font-size:15px;line-height:1}
 .hint{font-size:12px;color:var(--muted);font-weight:400}
+.crow{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line2);text-decoration:none;color:var(--text)}
+.crow:last-child{border-bottom:0}
+.clabel{width:72px;flex:none;font-size:13px;color:var(--muted)}
+.cval{flex:1;font-size:15px;min-width:0;overflow-wrap:anywhere;white-space:pre-line}
+.opt svg{width:22px;height:22px;flex:none;color:var(--muted)}
+a.crow .cval{color:var(--accent)}
+.carrow{color:var(--faint);font-size:20px}
+.filterbar{display:flex;align-items:center;gap:8px;background:var(--accent-soft);border-radius:10px;padding:6px 6px 6px 12px;margin-bottom:12px;font-size:14px}
+.filterbar span{flex:1}
 .deadline{display:flex;gap:10px;align-items:center;padding:6px 0}
 .deadline .bar{width:4px;align-self:stretch;border-radius:2px;background:var(--warn)}
 .deadline.over .bar{background:var(--danger)}
@@ -224,7 +233,7 @@ button.tag{border:0;cursor:pointer;min-height:28px;font-family:inherit}
 
 <script>
 'use strict';
-const APP_VERSION = '0.3.1';
+const APP_VERSION = '0.3.2';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -429,7 +438,7 @@ async function setStatus(id, st) {
 }
 
 /* ---------- Aufgaben ---------- */
-let filter = 'offen', query = '';
+let filter = 'offen', query = '', contactFilter = '';
 function viewAufgaben() {
   const q = location.hash.split('?')[1]; if (q) { filter = q; history.replaceState(null, '', '#/aufgaben'); }
   const nOver = tasks.filter(isOverdue).length;
@@ -438,6 +447,7 @@ function viewAufgaben() {
     <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#555D69" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
       <input id="q" placeholder="Suchen" aria-label="Aufgaben durchsuchen" value="${esc(query)}"></label>
     <div class="chips">${chips.map(([k, l]) => `<button class="chip ${filter === k ? 'on' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>
+    ${contactFilter ? `<div class="filterbar"><span>Kontakt: <b>${esc(contactFilter)}</b></span><button class="iconbtn" data-action="clear-cfilter" aria-label="Kontaktfilter entfernen" style="width:32px;height:32px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>` : ''}
     <div id="tasklist"></div>`;
   $('#q').addEventListener('input', e => { query = e.target.value; renderTaskList(); });
   renderTaskList();
@@ -449,6 +459,7 @@ function renderTaskList() {
     if (filter === 'wartet' && t.status !== 'wartet') return false;
     if (filter === 'bearb' && t.status !== 'in Bearbeitung') return false;
     if (filter === 'ueber' && !isOverdue(t)) return false;
+    if (contactFilter && !splitList(t.kontakt).includes(contactFilter) && !splitList(t.verantwortlich).includes(contactFilter)) return false;
     if (filter === 'fragen' && !(isOpen(t) && t.art === 'Frage')) return false;
     if (filter === 'fristen' && !(isOpen(t) && t.festeFrist)) return false;
     if (filter === 'erledigt' && isOpen(t)) return false;
@@ -614,19 +625,20 @@ function renderContactList() {
 }
 function contactDetail(id) {
   const c = contacts.find(x => x.id === id); if (!c) return;
-  const ts = contactTasks(c).sort((a, b) => isOpen(b) - isOpen(a));
-  const act = (href, label) => `<a class="btn sec small" href="${href}" ${href.startsWith('http') ? 'target="_blank" rel="noopener"' : ''}>${label}</a>`;
+  const ts = contactTasks(c), nOpen = ts.filter(isOpen).length, nDone = ts.length - nOpen;
+  const tel = c.telefon ? c.telefon.replace(/[^\d+]/g, '') : '';
+  const rowLink = (label, value, href, ext) => `<a class="crow" href="${href}" ${ext ? 'target="_blank" rel="noopener"' : ''}><span class="clabel">${label}</span><span class="cval">${esc(value)}</span><span class="carrow">›</span></a>`;
+  const rowText = (label, value) => `<div class="crow"><span class="clabel">${label}</span><span class="cval" style="white-space:pre-line">${esc(value)}</span></div>`;
+  const rows = [
+    c.telefon ? rowLink('Telefon', c.telefon, 'tel:' + tel) : '',
+    c.email ? rowLink('E-Mail', c.email, 'mailto:' + encodeURIComponent(c.email).replace('%40', '@')) : '',
+    c.adresse ? rowLink('Adresse', c.adresse, 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(c.adresse), true) : '',
+    c.notiz ? rowText('Notiz', c.notiz) : ''
+  ].filter(Boolean).join('');
   openSheet(`<div style="display:flex;align-items:center;gap:4px"><button class="iconbtn" data-star="${c.id}" data-reopen="1" aria-label="${c.stern ? 'Stern entfernen' : 'Als wichtig markieren'}" style="color:${c.stern ? '#C8901A' : 'var(--faint)'};font-size:24px;margin-left:-8px">${c.stern ? '★' : '☆'}</button><h2 style="margin:0">${esc(cName(c))}</h2></div>
-    <div style="font-size:14px;color:var(--muted);margin-bottom:14px">${esc([c.name && c.firma ? c.firma : '', c.rolle].filter(Boolean).join(' · '))}</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-      ${c.telefon ? act('tel:' + esc(c.telefon.replace(/[^\d+]/g, '')), 'Anrufen ' + esc(c.telefon)) : ''}
-      ${c.email ? act('mailto:' + esc(c.email), 'E-Mail') : ''}
-      ${c.adresse ? act('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(c.adresse), 'Karte') : ''}
-    </div>
-    ${c.email ? `<div style="font-size:14px;margin-bottom:4px">${esc(c.email)}</div>` : ''}${c.adresse ? `<div style="font-size:14px;margin-bottom:10px;white-space:pre-line">${esc(c.adresse)}</div>` : ''}
-    ${c.notiz ? `<div class="card" style="font-size:14px;white-space:pre-line">${esc(c.notiz)}</div>` : ''}
-    <div class="label" style="margin:10px 0 4px">Aufgaben (${ts.length})</div>
-    ${ts.length ? `<div class="list">${ts.map(taskRow).join('')}</div>` : '<div class="empty">Keine verknüpften Aufgaben.</div>'}
+    <div style="font-size:14px;color:var(--muted);margin:2px 0 14px">${esc([c.name && c.firma ? c.firma : '', c.rolle].filter(Boolean).join(' · '))}</div>
+    ${rows ? `<div class="list" style="margin-bottom:12px">${rows}</div>` : `<div class="empty" style="margin-bottom:12px">Noch keine Kontaktdaten – über „Bearbeiten“ ergänzen.</div>`}
+    ${ts.length ? `<button class="opt" data-contact-tasks="${c.id}" style="width:100%">${ico('aufgaben')}<div style="flex:1"><div style="font-weight:600">Aufgaben anzeigen</div><div class="s">${nOpen} offen${nDone ? ' · ' + nDone + ' erledigt' : ''}</div></div><span class="carrow">›</span></button>` : ''}
     <div class="sheet-actions"><button class="btn sec" data-edit-contact="${c.id}">Bearbeiten</button><button class="btn sec" data-action="close">Schließen</button></div>`);
 }
 function contactForm(id) {
@@ -923,7 +935,7 @@ function viewAnleitung() {
   <p>In Chrome oder Edge oben in der Adressleiste auf das Installations-Symbol klicken (oder Menü ⋮ → „Hausgemacht installieren“). In Safari auf dem Mac: Ablage → „Zum Dock hinzufügen“.</p>
   <h3>Kontakte</h3><ul>
     <li>Unter <b>Kontakte</b> (Handy: „Mehr“) findest du alle Firmen und Personen, gruppiert nach Rolle/Gewerk. Tippe auf den Stern ☆ vor einem Kontakt (oder in seiner Detailansicht), um ihn als wichtig zu markieren – er steht dann oben. Der Filter „★ Wichtig“ zeigt nur diese.</li>
-    <li>Antippen zeigt Telefon, E-Mail, Adresse und alle Aufgaben, in denen der Kontakt als Kontakt oder Verantwortlicher steht. Das Hörer-Symbol ruft direkt an.</li>
+    <li>Antippen zeigt die Kontaktdaten: Telefon, E-Mail und Adresse lassen sich direkt antippen (anrufen, Mail schreiben, Karte öffnen). Über „Aufgaben anzeigen“ springst du zu den Aufgaben, in denen der Kontakt steht – dort zeigt ein blauer Balken den Kontaktfilter, mit × hebst du ihn wieder auf. Das Hörer-Symbol in der Liste ruft direkt an.</li>
     <li>Verknüpft wird über den Namen: Steht in einer Aufgabe bei „Kontakt“ z. B. „Anika“, gehört sie zum Kontakt „Anika“. Benennst du einen Kontakt um, ändert die App den Namen auch in den Aufgaben.</li></ul>
   <h3>Excel-Import</h3>
   <p>Unter <b>Einstellungen → Excel-Import</b> wählst du die vorbereitete Excel-Datei. Die App liest die Reiter Aufgaben, Kontakte, Zeitplan, Meilensteine und Kostenschätzung anhand der Spaltenüberschriften und zeigt vorher an, was sie gefunden hat. Mehrere Einträge in einer Zelle mit Komma trennen. Am besten vorher „Daten sichern“.</p>
@@ -937,12 +949,13 @@ function viewAnleitung() {
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
   if (el.dataset.status) return statusMenu(el.dataset.status);
   if (el.dataset.contact) return contactDetail(el.dataset.contact);
+  if (el.dataset.contactTasks) { const c = contacts.find(x => x.id === el.dataset.contactTasks); contactFilter = c ? cName(c) : ''; filter = 'offen'; query = ''; closeSheet(); location.hash = '#/aufgaben'; if (route() === 'aufgaben') render(); return; }
   if (el.dataset.cfilter) { contactStarOnly = el.dataset.cfilter === 'stern'; return viewKontakte(); }
   if (el.dataset.star) {
     const c = contacts.find(x => x.id === el.dataset.star); if (!c) return;
@@ -975,6 +988,7 @@ document.addEventListener('click', async e => {
     case 'import': return $('#importInput').click();
     case 'do-import': return doImport();
     case 'close': return closeSheet();
+    case 'clear-cfilter': contactFilter = ''; return viewAufgaben();
     case 'close-page': location.hash = '#/' + lastMainRoute; return;
     case 'backup-data': return backup(false);
     case 'backup-full': return backup(true);
