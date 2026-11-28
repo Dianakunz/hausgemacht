@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.7.0 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.7.1 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -275,7 +275,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.7.0';
+const APP_VERSION = '0.7.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -449,7 +449,9 @@ function viewStart() {
     : '<div class="empty">Ihr wartet gerade auf niemanden.</div>';
   const wartetMore = wartet.length > 3 ? `<a class="linkbtn" href="#/aufgaben?wartet">+ ${wartet.length - 3} weitere</a>` : '';
 
-  $('#view').innerHTML = installHTML() + `
+  const dups = dupCount();
+  const dupHTML = dups ? `<div class="card" style="background:var(--warn-bg);border-color:var(--warn-line);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div style="font-size:14px;line-height:1.5"><b>${dups} doppelte Einträge gefunden</b><br><span style="color:var(--muted)">z. B. weil dieselbe Excel-Datei auf zwei Geräten importiert wurde.</span></div><button class="btn small" data-action="dedupe">Ansehen</button></div>` : '';
+  $('#view').innerHTML = installHTML() + dupHTML + `
   <div class="home-grid"><div>
     <div class="card"><div class="card-head"><div class="label">Fristen</div><div style="font-size:12px;color:var(--muted)">nächste 30 Tage</div></div>${fristenHTML}</div>
     <div class="card"><div class="card-head"><div class="label">Dringend</div><a class="linkbtn" href="#/aufgaben">${dringend.length > 5 ? 'Alle ' + dringend.length + ' anzeigen' : 'Zu den Aufgaben'}</a></div>${dringendHTML}</div>
@@ -855,6 +857,9 @@ function buildImport(sheets) {
   const known = new Set(newContacts.map(cName));
   const missing = uniq(newTasks.flatMap(t => splitList(t.kontakt)).filter(n => !known.has(n)));
   if (missing.length) warn.add(`${missing.length} Namen in „Kontakt“ ohne Eintrag im Reiter Kontakte: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ' …' : ''}`);
+  // Feste IDs aus dem Inhalt: Wird dieselbe Datei auf zwei Geräten importiert, entstehen beim Abgleich keine Doppelten
+  stableIds(newTasks, 'it', DUP_KEYS.tasks); stableIds(newContacts, 'ik', DUP_KEYS.contacts); stableIds(newPhases, 'ip', DUP_KEYS.phases);
+  stableIds(newMilestones, 'im', DUP_KEYS.milestones); stableIds(newEstimates, 'ie', DUP_KEYS.estimates);
   return { tasks: newTasks, contacts: newContacts, phases: newPhases, milestones: newMilestones, estimates: newEstimates, warn: [...warn] };
 }
 async function startImport(file) {
@@ -884,7 +889,7 @@ async function doImport() {
   const stores = { tasks: imp.tasks, contacts: imp.contacts, phases: imp.phases, milestones: imp.milestones, estimates: imp.estimates };
   let skipped = 0;
   for (const [s, recs] of Object.entries(stores)) {
-    if (mode === 'replace') { if (recs.length || ['tasks', 'contacts'].includes(s)) await clearStore(s); }
+    if (mode === 'replace') { if (recs.length || ['tasks', 'contacts'].includes(s)) { await clearStore(s); await new Promise(r => setTimeout(r, 5)); } }
     let existing = mode === 'add' ? await getAll(s) : [];
     const key = s === 'tasks' ? (x => x.titel) : s === 'contacts' ? cName : (x => x.name || x.bezeichnung);
     const have = new Set(existing.map(key));
@@ -893,6 +898,50 @@ async function doImport() {
   window._import = null;
   await loadData(); closeSheet(); location.hash = '#/start'; render();
   toast(`Import fertig${skipped ? ` – ${skipped} doppelte übersprungen` : ''}`);
+}
+
+/* ---------- Doppelte Einträge ---------- */
+const low = v => String(v || '').trim().toLowerCase();
+const DUP_KEYS = {
+  tasks: t => (t.art || 'Aufgabe') + '|' + low(t.titel),
+  contacts: c => low(cName(c)),
+  phases: p => low(p.name),
+  milestones: m => low(m.name) + '|' + (m.datum || ''),
+  estimates: e => low(e.kg) + '|' + low(e.bezeichnung) + '|' + (Number(e.netto) || 0)
+};
+const DUP_LABEL = { tasks: 'Aufgaben/Fragen', contacts: 'Kontakte', phases: 'Phasen', milestones: 'Meilensteine', estimates: 'Positionen Kostenschätzung' };
+const dupName = (s, r) => s === 'tasks' ? r.titel : s === 'contacts' ? cName(r) : s === 'estimates' ? r.bezeichnung : r.name;
+const hashId = (pre, str) => { let h = 2166136261; for (const ch of str) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return pre + '-' + (h >>> 0).toString(36); };
+function stableIds(list, pre, key) { const seen = {}; list.forEach(r => { let k = key(r); seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) k += '#' + seen[k]; r.id = hashId(pre, k); }); }
+function findDups(store, list) {
+  const groups = {};
+  list.forEach(r => { const k = DUP_KEYS[store](r); if (k.replace(/[|0]/g, '')) (groups[k] = groups[k] || []).push(r); });
+  return Object.values(groups).filter(g => g.length > 1).map(g => g.sort((a, b) => stamp(b).localeCompare(stamp(a))));   // zuletzt geändert zuerst – der bleibt
+}
+const dupSum = groups => groups.reduce((n, g) => n + g.length - 1, 0);
+function dupCount() { return [['tasks', tasks], ['contacts', contacts], ['phases', phases], ['milestones', milestones]].reduce((n, [s, l]) => n + dupSum(findDups(s, l)), 0); }
+async function dedupeSheet() {
+  const res = [];
+  for (const s of Object.keys(DUP_KEYS)) { const g = findDups(s, await getAll(s)); if (g.length) res.push([s, g]); }
+  if (!res.length) { toast('Keine doppelten Einträge gefunden'); return; }
+  window._dups = res;
+  openSheet(`<h2>Doppelte Einträge</h2>
+    <div style="font-size:14px;line-height:1.5;margin-bottom:10px">Diese Einträge gibt es mehrfach mit gleichem Namen. Behalten wird jeweils der zuletzt geänderte, die übrigen werden gelöscht. An Aufgaben angehängte Dokumente wandern mit.</div>
+    <ul style="font-size:14px;line-height:1.6;margin:0 0 12px;padding-left:20px">${res.map(([s, g]) => `<li><b>${dupSum(g)}</b> ${DUP_LABEL[s]} <span style="color:var(--muted)">– ${g.slice(0, 4).map(x => esc(dupName(s, x[0]))).join(', ')}${g.length > 4 ? ' …' : ''}</span></li>`).join('')}</ul>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:4px">Tipp: Vorher „Daten sichern“, dann kannst du zurück.</div>
+    <div class="sheet-actions"><span></span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Abbrechen</button><button class="btn" data-action="do-dedupe">Doppelte entfernen</button></div></div>`);
+}
+async function doDedupe() {
+  const res = window._dups; if (!res) return; window._dups = null;
+  const allDocs = await getAll('docs'); let n = 0;
+  for (const [s, groups] of res) for (const [keep, ...drop] of groups) {
+    for (const d of drop) {
+      if (s === 'tasks') for (const doc of allDocs.filter(x => x.taskId === d.id)) { doc.taskId = keep.id; await put('docs', doc); }
+      if (s === 'contacts' && d.stern && !keep.stern) { keep.stern = true; await put('contacts', keep); }
+      await del(s, d.id); n++;
+    }
+  }
+  await loadData(); closeSheet(); render(); toast(`${n} doppelte Einträge entfernt`);
 }
 
 /* ---------- Dokumente & Fotos ---------- */
@@ -1682,7 +1731,11 @@ function ganttHTML(ph) {
     return `<div class="grow" data-phase="${p.id}"><div class="gname"><div class="t">${esc(p.name)}</div><div class="s">${esc(st)}${p.hinweis ? ' · ' + esc(p.hinweis) : ''}</div></div><div class="gtrack" style="width:${n * W}px">${plan}${ist}</div></div>`;
   }).join('');
   const ms = milestones.filter(m => ymIdx(m.datum) !== null).sort((a, b) => a.datum.localeCompare(b.datum));
-  const msRow = ms.length ? `<div class="grow msrow"><div class="gname"><div class="t">Meilensteine</div></div><div class="gtrack" style="width:${n * W}px">${ms.map(m => `<button class="ms ${m.status === 'erreicht' ? 'ok' : ''}" data-ms="${m.id}" style="left:${x(ymIdx(m.datum)) + W / 2 - 8}px" title="${esc(m.name)} · ${esc(fmtZiel(m.datum))}" aria-label="${esc(m.name)}"></button>`).join('')}</div></div>` : '';
+  // Position nach Tag im Monat (nur Monat = Monatsmitte); liegen Rauten zu dicht, rutschen sie in eine zweite Zeile
+  const msPos = m => { const d = m.datum.length >= 10 ? Number(m.datum.slice(8, 10)) : 0, y = Number(m.datum.slice(0, 4)), mo = Number(m.datum.slice(5, 7));
+    const dim = new Date(y, mo, 0).getDate(); return x(ymIdx(m.datum)) + (d ? (d - 0.5) / dim : 0.5) * W; };
+  const lanes = []; const placed = ms.map(m => { const p = msPos(m); let l = lanes.findIndex(last => p - last >= 20); if (l < 0) { l = lanes.length; lanes.push(p); } else lanes[l] = p; return { m, p, l }; });
+  const msRow = ms.length ? `<div class="grow msrow" style="min-height:${46 + 22 * (lanes.length - 1)}px"><div class="gname"><div class="t">Meilensteine</div></div><div class="gtrack" style="width:${n * W}px">${placed.map(({ m, p, l }) => `<button class="ms ${m.status === 'erreicht' ? 'ok' : ''}" data-ms="${m.id}" style="left:${p - 8}px;top:${14 + 22 * l}px" title="${esc(m.name)} · ${esc(fmtZiel(m.datum))}" aria-label="${esc(m.name)}"></button>`).join('')}</div></div>` : '';
   const today = nowIdx(), dayFrac = (new Date().getDate() - 1) / 31;
   return `<div class="card" style="padding:0;overflow:hidden"><div class="gantt-scroll"><div class="gantt" style="width:${n * W + 190}px">
     <div class="grow ghead"><div class="gname"></div><div class="gtrack" style="width:${n * W}px">${months.map(i => `<div class="gm ${i % 12 === 0 ? 'jan' : ''}" style="left:${x(i)}px;width:${W}px">${idxLabel(i)}</div>`).join('')}</div></div>
@@ -1812,7 +1865,7 @@ async function viewEinstellungen() {
   </div>
   <div class="card"><div class="label" style="margin-bottom:10px">Excel-Import</div>
     <div style="font-size:14px;line-height:1.5;margin-bottom:12px">Übernimmt Aufgaben, Kontakte, Zeitplan, Meilensteine und Kostenschätzung aus der vorbereiteten Excel-Datei (.xlsx). Die Datei wird nur auf diesem Gerät gelesen.</div>
-    <button class="btn sec" data-action="import">Excel-Datei wählen …</button>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn sec" data-action="import">Excel-Datei wählen …</button><button class="btn sec" data-action="dedupe">Doppelte Einträge suchen …</button></div>
   </div>
   <div class="card"><div class="label" style="margin-bottom:10px">Erinnerungen</div>
     <div class="grid2">
@@ -1860,6 +1913,7 @@ function viewAnleitung() {
     <li>Verknüpft wird über den Namen: Steht in einer Aufgabe bei „Kontakt“ z. B. „Anika“, gehört sie zum Kontakt „Anika“. Benennst du einen Kontakt um, ändert die App den Namen auch in den Aufgaben.</li></ul>
   <h3>Excel-Import</h3>
   <p>Unter <b>Einstellungen → Excel-Import</b> wählst du die vorbereitete Excel-Datei. Die App liest die Reiter Aufgaben, Kontakte, Zeitplan, Meilensteine und Kostenschätzung anhand der Spaltenüberschriften und zeigt vorher an, was sie gefunden hat. Mehrere Einträge in einer Zelle mit Komma trennen. Am besten vorher „Daten sichern“.</p>
+  <p><b>Doppelte Einträge:</b> Findet die App Aufgaben, Kontakte, Phasen oder Meilensteine mehrfach mit gleichem Namen (z. B. weil die Excel-Datei auf zwei Geräten importiert wurde), zeigt die Startseite einen Hinweis. Unter <b>Einstellungen → Doppelte Einträge suchen</b> kannst du sie auch selbst prüfen. Behalten wird jeweils der zuletzt geänderte Eintrag. Ab Version 0.7.1 entstehen beim Import auf mehreren Geräten keine Doppelten mehr.</p>
   <h3>Dokumente und Fotos</h3><ul>
     <li>Über <b>＋ → Dokument oder Foto</b> (oder „+ Hochladen“ im Reiter Dokumente) wählst du eine oder mehrere Dateien aus oder machst direkt ein Foto.</li>
     <li>Pflicht ist nur die Datei. Den Titel nimmt die App aus dem Dateinamen, die Kategorie schlägt sie vor (z. B. „Angebot“ im Namen → Angebote &amp; Rechnungen). Bei Namen wie „Scan_0012“ vergibt sie einen Titel aus Kategorie, Kontakt und Datum und markiert das Dokument mit „ohne Titel“ – über den gleichnamigen Filter findest du solche später.</li>
@@ -1972,6 +2026,8 @@ document.addEventListener('click', async e => {
     case 'clear-dcfilter': docContactFilter = ''; return viewDokumente();
     case 'import': return $('#importInput').click();
     case 'do-import': return doImport();
+    case 'dedupe': return dedupeSheet();
+    case 'do-dedupe': return doDedupe();
     case 'close': return closeSheet();
     case 'clear-cfilter': contactFilter = ''; return viewAufgaben();
     case 'close-page': location.hash = '#/' + lastMainRoute; return;
