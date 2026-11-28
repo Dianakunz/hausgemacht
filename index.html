@@ -209,7 +209,7 @@ a{color:var(--accent)}
 
 <script>
 'use strict';
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '0.2.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -272,7 +272,7 @@ async function loadData() { tasks = await getAll('tasks'); phases = await getAll
 /* ---------- Vorschlagslisten ---------- */
 const ORTE = ['Haus allgemein', 'Keller', 'EG', 'DG', 'Anbau', 'Dach', 'Küche', 'Wohnzimmer', 'Bad oben', 'Bad unten', 'Außen am Haus', 'Garten', 'Vorgarten', 'Einfahrt', 'Werkstatt', 'Schuppen'];
 const GEWERKE = ['Planung', 'Einreichung/Behörde', 'Förderung', 'Verwaltung', 'Statik', 'Rohbau', 'Abdichtung', 'Zimmerei', 'Dach', 'Fenster', 'Rückbau', 'Elektro', 'Sanitär', 'Heizung', 'Innenausbau', 'Küche', 'Garten'];
-const ABSCHNITTE = ['Planung', 'Rückbau', 'Rohbau/Statik', 'Installation', 'Ausbau', 'Außenbereich'];
+const splitList = v => (v || '').split(',').map(x => x.trim()).filter(Boolean);
 const STATI = ['offen', 'in Bearbeitung', 'wartet', 'erledigt'];
 const VERANTWORTLICH = ['Wir', 'Architektin', 'Statiker', 'Energieberater', 'Firma', 'Behörde'];
 const uniq = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
@@ -333,7 +333,9 @@ function viewStart() {
     .sort((a, b) => (zielDate(a.ziel) || 8e15) - (zielDate(b.ziel) || 8e15));
   const wartet = tasks.filter(t => t.status === 'wartet');
   const fragen = tasks.filter(t => isOpen(t) && t.art === 'Frage');
-  const prog = ABSCHNITTE.map(a => { const all = tasks.filter(t => t.abschnitt === a); return { a, n: all.length, d: all.filter(t => !isOpen(t)).length }; }).filter(x => x.n);
+  const themen = uniq(tasks.flatMap(t => splitList(t.gewerk)));
+  const prog = themen.map(a => { const all = tasks.filter(t => splitList(t.gewerk).includes(a)); return { a, n: all.length, d: all.filter(t => !isOpen(t)).length }; })
+    .filter(x => x.d < x.n).sort((x, y) => y.n - x.n).slice(0, 6);
 
   const last = settings.lastBackupData;
   const since = last ? daysBetween(new Date(last), now) : null;
@@ -362,8 +364,8 @@ function viewStart() {
       <div class="card"><div class="label" style="margin-bottom:4px">Wartet auf</div>${wartetHTML}</div>
       <div class="card" style="cursor:pointer" data-goto="aufgaben?fragen"><div class="label">Offene Fragen</div><div class="bignum">${fragen.length}</div><div style="font-size:12px;color:var(--muted)">antippen zum Anzeigen</div></div>
     </div>
-    <div class="card"><div class="label" style="margin-bottom:6px">Fortschritt</div>
-      ${prog.length ? prog.map(p => { const pct = Math.round(100 * p.d / p.n); return `<div class="prog"><div class="n">${esc(p.a)}</div><div class="track"><div class="fill" style="width:${pct}%"></div></div><div class="v">${p.d} von ${p.n}</div></div>`; }).join('') : '<div class="empty">Sobald Aufgaben einen Bauabschnitt haben, erscheint hier der Fortschritt.</div>'}
+    <div class="card"><div class="label" style="margin-bottom:6px">Fortschritt nach Thema</div>
+      ${prog.length ? prog.map(p => { const pct = Math.round(100 * p.d / p.n); return `<div class="prog"><div class="n">${esc(p.a)}</div><div class="track"><div class="fill" style="width:${pct}%"></div></div><div class="v">${p.d} von ${p.n}</div></div>`; }).join('') : '<div class="empty">Sobald Aufgaben ein Gewerk/Thema haben, erscheint hier der Fortschritt.</div>'}
     </div>
     <div class="backup ${warn ? 'warn' : ''}">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${warn ? '#B54708' : '#555D69'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
@@ -455,12 +457,9 @@ function taskForm(id) {
     <div class="field"><label for="f-notiz">Notiz</label><textarea id="f-notiz" name="notiz">${esc(t.notiz)}</textarea></div>
     <div class="grid2">
       <div class="field"><label for="f-ort">Ort</label>${combo("f-ort", "ort", t.ort)}</div>
-      <div class="field"><label for="f-gewerk">Gewerk/Thema</label>${combo("f-gewerk", "gewerk", t.gewerk)}</div>
+      <div class="field"><label for="f-gewerk">Gewerk/Thema</label>${combo("f-gewerk", "gewerk", t.gewerk, "auch mehrere")}</div>
     </div>
-    <div class="grid2">
-      <div class="field"><label for="f-abschnitt">Bauabschnitt</label><select id="f-abschnitt" name="abschnitt"><option value="">–</option>${opts(ABSCHNITTE, t.abschnitt)}</select></div>
-      <div class="field"><label for="f-verantw">Verantwortlich</label>${combo("f-verantw", "verantwortlich", t.verantwortlich)}</div>
-    </div>
+    <div class="field"><label for="f-verantw">Verantwortlich</label>${combo("f-verantw", "verantwortlich", t.verantwortlich)}</div>
     <div class="field"><label for="f-kontakt">Kontakt</label>${combo("f-kontakt", "kontakt", t.kontakt, "Name, mehrere mit Komma")}</div>
     <div class="field"><label for="f-ziel">Ziel</label>
       <input id="f-ziel" name="ziel" type="${monthOnly ? 'month' : 'date'}" value="${esc(t.ziel || '')}">
@@ -475,7 +474,7 @@ function taskForm(id) {
   const syncArt = () => { const frage = $('#f-art').value === 'Frage'; $('#antwortField').style.display = frage ? '' : 'none'; $('#prioField').style.display = frage ? 'none' : ''; };
   $('#f-art').addEventListener('change', syncArt); syncArt();
   setupCombo('f-ort', uniq([...ORTE, ...tasks.map(x => x.ort)]));
-  setupCombo('f-gewerk', uniq([...GEWERKE, ...tasks.map(x => x.gewerk)]));
+  setupCombo('f-gewerk', uniq([...GEWERKE, ...tasks.flatMap(x => splitList(x.gewerk))]), true);
   setupCombo('f-verantw', uniq([...VERANTWORTLICH, ...tasks.map(x => x.verantwortlich)]));
   setupCombo('f-kontakt', uniq(tasks.flatMap(x => (x.kontakt || '').split(',').map(v => v.trim()))), true);
   $('#f-monat').addEventListener('change', e => { const inp = $('#f-ziel'); const v = inp.value; inp.type = e.target.checked ? 'month' : 'date'; inp.value = e.target.checked ? (v ? v.slice(0, 7) : '') : (v ? v + '-01' : ''); });
@@ -486,8 +485,8 @@ function taskForm(id) {
     const n = { ...t, id: t.id || uid(), erstellt: t.erstellt || now, geaendert: now,
       titel: f.get('titel').trim(), art: f.get('art'), status: f.get('status'),
       prio: f.get('art') === 'Frage' ? null : (f.get('prio') ? Number(f.get('prio')) : null),
-      antwort: f.get('antwort') || '', notiz: f.get('notiz') || '', ort: f.get('ort').trim(), gewerk: f.get('gewerk').trim(),
-      abschnitt: f.get('abschnitt'), verantwortlich: f.get('verantwortlich').trim(), kontakt: f.get('kontakt').trim(),
+      antwort: f.get('antwort') || '', notiz: f.get('notiz') || '', ort: f.get('ort').trim(), gewerk: splitList(f.get('gewerk')).join(', '),
+      verantwortlich: f.get('verantwortlich').trim(), kontakt: f.get('kontakt').trim(),
       ziel: f.get('ziel') || '', festeFrist: f.get('festeFrist') === 'on' };
     if (n.status === 'wartet' && (isNew || prevStatus !== 'wartet')) n.wartetSeit = now;
     if (n.status !== 'wartet') n.wartetSeit = null;
@@ -625,13 +624,13 @@ function viewAnleitung() {
     <li><b>Dringend:</b> offene Aufgaben mit Priorität 1, die mit dem nächsten Ziel zuerst.</li>
     <li><b>Wartet auf:</b> Aufgaben mit Status „wartet“. Nach der eingestellten Zeit (Standard 14 Tage) erscheint „nachhaken!“.</li>
     <li><b>Offene Fragen:</b> alles mit der Art „Frage“, das noch nicht erledigt ist.</li>
-    <li><b>Fortschritt:</b> erledigte Aufgaben je Bauabschnitt.</li></ul>
+    <li><b>Fortschritt nach Thema:</b> erledigte Aufgaben je Gewerk/Thema (die sechs größten offenen Themen).</li></ul>
   <h3>Aufgaben anlegen und abhaken</h3><ul>
     <li>Über das <b>＋</b> (Handy unten, Laptop links oben) legst du eine Aufgabe an. Pflicht ist nur der Titel.</li>
     <li>Der Kreis links hakt eine Aufgabe ab; noch einmal antippen öffnet sie wieder. Erledigte findest du unter dem Filter „Erledigt“.</li>
     <li>Bei <b>Art = Frage</b> gibt es ein Feld für die Antwort statt der Priorität.</li>
     <li><b>Ziel:</b> genaues Datum oder mit „nur Monat“ nur einen Monat. Das Häkchen <b>feste Frist</b> markiert echte Deadlines.</li>
-    <li><b>Kontakt:</b> mehrere Namen mit Komma trennen.</li></ul>
+    <li><b>Gewerk/Thema und Kontakt:</b> es können mehrere sein, z. B. „Heizung, Förderung“. Über den Pfeil fügst du weitere aus den Vorschlägen hinzu, oder du tippst sie mit Komma getrennt ein. Die Aufgabe zählt dann bei jedem Thema mit.</li></ul>
   <h3>Sicherung – wichtig!</h3>
   <p>Alle Daten liegen nur in diesem Browser auf diesem Gerät. Wird der Browserspeicher gelöscht, sind sie weg. Deshalb unter <b>Einstellungen</b> regelmäßig <b>„Daten sichern“</b> und die Datei z. B. in der Cloud oder auf dem PC ablegen. Die Startseite erinnert dich, wenn die letzte Sicherung zu lange her ist.</p>
   <p>Mit <b>„Wiederherstellen“</b> lädst du eine Sicherung – auch auf einem anderen Gerät. Achtung: Die aktuellen Daten werden dabei ersetzt.</p>
