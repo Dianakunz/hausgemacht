@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.6.0 (28.11.2026) -->
+<!-- Hausgemacht – Version 0.7.0 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -128,6 +128,31 @@ button.tag{border:0;cursor:pointer;min-height:28px;font-family:inherit}
 .tool{display:inline-flex;align-items:center;gap:6px;border:1px solid #D5D9E0;background:#fff;border-radius:10px;padding:6px 10px;min-height:38px;font-size:13px;font-weight:500;cursor:pointer}
 .tool.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-dark)}
 .plan-hint{font-size:12px;color:var(--muted);margin-bottom:6px}
+.gantt-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.gantt{position:relative}
+.grow{display:flex;border-bottom:1px solid var(--line2);min-height:46px;cursor:pointer}
+.grow.ghead,.grow.msrow{cursor:default}
+.gname{width:190px;flex:none;padding:6px 10px;position:sticky;left:0;background:#fff;z-index:2;border-right:1px solid var(--line2)}
+.gname .t{font-size:13px;font-weight:600;line-height:1.25}
+@media (max-width:600px){.gname{width:128px;padding:6px 8px}.gname .t{font-size:12px}.gname .s{display:none}}
+.gname .s{font-size:11px;color:var(--muted);margin-top:1px}
+.gtrack{position:relative;flex:none;background-image:repeating-linear-gradient(90deg,transparent 0 51px,var(--line2) 51px 52px)}
+.ghead{min-height:30px;position:sticky;top:0;background:#fff;z-index:3}
+.gm{position:absolute;top:0;bottom:0;font-size:11px;color:var(--muted);padding:8px 0 0 5px;box-sizing:border-box}
+.gm.jan{color:var(--text);font-weight:600;border-left:1px solid #C9CED6}
+.gbar{position:absolute;height:12px;border-radius:6px}
+.gbar.plan{top:9px;background:var(--accent-soft);border:1px solid #AFC3DC}
+.gbar.plan.prog{background:repeating-linear-gradient(135deg,#F3F5F8 0 4px,#E3E8EF 4px 8px);border:1px dashed #9AA6B4}
+.gbar.ist{top:25px;height:10px;background:var(--accent)}
+.gbar.ist.done{background:#7E93AD}
+.ms{position:absolute;top:14px;width:16px;height:16px;transform:rotate(45deg);background:#fff;border:2px solid var(--accent);border-radius:2px;padding:0;cursor:pointer}
+.ms.ok{background:var(--accent)}
+.ms.static{position:static;display:inline-block;flex:none;margin:0 6px}
+.today{position:absolute;top:0;bottom:0;width:2px;background:var(--danger);z-index:1;pointer-events:none}
+.glegend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted);margin:-4px 0 8px}
+.glegend span{display:inline-flex;align-items:center;gap:6px}
+.glegend .gbar{position:static;display:inline-block;width:26px}
+.glegend .ms{position:static;transform:rotate(45deg) scale(.8);display:inline-block}
 .seg{display:inline-flex;border:1px solid #D5D9E0;border-radius:10px;overflow:hidden;background:#fff}
 .seg button{border:0;background:none;padding:6px 12px;min-height:38px;font-size:13px;font-weight:500;cursor:pointer;border-right:1px solid #E3E6EB}
 .seg button:last-child{border-right:0}
@@ -250,7 +275,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.6.0';
+const APP_VERSION = '0.7.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -327,7 +352,7 @@ async function setSetting(key, value) { settings[key] = value; await rawPut('set
 
 /* Cache */
 let tasks = [], phases = [], contacts = [], docs = [];
-async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); contacts = await getAll('contacts'); docs = await getAll('docs'); }
+async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); contacts = await getAll('contacts'); docs = await getAll('docs'); milestones = await getAll('milestones'); }
 
 /* ---------- Vorschlagslisten ---------- */
 const ORTE = ['Haus allgemein', 'Keller', 'EG', 'DG', 'Anbau', 'Dach', 'Küche', 'Wohnzimmer', 'Bad oben', 'Bad unten', 'Außen am Haus', 'Garten', 'Vorgarten', 'Einfahrt', 'Werkstatt', 'Schuppen'];
@@ -364,12 +389,13 @@ function render() {
   document.querySelectorAll('[data-top]').forEach(a => a.classList.toggle('active', a.dataset.top === r));
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === mobileKey));
   const cur = phases.filter(p => p.status === 'läuft').sort((a, b) => (b.startIst || b.startPlan || '').localeCompare(a.startIst || a.startPlan || ''))[0];
-  $('#phaseLine').innerHTML = cur ? `Aktuelle Phase: <b>${esc(cur.name)}</b>` : '';
+  const nm = nextMilestone();
+  $('#phaseLine').innerHTML = [cur ? `Aktuelle Phase: <b>${esc(cur.name)}</b>` : '', nm ? `Nächster Meilenstein: <b>${esc(nm.name)}</b> (${esc(fmtZiel(nm.datum))})` : ''].filter(Boolean).join('<br>');
   const views = { start: viewStart, aufgaben: viewAufgaben, mehr: viewMehr, einstellungen: viewEinstellungen, anleitung: viewAnleitung,
     dokumente: viewDokumente,
     kontakte: viewKontakte,
     grundriss: viewGrundriss,
-    zeitplan: () => viewSoon('Zeitplan', 'Phasen, Meilensteine und Gantt – kommt in Etappe 5.'),
+    zeitplan: viewZeitplan,
     kosten: () => viewSoon('Kosten', 'Schätzung, Angebote, Rechnungen und Materialkäufe – kommt in Etappe 6.') };
   (views[r] || viewStart)();
   window.scrollTo(0, 0);
@@ -819,7 +845,8 @@ function buildImport(sheets) {
   const month = v => { const z = parseZiel(v); return z ? z.slice(0, 7) : ''; };
   const newPhases = sheetObjects(find('zeitplan')).filter(o => str(pick(o, 'Phase'))).map((o, i) => ({ id: uid(), nr: i + 1, name: str(pick(o, 'Phase')),
     startPlan: month(pick(o, 'Start geplant')), endePlan: month(pick(o, 'Ende geplant')), startIst: month(pick(o, 'Start tatsächlich')), endeIst: month(pick(o, 'Ende tatsächlich')),
-    status: str(pick(o, 'Status')) || 'offen', hinweis: str(pick(o, 'Hinweis')), details: str(pick(o, 'Details')) }));
+    status: str(pick(o, 'Status')) || 'offen', hinweis: str(pick(o, 'Hinweis')), details: str(pick(o, 'Details')) }))
+    .filter(p => p.startPlan || p.endePlan || p.startIst || p.endeIst || str(p.status) !== 'offen');   // Hinweis-Zeilen ohne Daten überspringen
   const newMilestones = sheetObjects(find('meilenstein')).filter(o => str(pick(o, 'Meilenstein'))).map(o => ({ id: uid(), name: str(pick(o, 'Meilenstein')),
     datum: parseZiel(pick(o, 'Datum')), status: str(pick(o, 'Status')) || 'geplant', details: str(pick(o, 'Details')) }));
   const newEstimates = sheetObjects(find('kosten')).filter(o => str(pick(o, 'Bezeichnung'))).map(o => ({ id: uid(), kg: str(pick(o, 'Kostengruppe', 'KG')),
@@ -1577,14 +1604,144 @@ async function saveSyncSettings() {
   const token = $('#sy-token').value.trim();
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { toast('Repository bitte als „Name/Repository“ angeben'); return; }
   if (!token && !settings.syncToken) { toast('Bitte den Token einfügen'); return; }
+  const firstTime = !settings.lastSync || settings.syncRepo !== repo;
   await setSetting('syncRepo', repo); if (token) await setSetting('syncToken', token);
   await setSetting('syncError', '');
+  if (firstTime) {
+    // Erstes Verbinden: gibt es hier UND auf GitHub schon Daten? Dann fragen, welcher Stand gelten soll
+    let remote = null;
+    try {
+      const meta = await gh('data.json');
+      if (meta.ok) { const r = await gh('data.json', { raw: true }); if (r.ok) remote = JSON.parse(await r.text()); }
+      else if (meta.status !== 404) { toast('Verbindung fehlgeschlagen: ' + await ghError(meta)); settings.syncError = await ghError(meta); render(); return; }
+    } catch (err) { toast('Verbindung fehlgeschlagen: ' + err.message); return; }
+    const count = d => ['tasks', 'contacts', 'docs', 'floors'].reduce((n, k) => n + ((d && d[k]) || []).length, 0);
+    const localData = {}; for (const k of SYNC_STORES) localData[k] = await getAll(k);
+    if (remote && count(remote.data) && count(localData)) { window._syncChoice = { remote, localData }; return syncChoiceSheet(remote.data, localData, remote.geaendert); }
+  }
   render(); await syncNow(true); render();
+}
+function syncChoiceSheet(r, l, when) {
+  const line = d => `${(d.tasks || []).length} Aufgaben · ${(d.contacts || []).length} Kontakte · ${(d.docs || []).length} Dokumente · ${(d.floors || []).length} Etagen`;
+  openSheet(`<h2>Welcher Stand soll gelten?</h2>
+    <div style="font-size:14px;line-height:1.5;margin-bottom:12px">Auf diesem Gerät und auf GitHub sind schon Daten:</div>
+    <div class="list" style="margin-bottom:14px"><div class="crow"><span class="clabel">GitHub</span><span class="cval">${line(r)}${when ? `<br><span style="font-size:12px;color:var(--muted)">zuletzt ${new Date(when).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</span>` : ''}</span></div>
+      <div class="crow"><span class="clabel">Dieses Gerät</span><span class="cval">${line(l)}</span></div></div>
+    <div class="optlist">
+      <button class="opt" data-sync-choice="remote"><div><div style="font-weight:600">Stand von GitHub übernehmen</div><div class="s">Die Daten auf diesem Gerät werden ersetzt (z. B. Testdaten am Handy).</div></div></button>
+      <button class="opt" data-sync-choice="local"><div><div style="font-weight:600">Stand von diesem Gerät übernehmen</div><div class="s">Der Stand auf GitHub – und damit auf den anderen Geräten – wird ersetzt.</div></div></button>
+      <button class="opt" data-sync-choice="merge"><div><div style="font-weight:600">Zusammenführen</div><div class="s">Alles von beiden behalten; bei gleichen Einträgen gewinnt der neuere.</div></div></button>
+    </div>
+    <div class="sheet-actions"><span style="font-size:12px;color:var(--muted)">Tipp: Vorher „Daten sichern“, dann kannst du zurück.</span><button class="btn sec" data-action="close">Abbrechen</button></div>`);
+}
+async function applySyncChoice(choice) {
+  const c = window._syncChoice; window._syncChoice = null; closeSheet(); if (!c) return;
+  if (choice === 'remote') {
+    // dieses Gerät leeren, ohne Löschungen weiterzugeben
+    for (const k of [...SYNC_STORES, 'files']) await tx(k, 'readwrite', s => s.clear());
+    settings.tombstones = []; await rawPut('settings', { key: 'tombstones', value: [] });
+    await loadData();
+  } else if (choice === 'local') {
+    // alles, was nur auf GitHub liegt, als gelöscht markieren
+    for (const k of SYNC_STORES) { const have = new Set(c.localData[k].map(x => x.id)); await addTombstones(k, ((c.remote.data || {})[k] || []).map(x => x.id).filter(id => !have.has(id))); }
+    const haveFiles = new Set(await tx('files', 'readonly', s => s.getAllKeys()));
+    const remoteFileIds = [...((c.remote.data || {}).docs || []).map(d => d.fileId), ...((c.remote.data || {}).floors || []).map(f => f.fileId)].filter(id => id && !haveFiles.has(id));
+    await addTombstones('files', remoteFileIds);
+  }
+  render(); await syncNow(true); render();
+}
+
+/* ---------- Zeitplan & Gantt ---------- */
+let milestones = [], zeitView = 'gantt';
+const PSTATI = ['geplant', 'läuft', 'abgeschlossen', 'Prognose', 'offen'];
+const MONATE = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+const ymIdx = s => { const m = /^(\d{4})-(\d{2})/.exec(s || ''); return m ? Number(m[1]) * 12 + Number(m[2]) - 1 : null; };
+const idxLabel = i => MONATE[i % 12] + ' ' + String(Math.floor(i / 12)).slice(2);
+const fmtYM = s => { const i = ymIdx(s); return i === null ? '' : MONATE[i % 12] + ' ' + Math.floor(i / 12); };
+const nowIdx = () => { const d = new Date(); return d.getFullYear() * 12 + d.getMonth(); };
+const sortPhases = () => phases.slice().sort((a, b) => (a.startPlan || a.startIst || '9999').localeCompare(b.startPlan || b.startIst || '9999') || (a.nr || 0) - (b.nr || 0));
+function nextMilestone() { const today = todayISO(); return milestones.filter(m => m.status !== 'erreicht' && m.datum).sort((a, b) => a.datum.localeCompare(b.datum)).find(m => (m.datum.length === 7 ? m.datum + '-31' : m.datum) >= today.slice(0, 7)); }
+function viewZeitplan() {
+  const ph = sortPhases();
+  $('#view').innerHTML = `<div class="page-head"><div class="page-title">Zeitplan</div><div style="display:flex;gap:8px"><button class="btn sec small" data-action="new-ms">+ Meilenstein</button><button class="btn small" data-action="new-phase">+ Phase</button></div></div>
+    <div class="chips"><span class="seg"><button class="${zeitView === 'gantt' ? 'on' : ''}" data-zview="gantt">Gantt</button><button class="${zeitView === 'liste' ? 'on' : ''}" data-zview="liste">Liste</button></span></div>
+    ${!ph.length && !milestones.length ? '<div class="card"><div class="empty">Noch keine Phasen. Lege eine an oder importiere deine Excel-Datei (Einstellungen).</div></div>' : zeitView === 'gantt' ? ganttHTML(ph) : listeHTML(ph)}`;
+  const g = $('.gantt-scroll'); if (g) { const t = g.querySelector('.today'), nw = g.querySelector('.gname').offsetWidth; if (t) { t.style.left = (nw + Number(t.dataset.off)) + 'px'; g.querySelector('.gantt').style.width = (nw + g.querySelector('.gtrack').offsetWidth) + 'px'; g.scrollLeft = Math.max(0, t.offsetLeft - nw - (g.clientWidth - nw) / 3); } }
+}
+function ganttHTML(ph) {
+  const idx = [...ph.flatMap(p => [p.startPlan, p.endePlan, p.startIst, p.endeIst]), ...milestones.map(m => m.datum)].map(ymIdx).filter(x => x !== null);
+  if (!idx.length) return '<div class="card"><div class="empty">Für das Diagramm brauchen die Phasen Start- und Endmonate.</div></div>';
+  const from = Math.min(...idx, nowIdx()) , to = Math.max(...idx, nowIdx()) + 1, n = to - from + 1, W = 52;
+  const x = i => (i - from) * W;
+  const months = Array.from({ length: n }, (_, k) => from + k);
+  const bar = (s, e, cls, title) => { const a = ymIdx(s), b = ymIdx(e) ?? (cls.includes('ist') ? nowIdx() : a); if (a === null) return ''; return `<div class="gbar ${cls}" style="left:${x(a) + 2}px;width:${Math.max(8, (b - a + 1) * W - 4)}px" title="${esc(title)}"></div>`; };
+  const rows = ph.map(p => {
+    const st = p.status || 'geplant';
+    const plan = bar(p.startPlan, p.endePlan, 'plan' + (st === 'Prognose' ? ' prog' : ''), `Plan: ${fmtYM(p.startPlan)} – ${fmtYM(p.endePlan)}`);
+    const ist = p.startIst ? bar(p.startIst, p.endeIst || (st === 'abgeschlossen' ? p.startIst : null), 'ist' + (st === 'abgeschlossen' ? ' done' : ''), `Tatsächlich: ${fmtYM(p.startIst)} – ${p.endeIst ? fmtYM(p.endeIst) : 'läuft'}`) : '';
+    return `<div class="grow" data-phase="${p.id}"><div class="gname"><div class="t">${esc(p.name)}</div><div class="s">${esc(st)}${p.hinweis ? ' · ' + esc(p.hinweis) : ''}</div></div><div class="gtrack" style="width:${n * W}px">${plan}${ist}</div></div>`;
+  }).join('');
+  const ms = milestones.filter(m => ymIdx(m.datum) !== null).sort((a, b) => a.datum.localeCompare(b.datum));
+  const msRow = ms.length ? `<div class="grow msrow"><div class="gname"><div class="t">Meilensteine</div></div><div class="gtrack" style="width:${n * W}px">${ms.map(m => `<button class="ms ${m.status === 'erreicht' ? 'ok' : ''}" data-ms="${m.id}" style="left:${x(ymIdx(m.datum)) + W / 2 - 8}px" title="${esc(m.name)} · ${esc(fmtZiel(m.datum))}" aria-label="${esc(m.name)}"></button>`).join('')}</div></div>` : '';
+  const today = nowIdx(), dayFrac = (new Date().getDate() - 1) / 31;
+  return `<div class="card" style="padding:0;overflow:hidden"><div class="gantt-scroll"><div class="gantt" style="width:${n * W + 190}px">
+    <div class="grow ghead"><div class="gname"></div><div class="gtrack" style="width:${n * W}px">${months.map(i => `<div class="gm ${i % 12 === 0 ? 'jan' : ''}" style="left:${x(i)}px;width:${W}px">${idxLabel(i)}</div>`).join('')}</div></div>
+    ${msRow}${rows}
+    <div class="today" data-off="${x(today) + dayFrac * W}" style="left:${190 + x(today) + dayFrac * W}px" title="Heute"></div>
+  </div></div></div>
+  <div class="glegend"><span><i class="gbar plan"></i> geplant</span><span><i class="gbar ist"></i> tatsächlich</span><span><i class="gbar plan prog"></i> Prognose</span><span><i class="ms"></i> Meilenstein</span><span><i class="ms ok"></i> erreicht</span><span><i style="display:inline-block;width:2px;height:14px;background:var(--danger)"></i> heute</span></div>
+  ${ms.length ? `<div class="group-label">Meilensteine</div><div class="list">${ms.map(msRow2).join('')}</div>` : ''}`;
+}
+const msRow2 = m => `<div class="row" style="align-items:center;cursor:pointer" data-ms="${m.id}"><span class="ms static ${m.status === 'erreicht' ? 'ok' : ''}"></span><div class="body"><div class="title">${esc(m.name)}</div><div class="meta">${esc(fmtZiel(m.datum))}${m.details ? ' · ' + esc(m.details) : ''}</div></div><span class="tag ${m.status === 'erreicht' ? 'st-erledigt' : 'st-offen'}">${esc(m.status || 'geplant')}</span></div>`;
+function listeHTML(ph) {
+  const range = (a, b) => a ? fmtYM(a) + (b && b !== a ? ' – ' + fmtYM(b) : '') : '–';
+  return `<div class="list">${ph.map(p => `<div class="row" style="cursor:pointer" data-phase="${p.id}"><div class="body"><div class="title" style="font-weight:600">${esc(p.name)}</div>
+    <div class="meta">Plan: ${range(p.startPlan, p.endePlan)}${p.startIst ? ' · Ist: ' + range(p.startIst, p.endeIst) : ''}${p.hinweis ? ' · ' + esc(p.hinweis) : ''}</div></div>
+    <span class="tag ${p.status === 'abgeschlossen' ? 'st-erledigt' : p.status === 'läuft' ? 'st-bearb' : p.status === 'Prognose' ? 'st-wartet' : 'st-offen'}">${esc(p.status || 'geplant')}</span></div>`).join('')}</div>
+    ${milestones.length ? `<div class="group-label">Meilensteine</div><div class="list">${milestones.slice().sort((a, b) => (a.datum || '').localeCompare(b.datum || '')).map(msRow2).join('')}</div>` : ''}`;
+}
+function phaseForm(id) {
+  const p = phases.find(x => x.id === id) || { status: 'geplant' };
+  const mi = (n, v, l) => `<div class="field"><label for="p-${n}">${l}</label><input id="p-${n}" name="${n}" type="month" value="${esc((v || '').slice(0, 7))}"></div>`;
+  openSheet(`<h2>${id ? 'Phase bearbeiten' : 'Neue Phase'}</h2><form id="phaseForm">
+    <div class="field"><label for="p-name">Name</label><input id="p-name" name="name" required value="${esc(p.name)}" placeholder="z. B. Bodenplatte gießen"></div>
+    <div class="field"><label for="p-status">Status</label><select id="p-status" name="status">${PSTATI.map(s => `<option ${s === p.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+    <div class="grid2">${mi('startPlan', p.startPlan, 'Start geplant')}${mi('endePlan', p.endePlan, 'Ende geplant')}</div>
+    <div class="grid2">${mi('startIst', p.startIst, 'Start tatsächlich')}${mi('endeIst', p.endeIst, 'Ende tatsächlich')}</div>
+    <div class="field"><label for="p-hinweis">Hinweis <span class="hint">– z. B. „Sommer 2026“, „je nach Eigenleistung“</span></label><input id="p-hinweis" name="hinweis" value="${esc(p.hinweis)}"></div>
+    <div class="field"><label for="p-details">Details</label><textarea id="p-details" name="details">${esc(p.details)}</textarea></div>
+    <div class="sheet-actions"><div>${id ? `<button type="button" class="btn danger" data-del-phase="${id}">Löschen</button>` : ''}</div>
+      <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="close">Abbrechen</button><button class="btn" type="submit">Speichern</button></div></div></form>`);
+  $('#phaseForm').addEventListener('submit', async e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    const n = { ...p, id: p.id || uid(), erstellt: p.erstellt || new Date().toISOString(), name: f.get('name').trim(), status: f.get('status'),
+      startPlan: f.get('startPlan'), endePlan: f.get('endePlan'), startIst: f.get('startIst'), endeIst: f.get('endeIst'), hinweis: f.get('hinweis').trim(), details: f.get('details').trim() };
+    if (n.status === 'läuft' && !n.startIst) n.startIst = todayISO().slice(0, 7);
+    if (n.status === 'abgeschlossen' && n.startIst && !n.endeIst) n.endeIst = todayISO().slice(0, 7);
+    await put('phases', n); await loadData(); closeSheet(); render(); toast('Gespeichert');
+  });
+}
+function msForm(id) {
+  const m = milestones.find(x => x.id === id) || { status: 'geplant' };
+  const monthOnly = /^\d{4}-\d{2}$/.test(m.datum || '') || !m.datum;
+  openSheet(`<h2>${id ? 'Meilenstein bearbeiten' : 'Neuer Meilenstein'}</h2><form id="msForm">
+    <div class="field"><label for="ms-name">Name</label><input id="ms-name" name="name" required value="${esc(m.name)}" placeholder="z. B. Baugenehmigung erhalten"></div>
+    <div class="grid2"><div class="field"><label for="ms-datum">Datum</label><input id="ms-datum" name="datum" type="${monthOnly ? 'month' : 'date'}" value="${esc(m.datum || '')}"><label class="inline"><input type="checkbox" id="ms-monat" ${monthOnly ? 'checked' : ''}> nur Monat</label></div>
+      <div class="field"><label for="ms-status">Status</label><select id="ms-status" name="status">${['geplant', 'erreicht'].map(s => `<option ${s === m.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div></div>
+    <div class="field"><label for="ms-details">Details</label><textarea id="ms-details" name="details">${esc(m.details)}</textarea></div>
+    <div class="sheet-actions"><div>${id ? `<button type="button" class="btn danger" data-del-ms="${id}">Löschen</button>` : ''}</div>
+      <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="close">Abbrechen</button><button class="btn" type="submit">Speichern</button></div></div></form>`);
+  $('#ms-monat').addEventListener('change', e => { const i = $('#ms-datum'), v = i.value; i.type = e.target.checked ? 'month' : 'date'; i.value = e.target.checked ? (v ? v.slice(0, 7) : '') : (v ? v + '-01' : ''); });
+  $('#msForm').addEventListener('submit', async e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    await put('milestones', { ...m, id: m.id || uid(), name: f.get('name').trim(), datum: f.get('datum'), status: f.get('status'), details: f.get('details').trim() });
+    await loadData(); closeSheet(); render(); toast('Gespeichert');
+  });
 }
 
 /* ---------- Mehr / Platzhalter ---------- */
 function viewMehr() {
-  const items = [['grundriss','Grundriss & Einrichtung',''],['kontakte','Kontakte',''],['zeitplan','Zeitplan','Etappe 5'],['kosten','Kosten','Etappe 6']];
+  const items = [['grundriss','Grundriss & Einrichtung',''],['kontakte','Kontakte',''],['zeitplan','Zeitplan',''],['kosten','Kosten','Etappe 6']];
   $('#view').innerHTML = `<div class="page-title">Mehr</div><div class="card menu" style="padding:0">${items.map(([k, l, s]) => `<a href="#/${k}"><span style="display:flex;gap:12px;align-items:center">${ico(k).replace('<svg', '<svg width="20" height="20"')}${l}</span><span class="soon">${s ? 'kommt in ' + s : '›'}</span></a>`).join('')}</div>`;
 }
 function viewSoon(title, text) {
@@ -1721,17 +1878,22 @@ function viewAnleitung() {
     <li><b>Raumnamen verschieben:</b> Im Modus „Raum benennen“ (oder „Setzen“) den Namen einfach ziehen; antippen zum Umbenennen oder Entfernen.</li>
     <li><b>Plan drucken:</b> druckt die gewählte Etage mit allen Symbolen der gewählten Ebene und einer Legende.</li>
     <li><b>Liste:</b> alle Symbole je Etage und Raum mit Anzahl, Höhe und Notiz – getrennt nach Ebene, z. B. für Elektriker und Installateur.</li></ul>
+  <h3>Zeitplan</h3><ul>
+    <li><b>Gantt:</b> jede Phase als Balken – oben hell der geplante Zeitraum, darunter kräftig der tatsächliche. Gestrichelt = Prognose. Die rote Linie ist heute, Rauten sind Meilensteine (ausgefüllt = erreicht). Am Handy seitlich wischen.</li>
+    <li>Phase oder Meilenstein antippen zum Bearbeiten. Monate reichen; für vage Angaben gibt es das Feld „Hinweis“.</li>
+    <li>Setzt du eine Phase auf „läuft“, trägt die App den Start als aktuellen Monat ein; bei „abgeschlossen“ das Ende.</li>
+    <li>Oben auf jeder Seite stehen die aktuelle Phase und der nächste Meilenstein.</li></ul>
   <h3>Sicherung – wichtig!</h3>
   <p>Alle Daten liegen nur in diesem Browser auf diesem Gerät. Wird der Browserspeicher gelöscht, sind sie weg. Deshalb unter <b>Einstellungen</b> regelmäßig <b>„Daten sichern“</b> und die Datei z. B. in der Cloud oder auf dem PC ablegen. Die Startseite erinnert dich, wenn die letzte Sicherung zu lange her ist.</p>
   <p>Mit <b>„Wiederherstellen“</b> lädst du eine Sicherung – auch auf einem anderen Gerät. Achtung: Die aktuellen Daten werden dabei ersetzt.</p>
   <h3>Was noch kommt</h3><ul>
-    <li>Grundriss: später Wände nachzeichnen, Ebenen Wasser und Heizung, Möbel</li><li>Etappe 5: Zeitplan mit Gantt</li><li>Etappe 6: Kosten und Materialkäufe</li></ul>
+    <li>Grundriss: später Wände nachzeichnen, Ebenen Wasser und Heizung, Möbel</li><li>Etappe 6: Kosten und Materialkäufe</li></ul>
   </div>`;
 }
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
@@ -1741,6 +1903,12 @@ document.addEventListener('click', async e => {
   if (el.dataset.floor) { plan.floorId = el.dataset.floor; plan.view = null; return viewGrundriss(); }
   if (el.dataset.tool) { if (el.dataset.tool === 'symbol') return symbolPicker(); plan.tool = el.dataset.tool; return viewGrundriss(); }
   if (el.dataset.zoom) { if (el.dataset.zoom === 'fit') { plan.view = null; return drawPlan(); } return zoomPlan(1 / Number(el.dataset.zoom)); }
+  if (el.dataset.syncChoice) return applySyncChoice(el.dataset.syncChoice);
+  if (el.dataset.phase) return phaseForm(el.dataset.phase);
+  if (el.dataset.ms) return msForm(el.dataset.ms);
+  if (el.dataset.zview) { zeitView = el.dataset.zview; return viewZeitplan(); }
+  if (el.dataset.delPhase) { if (!confirm('Diese Phase löschen?')) return; await del('phases', el.dataset.delPhase); await loadData(); closeSheet(); render(); return; }
+  if (el.dataset.delMs) { if (!confirm('Diesen Meilenstein löschen?')) return; await del('milestones', el.dataset.delMs); await loadData(); closeSheet(); render(); return; }
   if (el.dataset.rotate) return rotateFloor(Number(el.dataset.rotate));
   if (el.dataset.layer) { plan.layer = el.dataset.layer; if (plan.layer !== 'alle' && symEbene(plan.symbol) !== plan.layer) plan.symbol = SYMBOLS.find(x => (x.ebene || 'elektro') === plan.layer).id; return viewGrundriss(); }
   if (el.dataset.pickSymbol) { plan.symbol = el.dataset.pickSymbol; plan.tool = 'symbol'; closeSheet(); return viewGrundriss(); }
@@ -1791,10 +1959,12 @@ document.addEventListener('click', async e => {
     case 'del-floor': return deleteFloor();
     case 'plan-list': return planList();
     case 'plan-print': return printPlan();
+    case 'new-phase': return phaseForm(null);
+    case 'new-ms': return msForm(null);
     case 'sync-save': return saveSyncSettings();
     case 'sync-now': return syncNow(true);
     case 'sync-off': if (!confirm('Abgleich auf diesem Gerät trennen? Die Daten bleiben hier und auf GitHub erhalten.')) return;
-      await setSetting('syncToken', ''); await setSetting('syncRepo', ''); await setSetting('syncError', ''); render(); toast('Abgleich getrennt'); return;
+      await setSetting('syncToken', ''); await setSetting('syncRepo', ''); await setSetting('syncError', ''); await setSetting('lastSync', null); render(); toast('Abgleich getrennt'); return;
     case 'print': return window.print();
     case 'pick-files': return pickFiles(false, window._uploadPreset);
     case 'pick-camera': return pickFiles(true, window._uploadPreset);
