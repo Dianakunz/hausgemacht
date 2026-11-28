@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.7.2 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.8.0 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -185,6 +185,17 @@ a.crow .cval{color:var(--accent)}
 .deadline.over .days{color:var(--danger)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .two .card{margin-bottom:0}
+.ktiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.ktile{margin-bottom:0}
+.knum{font-size:24px;font-weight:700;color:var(--accent);line-height:1.2;margin-top:4px;font-variant-numeric:tabular-nums}
+.ks{font-size:12px;color:var(--muted);margin-top:2px}
+.amt{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:15px}
+.krow{padding:10px 0;border-bottom:1px solid var(--line2)}
+.krow .kh{display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.krow .track{height:8px;background:#E9ECF0;border-radius:4px;overflow:hidden;margin:6px 0 2px}
+.krow .fill{height:8px;background:var(--accent)}
+.krow .fill.over{background:var(--danger)}
+@media (max-width:600px){.ktiles{grid-template-columns:1fr 1fr}.ktiles .ktile:first-child{grid-column:1/-1}.knum{font-size:20px}}
 .bignum{font-size:34px;font-weight:700;color:var(--accent);line-height:1.1}
 .prog{display:flex;align-items:center;gap:10px;margin:6px 0}
 .prog .n{width:108px;font-size:13px}
@@ -279,7 +290,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.7.2';
+const APP_VERSION = '0.8.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -356,7 +367,7 @@ async function setSetting(key, value) { settings[key] = value; await rawPut('set
 
 /* Cache */
 let tasks = [], phases = [], contacts = [], docs = [];
-async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); contacts = await getAll('contacts'); docs = await getAll('docs'); milestones = await getAll('milestones'); }
+async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); contacts = await getAll('contacts'); docs = await getAll('docs'); milestones = await getAll('milestones'); estimates = await getAll('estimates'); offers = await getAll('offers'); expenses = await getAll('expenses'); }
 
 /* ---------- Vorschlagslisten ---------- */
 const ORTE = ['Haus allgemein', 'Keller', 'EG', 'DG', 'Anbau', 'Dach', 'Küche', 'Wohnzimmer', 'Bad oben', 'Bad unten', 'Außen am Haus', 'Garten', 'Vorgarten', 'Einfahrt', 'Werkstatt', 'Schuppen'];
@@ -400,7 +411,7 @@ function render() {
     kontakte: viewKontakte,
     grundriss: viewGrundriss,
     zeitplan: viewZeitplan,
-    kosten: () => viewSoon('Kosten', 'Schätzung, Angebote, Rechnungen und Materialkäufe – kommt in Etappe 6.') };
+    kosten: viewKosten };
   (views[r] || viewStart)();
   window.scrollTo(0, 0);
 }
@@ -424,8 +435,11 @@ const isOpen = t => t.status !== 'erledigt';
 const isOverdue = t => isOpen(t) && t.festeFrist && zielDate(t.ziel) && daysBetween(new Date(), zielDate(t.ziel)) < 0;
 function viewStart() {
   const now = new Date();
-  const fristen = tasks.filter(t => isOpen(t) && t.festeFrist && zielDate(t.ziel))
-    .map(t => ({ t, d: daysBetween(now, zielDate(t.ziel)) })).filter(x => x.d <= 30).sort((a, b) => a.d - b.d);
+  const fristen = [
+    ...tasks.filter(t => isOpen(t) && t.festeFrist && zielDate(t.ziel)).map(t => ({ attr: `data-edit="${t.id}"`, titel: t.titel, sub: `Ziel ${fmtZiel(t.ziel)} · feste Frist`, d: daysBetween(now, zielDate(t.ziel)) })),
+    ...offers.filter(o => offerDue(o) !== null).map(o => ({ attr: `data-offer="${o.id}"`, titel: 'Angebot ' + offerLabel(o), sub: `gültig bis ${fmtDate(o.gueltigBis)}`, d: offerDue(o) })),
+    ...expenses.filter(x => expenseDue(x) !== null).map(x => ({ attr: `data-expense="${x.id}"`, titel: (x.titel || x.art) + ' bezahlen', sub: `${eur(x.brutto)} · zahlbar bis ${fmtDate(x.faellig)}`, d: expenseDue(x) }))
+  ].filter(x => x.d <= 30).sort((a, b) => a.d - b.d);
   const dringend = tasks.filter(t => isOpen(t) && t.art !== 'Frage' && Number(t.prio) === 1)
     .sort((a, b) => (zielDate(a.ziel) || 8e15) - (zielDate(b.ziel) || 8e15));
   const wartet = tasks.filter(t => t.status === 'wartet');
@@ -439,9 +453,9 @@ function viewStart() {
   const warn = tasks.length && (since === null || since >= settings.backupTage);
   const backupTxt = last ? `Letzte Sicherung ${since === 0 ? 'heute' : 'vor ' + since + (since === 1 ? ' Tag' : ' Tagen')}` : 'Noch keine Sicherung';
 
-  const fristenHTML = fristen.length ? fristen.map(({ t, d }) => `
-    <div class="deadline ${d < 0 ? 'over' : ''}" data-edit="${t.id}" style="cursor:pointer"><div class="bar"></div>
-      <div style="flex:1"><div style="font-weight:600">${esc(t.titel)}</div><div class="meta" style="font-size:13px;color:var(--muted)">Ziel ${esc(fmtZiel(t.ziel))} · feste Frist</div></div>
+  const fristenHTML = fristen.length ? fristen.map(({ attr, titel, sub, d }) => `
+    <div class="deadline ${d < 0 ? 'over' : ''}" ${attr} style="cursor:pointer"><div class="bar"></div>
+      <div style="flex:1"><div style="font-weight:600">${esc(titel)}</div><div class="meta" style="font-size:13px;color:var(--muted)">${esc(sub)}</div></div>
       <div class="days">${d < 0 ? 'überfällig' : d === 0 ? 'heute' : d + (d === 1 ? ' Tag' : ' Tage')}</div></div>`).join('')
     : '<div class="empty">Keine festen Fristen in den nächsten 30 Tagen.</div>';
   const dringendHTML = dringend.length ? dringend.slice(0, 5).map(taskRow).join('') : '<div class="empty">Keine offenen Aufgaben mit Priorität 1.</div>';
@@ -662,7 +676,8 @@ function plusMenu() {
     <button class="opt" data-action="new-task">${ico('aufgaben')}<div><div style="font-weight:600">Aufgabe oder Frage</div><div class="s">Mit Status, Priorität, Thema und Ziel</div></div></button>
     <button class="opt" data-action="new-doc">${ico('dokumente')}<div><div style="font-weight:600">Dokument oder Foto</div><div class="s">Datei hochladen oder Foto aufnehmen</div></div></button>
     <button class="opt" data-action="new-contact">${ico('kontakte')}<div><div style="font-weight:600">Kontakt</div><div class="s">Name oder Firma, Telefon, E-Mail</div></div></button>
-    <button class="opt" disabled>${ico('kosten')}<div><div style="font-weight:600">Materialkauf</div><div class="s">kommt in Etappe 6</div></div></button>
+    <button class="opt" data-action="new-material">${ico('kosten')}<div><div style="font-weight:600">Materialkauf</div><div class="s">Was, Betrag, optional Foto vom Beleg</div></div></button>
+    <button class="opt" data-action="new-offer">${ico('kosten')}<div><div style="font-weight:600">Angebot</div><div class="s">Firma, Leistung, Betrag – wird automatisch verglichen</div></div></button>
   </div><div class="sheet-actions"><span></span><button class="btn sec" data-action="close">Schließen</button></div>`);
 }
 
@@ -745,6 +760,7 @@ function contactForm(id) {
         for (const fld of ['kontakt', 'verantwortlich']) { const l = splitList(t[fld]); if (l.includes(oldName)) { t[fld] = l.map(x => x === oldName ? newName : x).join(', '); ch = true; } }
         if (ch) await put('tasks', t);
       }
+      for (const st of ['offers', 'expenses']) for (const r of (st === 'offers' ? offers : expenses)) if (r.firma === oldName) { r.firma = newName; await put(st, r); }
     }
     await put('contacts', n); await loadData(); closeSheet(); render(); toast(c.id ? 'Gespeichert' : 'Kontakt angelegt');
   });
@@ -1796,9 +1812,240 @@ function msForm(id) {
   });
 }
 
+/* ---------- Kosten ---------- */
+let estimates = [], offers = [], expenses = [], kostenView = 'uebersicht', offerFilter = 'aktiv', expFilter = 'alle';
+const MWST = 1.19;
+const OSTATI = ['angefragt', 'erhalten', 'beauftragt', 'abgelehnt', 'ersetzt'];
+const EARTEN = ['Rechnung', 'Abschlag', 'Materialkauf'];
+const KG_DEFAULT = [['KG 100', 'Grundstück'], ['KG 200', 'Herrichten und Erschließung'], ['KG 300', 'Bauwerk – Baukonstruktion'], ['KG 400', 'Bauwerk – Technische Anlagen'],
+  ['KG 500', 'Außenanlagen'], ['KG 600', 'Ausstattung'], ['KG 700', 'Baunebenkosten']];
+const eur = (n, dec) => { n = Number(n) || 0; const d = dec ?? (Math.abs(n) >= 10000 ? 0 : 2); return n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR', minimumFractionDigits: d, maximumFractionDigits: d }); };
+const parseEuro = v => { let s = String(v || '').replace(/[€\s]/g, ''); if (!s) return null; if (s.includes(',') || /^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); const n = Number(s); return isFinite(n) ? Math.round(n * 100) / 100 : null; };
+const estBrutto = e => Math.round((Number(e.netto) || 0) * MWST * 100) / 100;
+function kgList() {
+  const m = new Map(KG_DEFAULT);
+  estimates.forEach(e => { if (e.kg && !m.has(e.kg)) m.set(e.kg, e.bezeichnung); else if (e.kg) m.set(e.kg, e.bezeichnung || m.get(e.kg)); });
+  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'de', { numeric: true }));
+}
+const kgShort = kg => { const b = (kgList().find(k => k[0] === kg) || [])[1] || ''; return kg ? kg + (b ? ' – ' + b.replace(/\s*\(.*\)$/, '') : '') : ''; };
+const offerLabel = o => [o.firma, o.leistung].filter(Boolean).join(' – ') || 'Angebot';
+const offerExpenses = o => expenses.filter(x => x.offerId === o.id);
+// Gebunden: beauftragte Angebote (bzw. mehr, wenn die Rechnungen darüber liegen) + Ausgaben ohne Angebot
+function costFigures(filterKg) {
+  const inKg = x => filterKg === undefined || (x.kg || '') === filterKg;
+  let gebunden = 0, bezahlt = 0;
+  offers.filter(o => o.status === 'beauftragt' && inKg(o)).forEach(o => { gebunden += Math.max(Number(o.brutto) || 0, offerExpenses(o).reduce((s, x) => s + (Number(x.brutto) || 0), 0)); });
+  expenses.forEach(x => {
+    const o = x.offerId ? offers.find(y => y.id === x.offerId && y.status === 'beauftragt') : null;
+    const kgOf = o ? (o.kg || '') : (x.kg || '');
+    if (filterKg !== undefined && kgOf !== filterKg) return;
+    if (!o) gebunden += Number(x.brutto) || 0;
+    if (x.bezahlt) bezahlt += Number(x.brutto) || 0;
+  });
+  const schaetzung = estimates.filter(inKg).reduce((s, e) => s + estBrutto(e), 0);
+  return { schaetzung, gebunden, bezahlt };
+}
+function offerDue(o) { return o.status === 'erhalten' && o.gueltigBis ? daysBetween(new Date(), new Date(o.gueltigBis)) : null; }
+function expenseDue(x) { return !x.bezahlt && x.faellig ? daysBetween(new Date(), new Date(x.faellig)) : null; }
+
+function viewKosten() {
+  const seg = [['uebersicht', 'Übersicht'], ['angebote', 'Angebote'], ['ausgaben', 'Ausgaben']];
+  $('#view').innerHTML = `<div class="page-head"><div class="page-title">Kosten</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+      <button class="btn sec small" data-action="new-offer">+ Angebot</button><button class="btn small" data-action="new-expense">+ Ausgabe</button></div></div>
+    <div class="chips"><span class="seg">${seg.map(([k, l]) => `<button class="${kostenView === k ? 'on' : ''}" data-kview="${k}">${l}</button>`).join('')}</span></div>
+    ${kostenView === 'angebote' ? angeboteHTML() : kostenView === 'ausgaben' ? ausgabenHTML() : kostenUebersichtHTML()}`;
+}
+function kostenUebersichtHTML() {
+  const t = costFigures();
+  const pct = t.schaetzung ? Math.round(100 * t.gebunden / t.schaetzung) : 0;
+  const eigen = expenses.filter(x => x.eigenleistung).reduce((s, x) => s + (Number(x.brutto) || 0), 0);
+  const offen = t.gebunden - t.bezahlt;
+  const tile = (l, v, s, attr) => `<div class="card ktile" ${attr || ''}><div class="label">${l}</div><div class="knum">${eur(v, 0)}</div><div class="ks">${s}</div></div>`;
+  const kgs = kgList().map(([kg, name]) => ({ kg, name, ...costFigures(kg) })).filter(r => r.schaetzung || r.gebunden || r.bezahlt);
+  const ohne = costFigures('');
+  if (ohne.gebunden || ohne.bezahlt) kgs.push({ kg: '', name: 'ohne Kostengruppe', ...ohne });
+  const kgRow = r => { const over = r.schaetzung && r.gebunden > r.schaetzung; const w = r.schaetzung ? Math.min(100, Math.round(100 * r.gebunden / r.schaetzung)) : (r.gebunden ? 100 : 0);
+    return `<div class="krow"><div class="kh"><div><b>${esc(r.kg || '–')}</b> ${esc((r.name || '').replace(/\s*\(.*\)$/, ''))}</div><div class="amt">${r.schaetzung ? eur(r.schaetzung, 0) : '–'}</div></div>
+      <div class="track"><div class="fill ${over ? 'over' : ''}" style="width:${w}%;${r.schaetzung ? '' : 'background:#9AA6B4'}"></div></div>
+      <div class="ks">gebunden ${eur(r.gebunden, 0)} · bezahlt ${eur(r.bezahlt, 0)}${over ? ` · <span style="color:var(--danger);font-weight:600">${eur(r.gebunden - r.schaetzung, 0)} über Schätzung</span>` : ''}</div></div>`; };
+  return `<div class="ktiles">
+      ${tile('Schätzung', t.schaetzung, 'brutto, inkl. 19 % MwSt.')}
+      ${tile('Gebunden', t.gebunden, t.schaetzung ? `${pct} % der Schätzung` : 'beauftragt + Ausgaben')}
+      ${tile('Bezahlt', t.bezahlt, offen > 0 ? `noch offen: ${eur(offen, 0)}` : 'nichts offen', 'data-kview="ausgaben" style="cursor:pointer"')}
+    </div>
+    ${eigen ? `<div class="card" style="font-size:14px">Material für Eigenleistung bisher: <b>${eur(eigen)}</b></div>` : ''}
+    <div class="card"><div class="card-head"><div class="label">Nach Kostengruppe (DIN 276)</div></div>
+      ${kgs.length ? kgs.map(kgRow).join('') : '<div class="empty">Noch keine Kostenschätzung. Importiere sie über Einstellungen → Excel-Import oder lege unten Positionen an.</div>'}
+      <div class="ks" style="margin-top:8px">Balken = gebunden im Verhältnis zur Schätzung. Gebunden heißt: beauftragte Angebote und Ausgaben ohne Angebot.</div></div>
+    <div class="card-head" style="margin-top:6px"><div class="group-label" style="margin:0">Kostenschätzung</div><button class="linkbtn" data-action="new-est">+ Position</button></div>
+    ${estimates.length ? `<div class="list">${estimates.slice().sort((a, b) => (a.kg || '').localeCompare(b.kg || '', 'de', { numeric: true })).map(e => `<div class="row" style="cursor:pointer;align-items:center" data-est="${e.id}">
+      <div class="body"><div class="title">${esc(e.kg ? e.kg + ' – ' : '')}${esc(e.bezeichnung)}</div><div class="meta">netto ${eur(e.netto)}${e.hinweis ? ' · ' + esc(e.hinweis) : ''}</div></div><div class="amt">${eur(estBrutto(e))}</div></div>`).join('')}
+      <div class="row" style="align-items:center"><div class="body"><div class="title" style="font-weight:600">Summe brutto</div><div class="meta">netto ${eur(estimates.reduce((s, e) => s + (Number(e.netto) || 0), 0))}</div></div><div class="amt">${eur(t.schaetzung)}</div></div></div>` : ''}`;
+}
+function angeboteHTML() {
+  const active = o => ['angefragt', 'erhalten', 'beauftragt'].includes(o.status);
+  const list = offers.filter(o => offerFilter === 'alle' || active(o));
+  const groups = {}; list.forEach(o => { const k = o.leistung || 'Ohne Leistung'; (groups[k] = groups[k] || []).push(o); });
+  const chips = `<div class="chips">${[['aktiv', 'Aktuell'], ['alle', 'Alle']].map(([k, l]) => `<button class="chip ${offerFilter === k ? 'on' : ''}" data-ofilter="${k}">${l}</button>`).join('')}</div>`;
+  if (!list.length) return chips + `<div class="card"><div class="empty">${offers.length ? 'Keine aktuellen Angebote – unter „Alle“ stehen auch abgelehnte und ersetzte.' : 'Noch keine Angebote. Über „+ Angebot“ legst du eins an – mehrere Angebote mit derselben Leistung werden automatisch verglichen.'}</div></div>`;
+  const statusCls = s => s === 'beauftragt' ? 'st-erledigt' : s === 'erhalten' ? 'st-bearb' : s === 'angefragt' ? 'st-wartet' : 'st-offen';
+  const card = ([leistung, os]) => {
+    const priced = os.filter(o => ['erhalten', 'beauftragt'].includes(o.status) && Number(o.brutto) > 0);
+    const min = priced.length > 1 ? Math.min(...priced.map(o => Number(o.brutto))) : null;
+    const rows = os.slice().sort((a, b) => (OSTATI.indexOf(a.status) > 2) - (OSTATI.indexOf(b.status) > 2) || (Number(a.brutto) || 9e15) - (Number(b.brutto) || 9e15)).map(o => {
+      const b = Number(o.brutto) || 0, due = offerDue(o), ex = offerExpenses(o), exSum = ex.reduce((s, x) => s + (Number(x.brutto) || 0), 0);
+      const meta = [o.datum ? 'vom ' + fmtDate(o.datum) : '', o.kg ? o.kg : ''];
+      if (due !== null) meta.push(`<span style="color:${due < 0 ? 'var(--danger)' : due <= 14 ? 'var(--warn)' : 'inherit'};font-weight:${due <= 14 ? 600 : 400}">${due < 0 ? 'abgelaufen am ' : 'gültig bis '}${fmtDate(o.gueltigBis)}</span>`);
+      if (min !== null && b && ['erhalten', 'beauftragt'].includes(o.status)) meta.push(b === min ? '<span style="color:#1E6B42;font-weight:600">günstigstes</span>' : `+${eur(b - min, 0)} (+${Math.round(100 * (b - min) / min)} %)`);
+      if (ex.length) meta.push(`abgerechnet ${eur(exSum, 0)}${b && exSum > b ? ` · <span style="color:var(--danger);font-weight:600">${eur(exSum - b, 0)} Mehrkosten</span>` : ''}`);
+      return `<div class="row" style="cursor:pointer;align-items:center;${['abgelehnt', 'ersetzt'].includes(o.status) ? 'opacity:.55' : ''}" data-offer="${o.id}"><div class="body"><div class="title">${esc(o.firma || 'Firma offen')}</div><div class="meta">${meta.filter(Boolean).join(' · ')}</div></div>
+        <div style="text-align:right"><div class="amt">${b ? eur(b) : '–'}</div><span class="tag ${statusCls(o.status)}">${esc(o.status)}</span></div></div>`;
+    }).join('');
+    return `<div class="group-label">${esc(leistung)}${os.length > 1 ? ` · ${os.length} Angebote` : ''}</div><div class="list">${rows}</div>`;
+  };
+  return chips + Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0], 'de')).map(card).join('');
+}
+function ausgabenHTML() {
+  const f = { alle: () => true, offen: x => !x.bezahlt, material: x => x.art === 'Materialkauf', rechnung: x => x.art !== 'Materialkauf' }[expFilter] || (() => true);
+  const list = expenses.filter(f).sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || (b.erstellt || '').localeCompare(a.erstellt || ''));
+  const nOffen = expenses.filter(x => !x.bezahlt).length;
+  const chips = `<div class="chips">${[['alle', 'Alle'], ['offen', `Unbezahlt${nOffen ? ' (' + nOffen + ')' : ''}`], ['rechnung', 'Rechnungen'], ['material', 'Materialkäufe']].map(([k, l]) => `<button class="chip ${expFilter === k ? 'on' : ''}" data-efilter="${k}">${l}</button>`).join('')}</div>`;
+  if (!list.length) return chips + `<div class="card"><div class="empty">${expenses.length ? 'Keine passenden Ausgaben.' : 'Noch keine Ausgaben. Rechnungen erfasst du über „+ Ausgabe“, Materialkäufe auch schnell über das ＋ unten.'}</div></div>`;
+  const sum = list.reduce((s, x) => s + (Number(x.brutto) || 0), 0);
+  const rows = list.map(x => {
+    const o = x.offerId ? offers.find(y => y.id === x.offerId) : null, due = expenseDue(x);
+    const meta = [x.art, fmtDate(x.datum), x.firma && !o ? x.firma : '', o ? 'zu ' + offerLabel(o) : '', x.kg || (o && o.kg) || '', x.eigenleistung ? 'Eigenleistung' : ''];
+    if (due !== null) meta.push(`<span style="color:${due < 0 ? 'var(--danger)' : due <= 7 ? 'var(--warn)' : 'inherit'};font-weight:600">fällig ${fmtDate(x.faellig)}</span>`);
+    return `<div class="row" style="align-items:center"><div class="body" data-expense="${x.id}"><div class="title">${esc(x.titel || x.art)}${x.docId ? ' <span title="Beleg vorhanden" style="color:var(--muted)">📎</span>' : ''}</div><div class="meta">${meta.filter(Boolean).map(v => v.startsWith('<span') ? v : esc(v)).join(' · ')}</div></div>
+      <div style="text-align:right"><div class="amt">${eur(x.brutto)}</div>${x.bezahlt ? '<span class="tag st-erledigt">bezahlt</span>' : `<button class="tag st-wartet" data-paid="${x.id}" aria-label="Als bezahlt markieren">offen ✓</button>`}</div></div>`;
+  }).join('');
+  return chips + `<div class="list">${rows}<div class="row" style="align-items:center"><div class="body"><div class="title" style="font-weight:600">Summe</div><div class="meta">${list.length} Einträge, brutto</div></div><div class="amt">${eur(sum)}</div></div></div>`;
+}
+
+/* Formulare */
+const kgSelect = (id, v) => `<select id="${id}" name="kg"><option value="">– keine –</option>${kgList().map(([k, n]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(k + ' – ' + (n || '').replace(/\s*\(.*\)$/, ''))}</option>`).join('')}</select>`;
+const betragField = (id, v, label) => `<div class="field"><label for="${id}">${label || 'Betrag'}</label><div style="display:flex;gap:8px"><input id="${id}" name="betrag" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${v ? String(v).replace('.', ',') : ''}" style="flex:1;min-width:0">
+  <select name="mwstart" aria-label="brutto oder netto" style="width:auto"><option value="brutto">€ brutto</option><option value="netto">€ netto</option></select></div></div>`;
+const readBetrag = f => { const n = parseEuro(f.get('betrag')); if (n === null) return null; return f.get('mwstart') === 'netto' ? Math.round(n * MWST * 100) / 100 : n; };
+const docOptions = (v, preferCat) => { const ds = docs.slice().sort((a, b) => ((b.kategorie === preferCat) - (a.kategorie === preferCat)) || (b.datum || '').localeCompare(a.datum || ''));
+  return `<option value="">– kein Dokument –</option>${ds.map(d => `<option value="${d.id}" ${d.id === v ? 'selected' : ''}>${esc(docLabel(d))}${d.datum ? ' (' + fmtDate(d.datum) + ')' : ''}</option>`).join('')}`; };
+const belegField = (v, label) => `<div class="field"><label for="k-doc">${label}</label><select id="k-doc" name="docId">${docOptions(v, 'Angebote & Rechnungen')}</select>
+  <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn sec small" data-kfile="camera">Foto aufnehmen</button><button type="button" class="btn sec small" data-kfile="file">Datei wählen</button>${v && docs.some(d => d.id === v) ? `<button type="button" class="linkbtn" data-doc="${v}">Ansehen</button>` : ''}<span id="k-file" style="font-size:12px;color:var(--muted)"></span></div></div>`;
+let kFile = null;
+function pickKostenFile(camera) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = camera ? 'image/*' : 'image/*,application/pdf,.pdf'; if (camera) inp.setAttribute('capture', 'environment');
+  inp.className = 'sr'; document.body.appendChild(inp);
+  inp.onchange = () => { kFile = inp.files[0] || null; inp.remove(); const l = $('#k-file'); if (l && kFile) l.textContent = '✓ ' + kFile.name + ' – wird beim Speichern abgelegt'; };
+  inp.click();
+}
+async function storeKostenFile(titel, kontakt, gewerk) {
+  if (!kFile) return '';
+  const [d] = await saveDocs([{ file: kFile, titel, kategorie: 'Angebote & Rechnungen' }], { kontakt, gewerk });
+  kFile = null; return d.id;
+}
+const leistungOptions = () => uniq([...offers.map(o => o.leistung), ...expenses.map(x => x.leistung), ...GEWERKE]);
+const firmaOptions = () => uniq([...contacts.map(cName), ...offers.map(o => o.firma), ...expenses.map(x => x.firma)]);
+const formFoot = (delAttr, id) => `<div class="sheet-actions"><div>${id ? `<button type="button" class="btn danger" ${delAttr}="${id}">Löschen</button>` : ''}</div>
+  <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="close">Abbrechen</button><button class="btn" type="submit">Speichern</button></div></div>`;
+const fval = (f, n) => String(f.get(n) || '').trim();
+
+function offerForm(id, preset) {
+  kFile = null;
+  const o = offers.find(x => x.id === id) || { status: 'erhalten', datum: todayISO(), ...(preset || {}) };
+  openSheet(`<h2>${id ? 'Angebot bearbeiten' : 'Neues Angebot'}</h2><form id="offerForm">
+    <div class="field"><label for="o-leistung">Leistung <span class="hint">– gleiche Leistung = Angebote werden verglichen</span></label>${combo('o-leistung', 'leistung', o.leistung || '', 'z. B. Kellersanierung')}</div>
+    <div class="field"><label for="o-firma">Firma</label>${combo('o-firma', 'firma', o.firma || '', 'Kontakt wählen oder eintippen')}</div>
+    ${betragField('o-betrag', o.brutto)}
+    <div class="grid2"><div class="field"><label for="o-status">Status</label><select id="o-status" name="status">${OSTATI.map(s => `<option ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+      <div class="field"><label for="o-datum">Datum</label><input id="o-datum" name="datum" type="date" value="${esc(o.datum || '')}"></div></div>
+    <details ${o.gueltigBis || o.kg || o.notiz || o.docId ? 'open' : ''} style="margin-bottom:8px"><summary style="cursor:pointer;font-weight:600;font-size:14px;padding:6px 0">Weitere Angaben (optional)</summary>
+      <div class="grid2" style="margin-top:8px"><div class="field"><label for="o-gueltig">Gültig bis</label><input id="o-gueltig" name="gueltigBis" type="date" value="${esc(o.gueltigBis || '')}"></div>
+        <div class="field"><label for="o-kg">Kostengruppe</label>${kgSelect('o-kg', o.kg)}</div></div>
+      ${belegField(o.docId, 'Angebot als Dokument')}
+      <div class="field"><label for="o-notiz">Notiz</label><textarea id="o-notiz" name="notiz" placeholder="z. B. enthält keine Entsorgung">${esc(o.notiz)}</textarea></div>
+    </details>
+    ${id && o.status === 'beauftragt' ? `<button type="button" class="btn sec small" data-new-exp-offer="${id}" style="margin-bottom:8px">+ Rechnung zu diesem Angebot</button>` : ''}
+    ${formFoot('data-del-offer', id)}</form>`);
+  setupCombo('o-leistung', leistungOptions()); setupCombo('o-firma', firmaOptions());
+  $('#offerForm').addEventListener('submit', async e => {
+    e.preventDefault(); const form = e.target, f = new FormData(form);
+    const n = { ...o, id: o.id || uid(), erstellt: o.erstellt || new Date().toISOString(), leistung: fval(f, 'leistung'), firma: fval(f, 'firma'),
+      brutto: readBetrag(f), status: f.get('status'), datum: f.get('datum'), gueltigBis: f.get('gueltigBis'), kg: f.get('kg'), docId: f.get('docId'), notiz: f.get('notiz').trim() };
+    if (!n.leistung && !n.firma) { toast('Bitte Leistung oder Firma angeben'); return; }
+    const fid = await storeKostenFile('Angebot ' + offerLabel(n), n.firma, ''); if (fid) n.docId = fid;
+    await put('offers', n);
+    // Beauftragt: andere offene Angebote derselben Leistung als „abgelehnt“ vorschlagen
+    const others = n.status === 'beauftragt' && n.leistung ? offers.filter(x => x.id !== n.id && x.leistung === n.leistung && ['angefragt', 'erhalten'].includes(x.status)) : [];
+    if (others.length && confirm(`${others.length} weitere${others.length === 1 ? 's' : ''} Angebot${others.length === 1 ? '' : 'e'} für „${n.leistung}“ auf „abgelehnt“ setzen?`)) for (const x of others) { x.status = 'abgelehnt'; await put('offers', x); }
+    await loadData(); closeSheet(); render(); toast('Gespeichert');
+  });
+}
+function expenseForm(id, preset) {
+  kFile = null;
+  const x = expenses.find(y => y.id === id) || { art: 'Rechnung', datum: todayISO(), ...(preset || {}) };
+  if (!id && x.art === 'Materialkauf' && x.bezahlt === undefined) { x.bezahlt = true; x.eigenleistung = true; }
+  const mat = x.art === 'Materialkauf';
+  const offOpts = offers.filter(o => o.status === 'beauftragt' || o.id === x.offerId);
+  openSheet(`<h2>${id ? (mat ? 'Materialkauf bearbeiten' : 'Ausgabe bearbeiten') : (mat ? 'Materialkauf' : 'Neue Ausgabe')}</h2><form id="expForm">
+    ${id || !mat ? `<div class="field"><label>Art</label><span class="seg">${EARTEN.map(a => `<button type="button" class="${a === x.art ? 'on' : ''}" data-eart="${a}">${a}</button>`).join('')}</span><input type="hidden" name="art" value="${esc(x.art)}"></div>` : `<input type="hidden" name="art" value="Materialkauf">`}
+    <div class="field"><label for="e-titel">${mat ? 'Was?' : 'Bezeichnung'}</label><input id="e-titel" name="titel" required value="${esc(x.titel)}" placeholder="${mat ? 'z. B. Rigipsplatten, Schrauben' : 'z. B. Schlussrechnung Kellersanierung'}"></div>
+    ${betragField('e-betrag', x.brutto)}
+    <div class="grid2"><div class="field"><label for="e-datum">Datum</label><input id="e-datum" name="datum" type="date" value="${esc(x.datum || '')}"></div>
+      <div class="field"><label for="e-firma">${mat ? 'Wo gekauft?' : 'Firma'}</label>${combo('e-firma', 'firma', x.firma || '', mat ? 'z. B. Baumarkt' : 'Kontakt')}</div></div>
+    <label class="inline" style="margin-bottom:10px"><input type="checkbox" name="bezahlt" ${x.bezahlt ? 'checked' : ''}> bezahlt</label>
+    <details ${!mat || x.offerId || x.kg || x.notiz || x.docId || x.faellig ? 'open' : ''} style="margin-bottom:8px"><summary style="cursor:pointer;font-weight:600;font-size:14px;padding:6px 0">${mat ? 'Beleg & weitere Angaben (optional)' : 'Weitere Angaben (optional)'}</summary>
+      ${offOpts.length ? `<div class="field" style="margin-top:8px"><label for="e-offer">Gehört zu Angebot</label><select id="e-offer" name="offerId"><option value="">– keinem –</option>${offOpts.map(o => `<option value="${o.id}" ${o.id === x.offerId ? 'selected' : ''}>${esc(offerLabel(o))} (${eur(o.brutto, 0)})</option>`).join('')}</select></div>` : '<input type="hidden" name="offerId" value="">'}
+      <div class="grid2" style="margin-top:8px"><div class="field"><label for="e-kg">Kostengruppe</label>${kgSelect('e-kg', x.kg)}</div>
+        <div class="field"><label for="e-faellig">Zahlbar bis</label><input id="e-faellig" name="faellig" type="date" value="${esc(x.faellig || '')}"></div></div>
+      <div class="field"><label for="e-leistung">Thema</label>${combo('e-leistung', 'leistung', x.leistung || '', 'z. B. Trockenbau')}</div>
+      <label class="inline" style="margin-bottom:10px"><input type="checkbox" name="eigenleistung" ${x.eigenleistung ? 'checked' : ''}> Material für Eigenleistung</label>
+      ${belegField(x.docId, 'Beleg / Rechnung')}
+      <div class="field"><label for="e-notiz">Notiz</label><textarea id="e-notiz" name="notiz">${esc(x.notiz)}</textarea></div>
+    </details>
+    ${formFoot('data-del-expense', id)}</form>`);
+  setupCombo('e-firma', firmaOptions()); setupCombo('e-leistung', leistungOptions());
+  $('#expForm').querySelectorAll('[data-eart]').forEach(b => b.addEventListener('click', () => {
+    $('#expForm').querySelectorAll('[data-eart]').forEach(y => y.classList.toggle('on', y === b)); $('#expForm [name=art]').value = b.dataset.eart; }));
+  const offSel = $('#e-offer');
+  if (offSel) offSel.addEventListener('change', () => { const o = offers.find(y => y.id === offSel.value); if (!o) return;
+    if (o.kg && !$('#e-kg').value) $('#e-kg').value = o.kg;
+    const fv = $('#e-firma'); if (fv && !fv.value && o.firma) fv.value = o.firma; });
+  $('#expForm').addEventListener('submit', async e => {
+    e.preventDefault(); const form = e.target, f = new FormData(form);
+    const brutto = readBetrag(f); if (brutto === null) { toast('Bitte einen Betrag eingeben'); $('#e-betrag').focus(); return; }
+    const n = { ...x, id: x.id || uid(), erstellt: x.erstellt || new Date().toISOString(), art: f.get('art'), titel: f.get('titel').trim(), brutto, datum: f.get('datum'),
+      firma: fval(f, 'firma'), leistung: fval(f, 'leistung'), offerId: f.get('offerId') || '', kg: f.get('kg') || '', faellig: f.get('faellig') || '',
+      bezahlt: f.get('bezahlt') === 'on', eigenleistung: f.get('eigenleistung') === 'on', docId: f.get('docId') || '', notiz: (f.get('notiz') || '').trim() };
+    n.bezahltAm = n.bezahlt ? (x.bezahltAm || todayISO()) : '';
+    const fid = await storeKostenFile((n.art === 'Materialkauf' ? 'Beleg ' : '') + n.titel, n.firma, n.leistung); if (fid) n.docId = fid;
+    await put('expenses', n); await loadData(); closeSheet();
+    if (!id && route() !== 'kosten') { toast(`${n.art} gespeichert`); render(); return; }
+    render(); toast('Gespeichert');
+  });
+}
+function estForm(id) {
+  const e0 = estimates.find(x => x.id === id) || {};
+  openSheet(`<h2>${id ? 'Position bearbeiten' : 'Neue Position'}</h2><form id="estForm">
+    <div class="grid2"><div class="field"><label for="es-kg">Kostengruppe</label><input id="es-kg" name="kg" value="${esc(e0.kg || '')}" placeholder="z. B. KG 300"></div>
+      <div class="field"><label for="es-netto">Netto (€)</label><input id="es-netto" name="netto" inputmode="decimal" value="${e0.netto ? String(e0.netto).replace('.', ',') : ''}" placeholder="0,00"></div></div>
+    <div class="field"><label for="es-bez">Bezeichnung</label><input id="es-bez" name="bezeichnung" required value="${esc(e0.bezeichnung || '')}"></div>
+    <div class="field"><label for="es-hinweis">Hinweis</label><input id="es-hinweis" name="hinweis" value="${esc(e0.hinweis || '')}"></div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Die Schätzung wird netto eingetragen wie in der Kostenschätzung der Architektin; die App rechnet 19 % MwSt. dazu.</div>
+    ${formFoot('data-del-est', id)}</form>`);
+  $('#estForm').addEventListener('submit', async ev => {
+    ev.preventDefault(); const f = new FormData(ev.target);
+    await put('estimates', { ...e0, id: e0.id || uid(), kg: f.get('kg').trim(), bezeichnung: f.get('bezeichnung').trim(), netto: parseEuro(f.get('netto')) || 0, hinweis: f.get('hinweis').trim() });
+    await loadData(); closeSheet(); render(); toast('Gespeichert');
+  });
+}
+async function markPaid(id) {
+  const x = expenses.find(y => y.id === id); if (!x) return;
+  x.bezahlt = true; x.bezahltAm = todayISO(); await put('expenses', x); await loadData(); render(); toast('Als bezahlt markiert');
+}
+
 /* ---------- Mehr / Platzhalter ---------- */
 function viewMehr() {
-  const items = [['grundriss','Grundriss & Einrichtung',''],['kontakte','Kontakte',''],['zeitplan','Zeitplan',''],['kosten','Kosten','Etappe 6']];
+  const items = [['grundriss','Grundriss & Einrichtung',''],['kontakte','Kontakte',''],['zeitplan','Zeitplan',''],['kosten','Kosten','']];
   $('#view').innerHTML = `<div class="page-title">Mehr</div><div class="card menu" style="padding:0">${items.map(([k, l, s]) => `<a href="#/${k}"><span style="display:flex;gap:12px;align-items:center">${ico(k).replace('<svg', '<svg width="20" height="20"')}${l}</span><span class="soon">${s ? 'kommt in ' + s : '›'}</span></a>`).join('')}</div>`;
 }
 function viewSoon(title, text) {
@@ -1941,17 +2188,25 @@ function viewAnleitung() {
     <li>Phase oder Meilenstein antippen zum Bearbeiten. Monate reichen; für vage Angaben gibt es das Feld „Hinweis“.</li>
     <li>Setzt du eine Phase auf „läuft“, trägt die App den Start als aktuellen Monat ein; bei „abgeschlossen“ das Ende.</li>
     <li>Oben auf jeder Seite stehen die aktuelle Phase und der nächste Meilenstein.</li></ul>
+  <h3>Kosten</h3><ul>
+    <li><b>Übersicht:</b> Schätzung, gebunden und bezahlt – alles brutto. „Gebunden“ heißt: beauftragte Angebote plus Ausgaben ohne Angebot. Darunter jede Kostengruppe (DIN 276) mit Balken; rot, wenn sie über der Schätzung liegt.</li>
+    <li><b>Kostenschätzung:</b> kommt aus dem Excel-Import (netto, wie bei der Architektin). Die App rechnet 19 % MwSt. dazu. Positionen kannst du antippen und ändern.</li>
+    <li><b>Angebote:</b> Gib mehreren Angeboten dieselbe <b>Leistung</b> (z. B. „Kellersanierung“), dann stehen sie zusammen und die App zeigt das günstigste und die Differenz. Status: angefragt → erhalten → beauftragt (oder abgelehnt/ersetzt). Beim Beauftragen fragt die App, ob die anderen offenen Angebote derselben Leistung abgelehnt werden sollen.</li>
+    <li><b>Gültig bis:</b> Läuft ein erhaltenes Angebot in den nächsten 30 Tagen ab, steht es auf der Startseite unter Fristen.</li>
+    <li><b>Ausgaben:</b> Rechnungen, Abschläge und Materialkäufe. Ordnest du eine Rechnung einem beauftragten Angebot zu, siehst du dort, was schon abgerechnet ist und ob es Mehrkosten gibt. „offen ✓“ antippen = bezahlt. Mit „Zahlbar bis“ erscheint die Rechnung rechtzeitig unter Fristen.</li>
+    <li><b>Materialkauf schnell:</b> ＋ → Materialkauf. Nur „Was?“ und Betrag sind nötig; er gilt automatisch als bezahlt und als Eigenleistung. Das Foto vom Kassenbon landet unter Dokumente.</li>
+    <li>Beträge kannst du brutto oder netto eintippen (Auswahl neben dem Feld) – gespeichert wird immer brutto.</li></ul>
   <h3>Sicherung – wichtig!</h3>
   <p>Alle Daten liegen nur in diesem Browser auf diesem Gerät. Wird der Browserspeicher gelöscht, sind sie weg. Deshalb unter <b>Einstellungen</b> regelmäßig <b>„Daten sichern“</b> und die Datei z. B. in der Cloud oder auf dem PC ablegen. Die Startseite erinnert dich, wenn die letzte Sicherung zu lange her ist.</p>
   <p>Mit <b>„Wiederherstellen“</b> lädst du eine Sicherung – auch auf einem anderen Gerät. Achtung: Die aktuellen Daten werden dabei ersetzt.</p>
   <h3>Was noch kommt</h3><ul>
-    <li>Grundriss: später Wände nachzeichnen, Ebenen Wasser und Heizung, Möbel</li><li>Etappe 6: Kosten und Materialkäufe</li></ul>
+    <li>Grundriss: später Wände nachzeichnen, Ebenen Wasser und Heizung, Möbel</li><li>Ideen für später: Bautagebuch, Förderung, Inventar</li></ul>
   </div>`;
 }
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
@@ -1965,6 +2220,18 @@ document.addEventListener('click', async e => {
   if (el.dataset.phase) return phaseForm(el.dataset.phase);
   if (el.dataset.ms) return msForm(el.dataset.ms);
   if (el.dataset.zview) { zeitView = el.dataset.zview; return viewZeitplan(); }
+  if (el.dataset.kview) { kostenView = el.dataset.kview; if (route() !== 'kosten') { location.hash = '#/kosten'; return; } return viewKosten(); }
+  if (el.dataset.ofilter) { offerFilter = el.dataset.ofilter; return viewKosten(); }
+  if (el.dataset.efilter) { expFilter = el.dataset.efilter; return viewKosten(); }
+  if (el.dataset.offer) return offerForm(el.dataset.offer);
+  if (el.dataset.expense) return expenseForm(el.dataset.expense);
+  if (el.dataset.est) return estForm(el.dataset.est);
+  if (el.dataset.paid) return markPaid(el.dataset.paid);
+  if (el.dataset.kfile) return pickKostenFile(el.dataset.kfile === 'camera');
+  if (el.dataset.newExpOffer) { const o = offers.find(x => x.id === el.dataset.newExpOffer); return expenseForm(null, { art: 'Rechnung', offerId: o.id, firma: o.firma, kg: o.kg, leistung: o.leistung, titel: 'Rechnung ' + offerLabel(o) }); }
+  if (el.dataset.delOffer) { if (!confirm('Dieses Angebot löschen?')) return; await del('offers', el.dataset.delOffer); for (const x of expenses.filter(y => y.offerId === el.dataset.delOffer)) { x.offerId = ''; await put('expenses', x); } await loadData(); closeSheet(); render(); return; }
+  if (el.dataset.delExpense) { if (!confirm('Diese Ausgabe löschen? Ein angehängter Beleg bleibt unter Dokumente erhalten.')) return; await del('expenses', el.dataset.delExpense); await loadData(); closeSheet(); render(); return; }
+  if (el.dataset.delEst) { if (!confirm('Diese Position löschen?')) return; await del('estimates', el.dataset.delEst); await loadData(); closeSheet(); render(); return; }
   if (el.dataset.delPhase) { if (!confirm('Diese Phase löschen?')) return; await del('phases', el.dataset.delPhase); await loadData(); closeSheet(); render(); return; }
   if (el.dataset.delMs) { if (!confirm('Diesen Meilenstein löschen?')) return; await del('milestones', el.dataset.delMs); await loadData(); closeSheet(); render(); return; }
   if (el.dataset.rotate) return rotateFloor(Number(el.dataset.rotate));
@@ -2009,6 +2276,10 @@ document.addEventListener('click', async e => {
     case 'install': if (installPrompt) { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; render(); } return;
     case 'install-hide': await setSetting('installHidden', true); return render();
     case 'new-task': return taskForm(null);
+    case 'new-material': return expenseForm(null, { art: 'Materialkauf' });
+    case 'new-expense': return expenseForm(null);
+    case 'new-offer': return offerForm(null);
+    case 'new-est': return estForm(null);
     case 'new-contact': return contactForm(null);
     case 'new-doc': return uploadChoice({});
     case 'new-floor': return pickPlanFile();
