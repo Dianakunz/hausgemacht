@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.5.2 (28.11.2026) -->
+<!-- Hausgemacht – Version 0.5.3 (28.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -250,7 +250,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.5.2';
+const APP_VERSION = '0.5.3';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1149,7 +1149,7 @@ async function viewGrundriss() {
       <button class="tool" data-zoom="1.4" aria-label="Vergrößern">＋</button><button class="tool" data-zoom="0.7" aria-label="Verkleinern">－</button><button class="tool" data-zoom="fit">Ganz</button>
       <button class="tool" data-action="edit-floor" aria-label="Etage bearbeiten">⋯</button>
     </div>
-    <div class="plan-hint">${plan.tool === 'symbol' ? 'Tippe auf den Plan, um „' + esc(symById(plan.symbol).name) + '“ zu setzen. Symbole lassen sich ziehen; antippen zum Bearbeiten (Höhe, Löschen).' : plan.tool === 'room' ? 'Tippe in einen Raum, um ihn zu benennen. Raumnamen lassen sich ziehen; antippen zum Umbenennen. Symbole werden dem nächstgelegenen Raumnamen zugeordnet.' : 'Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen. Tippe auf ein Symbol, um Höhe, Raum oder Notiz zu ändern oder es zu löschen.'} · ${fm.length} Symbole</div>
+    <div class="plan-hint">${plan.tool === 'symbol' ? 'Tippe auf den Plan, um „' + esc(symById(plan.symbol).name) + '“ zu setzen. Symbole lassen sich ziehen; antippen zum Bearbeiten (Höhe, Löschen).' : plan.tool === 'room' ? 'Tippe in einen Raum, um ihn zu benennen. Raumnamen lassen sich ziehen; antippen zum Umbenennen. Symbole werden dem nächstgelegenen Raumnamen zugeordnet.' : 'Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen. Tippe auf ein Symbol, um Höhe, Raum oder Notiz zu ändern oder es zu löschen.'} · ${fm.length} ${fm.length === 1 ? 'Symbol' : 'Symbole'}</div>
     <div class="plan-wrap" id="planWrap"><svg id="planSvg" xmlns="http://www.w3.org/2000/svg"></svg></div>`;
   $('#hideY').addEventListener('change', e => { plan.hideYellow = e.target.checked; drawPlan(); });
   await drawPlan(true);
@@ -1365,12 +1365,35 @@ function floorMenu() {
   const f = floors.find(x => x.id === plan.floorId); if (!f) return;
   openSheet(`<h2>Etage „${esc(f.name)}“</h2><form id="floorForm">
     <div class="field"><label for="fe-name">Name</label><input id="fe-name" value="${esc(f.name)}"></div>
+    <div class="field"><span class="flabel">Drehen</span><div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn sec small" data-rotate="-90">↺ 90° links</button><button type="button" class="btn sec small" data-rotate="90">↻ 90° rechts</button><button type="button" class="btn sec small" data-rotate="180">180°</button></div>
+      <div class="hint" style="margin-top:4px">Gesetzte Symbole und Raumnamen drehen sich mit.</div></div>
     <div class="field"><label for="fe-size">Symbolgröße</label><input id="fe-size" type="range" min="0.5" max="2" step="0.1" value="${plan.symScale || 1}"></div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Quelle: ${esc(f.quelle || '')} · ${marks.filter(m => m.floorId === f.id).length} Symbole · ${(f.rooms || []).length} Räume</div>
     <div class="sheet-actions"><button type="button" class="btn danger" data-action="del-floor">Etage löschen</button>
       <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="close">Abbrechen</button><button class="btn" type="submit">Speichern</button></div></div></form>`);
   $('#fe-size').addEventListener('input', e => { plan.symScale = Number(e.target.value); drawPlan(); });
   $('#floorForm').addEventListener('submit', async e => { e.preventDefault(); f.name = $('#fe-name').value.trim() || f.name; await put('floors', f); closeSheet(); viewGrundriss(); });
+}
+async function rotateFloor(deg) {
+  const f = floors.find(x => x.id === plan.floorId); if (!f) return;
+  const file = await tx('files', 'readonly', s => s.get(f.fileId)); if (!file) return;
+  const bmp = await createImageBitmap(file.blob);
+  const W = bmp.width, H = bmp.height, quarter = deg === 90 || deg === -90;
+  const cv = document.createElement('canvas'); cv.width = quarter ? H : W; cv.height = quarter ? W : H;
+  const cx = cv.getContext('2d'); cx.translate(cv.width / 2, cv.height / 2); cx.rotate(deg * Math.PI / 180); cx.drawImage(bmp, -W / 2, -H / 2);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+  await put('files', { id: f.fileId, blob });
+  // Koordinaten mitdrehen (Plan-Pixel, bezogen auf die gespeicherte Bildgröße)
+  const sx = W / f.width, sy = H / f.height;
+  const turn = p => { const x = p.x * sx, y = p.y * sy; let nx, ny;
+    if (deg === 90) { nx = H - y; ny = x; } else if (deg === -90) { nx = y; ny = W - x; } else { nx = W - x; ny = H - y; }
+    p.x = nx; p.y = ny; };
+  (f.rooms || []).forEach(turn);
+  for (const m of marks.filter(m => m.floorId === f.id)) { turn(m); await put('marks', m); }
+  f.width = cv.width; f.height = cv.height; await put('floors', f);
+  Object.keys(plan.imgURL).filter(k => k.startsWith(f.id)).forEach(k => { URL.revokeObjectURL(plan.imgURL[k]); delete plan.imgURL[k]; });
+  plan.view = null; closeSheet(); await viewGrundriss(); toast('Etage gedreht');
 }
 async function deleteFloor() {
   const f = floors.find(x => x.id === plan.floorId); if (!f) return;
@@ -1541,6 +1564,7 @@ function viewAnleitung() {
     <li>„Öffnen“ zeigt die Datei, „Teilen / Speichern“ schickt sie z. B. per Mail oder speichert sie.</li></ul>
   <h3>Grundriss &amp; Einrichtung</h3><ul>
     <li><b>Etage hinzufügen:</b> Plan als PDF oder Bild wählen. Bei PDFs mit mehreren Seiten oben die Seite wählen. Sind mehrere Etagen auf einer Seite, ziehst du einen Rahmen um die gewünschte Etage. Für die zweite Etage einfach dieselbe Datei noch einmal wählen.</li>
+    <li><b>Etage drehen oder umbenennen:</b> rechts in der Werkzeugleiste auf <b>⋯</b> tippen. Symbole und Raumnamen drehen sich mit.</li>
     <li><b>Gelb ausblenden</b> blendet die gelb markierten (wegfallenden) Teile aus.</li>
     <li><b>Raum benennen:</b> Werkzeug wählen und in den Raum tippen. Neue Symbole werden automatisch dem nächstgelegenen Raumnamen zugeordnet.</li>
     <li><b>Setzen:</b> Symbol auswählen (Steckdose, Schalter, Lampe, LAN, TV, Starkstrom, Außensteckdose, Rauch- und Bewegungsmelder, Rollladenschalter, Klingel, Raumthermostat, Wallbox) und auf den Plan tippen. Im Setzen-Modus lassen sich Symbole ziehen.</li>
@@ -1560,7 +1584,7 @@ function viewAnleitung() {
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
@@ -1570,6 +1594,7 @@ document.addEventListener('click', async e => {
   if (el.dataset.floor) { plan.floorId = el.dataset.floor; plan.view = null; return viewGrundriss(); }
   if (el.dataset.tool) { if (el.dataset.tool === 'symbol') return symbolPicker(); plan.tool = el.dataset.tool; return viewGrundriss(); }
   if (el.dataset.zoom) { if (el.dataset.zoom === 'fit') { plan.view = null; return drawPlan(); } return zoomPlan(1 / Number(el.dataset.zoom)); }
+  if (el.dataset.rotate) return rotateFloor(Number(el.dataset.rotate));
   if (el.dataset.layer) { plan.layer = el.dataset.layer; if (plan.layer !== 'alle' && symEbene(plan.symbol) !== plan.layer) plan.symbol = SYMBOLS.find(x => (x.ebene || 'elektro') === plan.layer).id; return viewGrundriss(); }
   if (el.dataset.pickSymbol) { plan.symbol = el.dataset.pickSymbol; plan.tool = 'symbol'; closeSheet(); return viewGrundriss(); }
   if (el.dataset.delMark) { await del('marks', el.dataset.delMark); marks = marks.filter(m => m.id !== el.dataset.delMark); closeSheet(); drawPlan(); toast('Symbol gelöscht'); return; }
