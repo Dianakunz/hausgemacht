@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.11.0 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.11.1 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -324,7 +324,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.11.0';
+const APP_VERSION = '0.11.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1286,12 +1286,32 @@ async function cleanYellow(blob) {
   cx.putImageData(img, 0, 0);
   return new Promise(r => cv.toBlob(r, 'image/png'));
 }
+const planKey = f => f.id + '|' + f.fileId + (plan.hideYellow ? 'y' : '') + (f.hideGrey ? 'g' : '') + '|' + (f.erase || []).map(r => [r.x, r.y, r.w, r.h].map(Math.round).join(',')).join(';');
+// Grau ausblenden: graue Flächen (eingezeichnete Möbel, Schraffuren) werden weiß; Radierbereiche werden weiß
+async function cleanPlan(blob, f) {
+  const bmp = await createImageBitmap(blob);
+  const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+  const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0);
+  if (f.hideGrey) {
+    const img = cx.getImageData(0, 0, cv.width, cv.height), d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      if (mx - mn < 28 && mn > 150 && mx < 245) { d[i] = d[i + 1] = d[i + 2] = 255; }
+    }
+    cx.putImageData(img, 0, 0);
+  }
+  const sx = cv.width / f.width, sy = cv.height / f.height;
+  cx.fillStyle = '#fff'; (f.erase || []).forEach(r => cx.fillRect(r.x * sx, r.y * sy, r.w * sx, r.h * sy));
+  return new Promise(r => cv.toBlob(r, 'image/png'));
+}
 async function floorURL(f) {
-  const key = f.id + (plan.hideYellow ? 'c' : '');
+  const key = planKey(f);
   if (plan.imgURL[key]) return plan.imgURL[key];
+  Object.keys(plan.imgURL).filter(k => k.startsWith(f.id + '|')).forEach(k => { URL.revokeObjectURL(plan.imgURL[k]); delete plan.imgURL[k]; });
   const file = await tx('files', 'readonly', s => s.get(f.fileId)); if (!file) return '';
   let blob = file.blob;
   if (plan.hideYellow) blob = await cleanYellow(blob);
+  if (f.hideGrey || (f.erase || []).length) blob = await cleanPlan(blob, f);
   return plan.imgURL[key] = URL.createObjectURL(blob);
 }
 
@@ -1317,13 +1337,17 @@ async function viewGrundriss() {
       <button class="tool ${plan.tool === 'room' ? 'on' : ''}" data-tool="room">Raum benennen</button>
       <button class="tool ${plan.tool === 'measure' || plan.tool === 'scale' ? 'on' : ''}" data-tool="measure">📏 ${ppm(f) ? 'Messen' : 'Maßstab'}</button>
       <label class="tool"><input type="checkbox" id="hideY" ${plan.hideYellow ? 'checked' : ''}> Gelb ausblenden</label>
+      <label class="tool"><input type="checkbox" id="hideG" ${f.hideGrey ? 'checked' : ''}> Grau ausblenden</label>
+      <button class="tool ${plan.tool === 'erase' ? 'on' : ''}" data-tool="erase" title="Bereiche im Plan wegradieren, z. B. eingezeichnete Möbel">⌫ Radieren</button>
       <span style="flex:1"></span>
       <button class="tool" data-zoom="1.4" aria-label="Vergrößern">＋</button><button class="tool" data-zoom="0.7" aria-label="Verkleinern">－</button><button class="tool" data-zoom="fit">Ganz</button>
       <button class="tool" data-action="edit-floor" aria-label="Etage bearbeiten">⋯</button>
     </div>
-    <div class="plan-hint">${plan.tool === 'scale' ? 'Maßstab setzen: Tippe Anfang und Ende einer Strecke an, deren Länge du kennst (z. B. eine bemaßte Wand). Zoomen hilft beim genauen Treffen.' : plan.tool === 'measure' ? 'Messen: zwei Punkte antippen.' : plan.tool === 'symbol' && plan.layer === 'moebel' ? 'Tippe auf den Plan, um „' + esc(plan.furn) + '“ zu stellen. Möbel lassen sich ziehen; antippen zum Drehen, für Maße und Abstände.' : plan.tool === 'symbol' ? 'Tippe auf den Plan, um „' + esc(symById(plan.symbol).name) + '“ zu setzen. Symbole lassen sich ziehen; antippen zum Bearbeiten (Höhe, Löschen).' : plan.tool === 'room' ? 'Tippe in einen Raum, um ihn zu benennen. Raumnamen lassen sich ziehen; antippen zum Umbenennen. Symbole werden dem nächstgelegenen Raumnamen zugeordnet.' : 'Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen. Tippe auf ein Symbol, um Höhe, Raum oder Notiz zu ändern oder es zu löschen.'} · ${fm.length} ${fm.length === 1 ? 'Symbol' : 'Symbole'}</div>
+    <div class="plan-hint">${plan.tool === 'erase' ? 'Radieren: einen Rahmen um eingezeichnete Möbel o. Ä. ziehen – der Bereich wird weiß. Einen Rahmen antippen stellt ihn wieder her. Zum Verschieben „Ansehen“ wählen.' : plan.tool === 'scale' || plan.tool === 'measure' ? '' : plan.tool === 'symbol' && plan.layer === 'moebel' ? 'Tippe auf den Plan, um „' + esc(plan.furn) + '“ zu stellen. Möbel lassen sich ziehen; antippen zum Drehen, für Maße und Abstände.' : plan.tool === 'symbol' ? 'Tippe auf den Plan, um „' + esc(symById(plan.symbol).name) + '“ zu setzen. Symbole lassen sich ziehen; antippen zum Bearbeiten (Höhe, Löschen).' : plan.tool === 'room' ? 'Tippe in einen Raum, um ihn zu benennen. Raumnamen lassen sich ziehen; antippen zum Umbenennen. Symbole werden dem nächstgelegenen Raumnamen zugeordnet.' : 'Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen. Tippe auf ein Symbol, um Höhe, Raum oder Notiz zu ändern oder es zu löschen.'} · ${fm.length} ${fm.length === 1 ? 'Symbol' : 'Symbole'}</div>
     <div class="plan-wrap" id="planWrap"><svg id="planSvg" xmlns="http://www.w3.org/2000/svg"></svg></div>`;
   $('#hideY').addEventListener('change', e => { plan.hideYellow = e.target.checked; drawPlan(); });
+  $('#hideG').addEventListener('change', async e => { f.hideGrey = e.target.checked; await put('floors', f); drawPlan(); });
+  if (plan.tool === 'scale' || plan.tool === 'measure') scaleHint();
   await drawPlan(true);
 }
 async function drawPlan(fitIfNew) {
@@ -1367,7 +1391,7 @@ function guardGhost(e) {
   const bg = $('#sheetBg'); bg.style.pointerEvents = 'none'; setTimeout(() => { bg.style.pointerEvents = ''; }, 450);
 }
 function setupPlanInput() {
-  const pointers = new Map(); let start = null, dragMark = null, dragRoom = null, moved = false, pinch = null;
+  const pointers = new Map(); let start = null, dragMark = null, dragRoom = null, dragPt = null, moved = false, pinch = null;
   document.addEventListener('pointerdown', e => {
     const svg = e.target.closest && e.target.closest('#planSvg'); if (!svg) return;
     svg.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1378,7 +1402,12 @@ function setupPlanInput() {
     dragMark = mk && (plan.tool === 'symbol' || mk.dataset.furn || (posItem && posItem.id === mid)) ? marks.find(m => m.id === mid) : null;
     const f = floors.find(x => x.id === plan.floorId);
     dragRoom = !mk && rl && plan.tool !== 'pan' && f ? (f.rooms || []).find(r => r.id === rl.dataset.room) : null;
-    if (plan.tool === 'measure' || plan.tool === 'scale') { dragMark = null; dragRoom = null; }
+    if (plan.tool === 'measure' || plan.tool === 'scale' || plan.tool === 'erase') { dragMark = null; dragRoom = null; }
+    dragPt = null;
+    if ((plan.tool === 'measure' || plan.tool === 'scale') && plan.mpts.length) {
+      const sc = plan.view.w / svg.clientWidth, p0 = svgPoint(e);
+      const i = plan.mpts.findIndex(q => Math.hypot(q.x - p0.x, q.y - p0.y) / sc < 22); if (i >= 0) dragPt = i;
+    }
     start = { cx: e.clientX, cy: e.clientY, vx: plan.view.x, vy: plan.view.y, p: svgPoint(e), mark: mid, room: rl ? rl.dataset.room : null };
   });
   document.addEventListener('pointermove', e => {
@@ -1392,6 +1421,8 @@ function setupPlanInput() {
     if (!start) return;
     if (Math.hypot(e.clientX - start.cx, e.clientY - start.cy) > 5) moved = true;
     if (!moved) return;
+    if (dragPt !== null) { const p = svgPoint(e); plan.mpts[dragPt] = { x: p.x, y: p.y }; drawPlan(); return; }
+    if (plan.tool === 'erase') { const p = svgPoint(e), a = start.p; plan.eraseTmp = { x: Math.min(a.x, p.x), y: Math.min(a.y, p.y), w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) }; drawPlan(); return; }
     if (dragRoom) { const p = svgPoint(e); dragRoom.x = p.x; dragRoom.y = p.y; const g = svg.querySelector(`[data-room="${dragRoom.id}"]`); if (g) g.setAttribute('transform', `translate(${p.x} ${p.y})`); return; }
     if (dragMark) { const p = svgPoint(e); dragMark.x = p.x; dragMark.y = p.y; const g = svg.querySelector(`[data-mark="${dragMark.id}"],[data-furn="${dragMark.id}"]`); if (g) g.setAttribute('transform', g.getAttribute('transform').replace(/translate\([^)]*\)/, `translate(${p.x} ${p.y})`)); return; }
     const scale = plan.view.w / svg.clientWidth;
@@ -1404,6 +1435,14 @@ function setupPlanInput() {
     if (pinch) { if (pointers.size < 2) pinch = null; start = null; return; }
     if (!start) return;
     const f = floors.find(x => x.id === plan.floorId); const st = start; start = null;
+    if (dragPt !== null) { dragPt = null; if (moved) { scaleHint(); return; } }
+    if (plan.tool === 'erase') {
+      const r = plan.eraseTmp; plan.eraseTmp = null;
+      if (moved && r && r.w > 3 && r.h > 3) { f.erase = [...(f.erase || []), r]; await put('floors', f); return drawPlan(); }
+      if (!moved) { const i = (f.erase || []).findIndex(q => st.p.x >= q.x && st.p.x <= q.x + q.w && st.p.y >= q.y && st.p.y <= q.y + q.h);
+        if (i >= 0) { f.erase.splice(i, 1); await put('floors', f); toast('Bereich wiederhergestellt'); } }
+      return drawPlan();
+    }
     if (dragRoom && moved) { await put('floors', f); dragRoom = null; return; }
     if (dragMark && moved) { dragMark.raum = nearestRoom(f, dragMark.x, dragMark.y) || dragMark.raum; await put('marks', dragMark); if (posItem && posItem.id === dragMark.id) showDistances(dragMark); dragMark = null; return; }
     dragRoom = null; dragMark = null;
@@ -1558,7 +1597,7 @@ function floorMenu() {
     <div class="field"><span class="flabel">Drehen</span><div style="display:flex;gap:8px;flex-wrap:wrap">
       <button type="button" class="btn sec small" data-rotate="-90">↺ 90° links</button><button type="button" class="btn sec small" data-rotate="90">↻ 90° rechts</button><button type="button" class="btn sec small" data-rotate="180">180°</button></div>
       <div class="hint" style="margin-top:4px">Gesetzte Symbole und Raumnamen drehen sich mit.</div></div>
-    <div class="field"><span class="flabel">Maßstab</span><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="font-size:14px">${ppm(f) ? `gesetzt (1 m = ${Math.round(ppm(f))} Bildpunkte)` : 'noch nicht gesetzt – nötig für Möbel, Messen und Abstände'}</span><button type="button" class="btn sec small" data-action="start-scale">${ppm(f) ? 'Neu setzen' : 'Maßstab setzen'}</button></div></div>
+    <div class="field"><span class="flabel">Maßstab</span><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="font-size:14px">${ppm(f) ? (f.scaleRef ? `Referenzstrecke ${String(f.scaleRef.m).replace('.', ',')} m` : 'gesetzt') : 'noch nicht gesetzt – nötig für Möbel, Messen und Abstände'}</span><button type="button" class="btn sec small" data-action="start-scale">${ppm(f) ? 'Ansehen / ändern' : 'Maßstab setzen'}</button></div></div>
     <div class="field"><label for="fe-size">Symbolgröße</label><input id="fe-size" type="range" min="0.5" max="2" step="0.1" value="${plan.symScale || 1}"></div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Quelle: ${esc(f.quelle || '')} · ${marks.filter(m => m.floorId === f.id && !isFurn(m)).length} Symbole · ${marks.filter(m => m.floorId === f.id && isFurn(m)).length} Möbel · ${(f.rooms || []).length} Räume</div>
     <div class="sheet-actions"><button type="button" class="btn danger" data-action="del-floor">Etage löschen</button>
@@ -1581,6 +1620,9 @@ async function rotateFloor(deg) {
     if (deg === 90) { nx = H - y; ny = x; } else if (deg === -90) { nx = y; ny = W - x; } else { nx = W - x; ny = H - y; }
     p.x = nx; p.y = ny; };
   (f.rooms || []).forEach(turn);
+  if (f.scaleRef) { turn(f.scaleRef.a); turn(f.scaleRef.b); }
+  (f.erase || []).forEach(r => { const p1 = { x: r.x, y: r.y }, p2 = { x: r.x + r.w, y: r.y + r.h }; turn(p1); turn(p2);
+    r.x = Math.min(p1.x, p2.x); r.y = Math.min(p1.y, p2.y); r.w = Math.abs(p2.x - p1.x); r.h = Math.abs(p2.y - p1.y); });
   for (const m of marks.filter(m => m.floorId === f.id)) { turn(m); if (isFurn(m)) m.rot = (((Number(m.rot) || 0) + deg) % 360 + 360) % 360; await put('marks', m); }
   f.width = cv.width; f.height = cv.height; await put('floors', f);
   Object.keys(plan.imgURL).filter(k => k.startsWith(f.id)).forEach(k => { URL.revokeObjectURL(plan.imgURL[k]); delete plan.imgURL[k]; });
@@ -1631,8 +1673,9 @@ const fmtLen = (px, f) => { const cm = px / ppm(f) * 100; return cm < 100 ? Math
 /* Bildpunkte der Etage für die Wanderkennung */
 const pixCache = {};
 async function floorPixels(f) {
-  const key = f.id + '|' + f.fileId + (plan.hideYellow ? 'c' : '');
+  const key = planKey(f);
   if (pixCache[key]) return pixCache[key];
+  Object.keys(pixCache).filter(k => k.startsWith(f.id + '|')).forEach(k => delete pixCache[k]);
   const url = await floorURL(f); if (!url) return null;
   const img = new Image(); img.src = url; await img.decode();
   const cv = document.createElement('canvas'); cv.width = f.width; cv.height = f.height;
@@ -1694,12 +1737,17 @@ function overlaySVG(f, k) {
   let o = '';
   const line = (a, b, col, label, dash) => `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${2.2 * k}" ${dash ? `stroke-dasharray="${6 * k} ${4 * k}"` : ''} stroke-linecap="round"/>`
     + (label ? `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 6 * k}" text-anchor="middle" font-size="${13 * k}" font-weight="700" font-family="Inter,sans-serif" fill="${col}" stroke="#fff" stroke-width="${3.5 * k}" paint-order="stroke">${label}</text>` : '');
-  const dot = (p, col) => `<circle cx="${p.x}" cy="${p.y}" r="${5 * k}" fill="${col}" stroke="#fff" stroke-width="${1.5 * k}"/>`;
+  const pr = plan.view ? plan.view.w / Math.max(1, ($('#planWrap') || {}).clientWidth || 800) : k;   // Punkte immer gut sichtbar
+  const dot = (p, col) => `<circle cx="${p.x}" cy="${p.y}" r="${7 * pr}" fill="${col}" stroke="#fff" stroke-width="${2 * pr}"/><circle cx="${p.x}" cy="${p.y}" r="${1.2 * pr}" fill="#fff"/>`;
   const col = plan.tool === 'scale' ? '#B4541C' : '#C0392B';
   if (plan.mpts.length) {
     const [a, b] = plan.mpts; o += dot(a, col);
-    if (b) o += line(a, b, col, plan.tool === 'measure' && ppm(f) ? fmtLen(Math.hypot(b.x - a.x, b.y - a.y), f) : '') + dot(b, col);
+    const lbl = plan.tool === 'measure' && ppm(f) ? fmtLen(Math.hypot(b.x - a.x, b.y - a.y), f)
+      : plan.tool === 'scale' && f.scaleRef && Math.hypot(f.scaleRef.a.x - a.x, f.scaleRef.a.y - a.y) < 1 && b && Math.hypot(f.scaleRef.b.x - b.x, f.scaleRef.b.y - b.y) < 1 ? String(f.scaleRef.m).replace('.', ',') + ' m (Maßstab)' : '';
+    if (b) o += line(a, b, col, lbl) + dot(b, col);
   }
+  if (plan.tool === 'erase') { (f.erase || []).forEach(r => { o += `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="rgba(58,101,154,.06)" stroke="#3A659A" stroke-width="${1.5 * k}" stroke-dasharray="${5 * k} ${4 * k}"/>`; });
+    if (plan.eraseTmp) { const r = plan.eraseTmp; o += `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="rgba(255,255,255,.7)" stroke="#C0392B" stroke-width="${1.5 * k}"/>`; } }
   if (plan.rays) for (const r of Object.values(plan.rays.d)) if (r && r.px > 0.5) o += line(r.from, r.wall, '#C0392B', fmtLen(r.px, f), true);
   return o;
 }
@@ -1713,31 +1761,52 @@ function furnSVG(m, f, interactive) {
     <text x="0" y="${fs * 0.35}" text-anchor="middle" font-size="${fs}" font-family="Inter,sans-serif" fill="#3B424C">${esc(m.name || '')}</text></g>`;
 }
 
-/* Tippen mit Werkzeug Messen / Maßstab */
+/* Messen und Maßstab: Punkte antippen, Punkte lassen sich ziehen */
+function scaleHint() {
+  const h = $('.plan-hint'); if (!h) return;
+  const f = floors.find(x => x.id === plan.floorId), n = plan.mpts.length;
+  if (plan.tool === 'measure') {
+    h.innerHTML = n < 2 ? (n ? 'Zweiten Punkt antippen.' : 'Messen: zwei Punkte antippen. Die Punkte lassen sich danach ziehen.')
+      : `Abstand: <b>${fmtLen(Math.hypot(plan.mpts[1].x - plan.mpts[0].x, plan.mpts[1].y - plan.mpts[0].y), f)}</b> · Punkte ziehen zum Anpassen, woanders tippen für eine neue Messung. <button class="linkbtn" data-action="start-scale">Maßstab ansehen/ändern</button>`;
+    return;
+  }
+  h.innerHTML = n < 2 ? `<b>Maßstab setzen:</b> ${n ? 'jetzt das Ende der Strecke antippen.' : 'Anfang einer Strecke antippen, deren Länge du kennst – am besten eine lange, bemaßte Wand. Vorher hineinzoomen hilft.'}`
+    : `Rote Punkte bei Bedarf genau auf Anfang und Ende ziehen, dann <button class="btn small" data-action="scale-enter">Länge eingeben</button> · <button class="linkbtn" data-action="scale-reset">neu beginnen</button>${ppm(f) ? ' · <button class="linkbtn" data-action="scale-done">schließen</button>' : ''}`;
+}
 async function measureTap(p) {
-  const f = floors.find(x => x.id === plan.floorId);
+  if (plan.tool === 'scale' && plan.mpts.length >= 2) return;           // beim Maßstab: Punkte ziehen statt neu tippen
   if (plan.mpts.length >= 2) plan.mpts = [];
-  plan.mpts.push({ x: p.x, y: p.y }); drawPlan();
-  const hint = $('.plan-hint');
-  if (plan.mpts.length === 1) { if (hint) hint.textContent = plan.tool === 'scale' ? 'Jetzt den zweiten Punkt antippen.' : 'Zweiten Punkt antippen.'; return; }
+  plan.mpts.push({ x: p.x, y: p.y }); drawPlan(); scaleHint();
+}
+function scaleEnter() {
+  const f = floors.find(x => x.id === plan.floorId); if (plan.mpts.length < 2) return;
   const [a, b] = plan.mpts, dpx = Math.hypot(b.x - a.x, b.y - a.y);
-  if (plan.tool === 'measure') { if (hint) hint.textContent = `Abstand: ${fmtLen(dpx, f)} – erneut tippen für eine neue Messung.`; return; }
+  if (dpx < 0.04 * f.width) { toast('Die Punkte liegen zu dicht beieinander – bitte eine längere Strecke wählen.'); return; }
+  const same = f.scaleRef && Math.hypot(f.scaleRef.a.x - a.x, f.scaleRef.a.y - a.y) < 1 && Math.hypot(f.scaleRef.b.x - b.x, f.scaleRef.b.y - b.y) < 1;
   openSheet(`<h2>Maßstab setzen</h2><form id="scaleForm">
-    <div class="field"><label for="sc-len">Wie lang ist die markierte Strecke in Wirklichkeit?</label>
-      <div style="display:flex;gap:8px;align-items:center"><input id="sc-len" inputmode="decimal" placeholder="z. B. 4,20" style="flex:1;min-width:0" required> <span>m</span></div>
-      <div class="hint" style="margin-top:4px">Am besten eine lange, bemaßte Wand oder Strecke aus dem Plan – je länger, desto genauer.</div></div>
-    <div class="sheet-actions"><span></span><div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="scale-cancel">Abbrechen</button><button class="btn" type="submit">Speichern</button></div></div></form>`, true);
+    <div class="field"><label for="sc-len">Wie lang ist die rot markierte Strecke in Wirklichkeit?</label>
+      <div style="display:flex;gap:8px;align-items:center"><input id="sc-len" inputmode="decimal" placeholder="z. B. 4,30" style="flex:1;min-width:0" required value="${f.scaleRef && same ? String(f.scaleRef.m).replace('.', ',') : ''}"> <span>m</span></div>
+      <div class="hint" style="margin-top:4px">In Metern, z. B. 4,30 für die Maßangabe „4.30“ im Plan.</div></div>
+    <div class="sheet-actions"><span></span><div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="close">Zurück</button><button class="btn" type="submit">Speichern</button></div></div></form>`, true);
   setTimeout(() => $('#sc-len').focus(), 50);
   $('#scaleForm').addEventListener('submit', async e => {
-    e.preventDefault(); const m = parseEuro($('#sc-len').value); if (!m || m <= 0) { toast('Bitte eine Länge in Metern eingeben'); return; }
-    f.pxPerM = dpx / m; await put('floors', f); plan.mpts = []; plan.tool = 'measure'; closeSheet(); await viewGrundriss();
-    toast(`Maßstab gespeichert: 1 m = ${Math.round(f.pxPerM)} Bildpunkte`);
+    e.preventDefault(); const m = parseEuro($('#sc-len').value);
+    if (!m || m <= 0) { toast('Bitte eine Länge in Metern eingeben'); return; }
+    if (m > 60 && !confirm(`${m} m ist sehr lang für eine Strecke im Grundriss. Wirklich speichern? (Zentimeter bitte als Meter eingeben, z. B. 4,30)`)) return;
+    f.pxPerM = dpx / m; f.scaleRef = { a: { ...a }, b: { ...b }, m }; await put('floors', f);
+    plan.mpts = []; plan.tool = plan.layer === 'moebel' ? 'symbol' : 'pan'; closeSheet(); await viewGrundriss();
+    toast(`Maßstab gespeichert – Strecke ${String(m).replace('.', ',')} m. Ansehen/ändern unter 📏 oder ⋯`);
   });
+}
+function startScale() {
+  const f = floors.find(x => x.id === plan.floorId);
+  plan.tool = 'scale'; plan.mpts = f && f.scaleRef ? [{ ...f.scaleRef.a }, { ...f.scaleRef.b }] : [];
+  viewGrundriss();
 }
 function needScale() {
   const f = floors.find(x => x.id === plan.floorId);
   if (ppm(f)) return false;
-  plan.tool = 'scale'; plan.mpts = []; viewGrundriss(); toast('Zuerst den Maßstab setzen: zwei Punkte mit bekanntem Abstand antippen');
+  startScale(); toast('Möbel brauchen den Maßstab: zuerst eine Strecke mit bekannter Länge antippen');
   return true;
 }
 
@@ -1748,7 +1817,7 @@ function focusOnPlan(m) {
   const r = wrap.getBoundingClientRect(), sh = $('#sheet').getBoundingClientRect(), wide = window.innerWidth >= 900;
   const visH = wide ? r.height : Math.max(120, Math.min(r.bottom, sh.top) - r.top), visW = wide ? Math.max(200, Math.min(r.right, sh.left) - r.left) : r.width;
   const f = floors.find(x => x.id === m.floorId), target = ppm(f) * 7 * r.width / visW;   // etwa 7 m sichtbar
-  if (ppm(f) && plan.view.w > target * 1.4) plan.view.w = target;
+  if (ppm(f) && plan.view.w > target * 1.4) plan.view.w = Math.max(target, f.width / 12);
   const scale = plan.view.w / r.width;
   plan.view.x = m.x - (visW / 2) * scale; plan.view.y = m.y - (visH / 2) * scale;
   svg.setAttribute('viewBox', `${plan.view.x} ${plan.view.y} ${plan.view.w} ${plan.view.w * r.height / r.width}`);
@@ -2668,8 +2737,9 @@ function viewAnleitung() {
     <li><b>Raumnamen verschieben:</b> Im Modus „Raum benennen“ (oder „Setzen“) den Namen einfach ziehen; antippen zum Umbenennen oder Entfernen.</li>
     <li><b>Plan drucken:</b> druckt die gewählte Etage mit allen Symbolen der gewählten Ebene und einer Legende.</li>
     <li><b>Liste:</b> alle Symbole je Etage und Raum mit Anzahl, Höhe und Notiz – getrennt nach Ebene, z. B. für Elektriker und Installateur.</li>
-    <li><b>Maßstab setzen</b> (einmal je Etage): 📏 antippen, dann Anfang und Ende einer Strecke antippen, deren Länge du kennst – am besten eine lange bemaßte Wand – und die Länge in Metern eingeben. Ändern geht unter ⋯. Ab dann kennt die App echte Maße.</li>
-    <li><b>Messen:</b> 📏 Messen, zwei Punkte antippen – der Abstand steht oben.</li>
+    <li><b>Maßstab setzen</b> (einmal je Etage, nötig für Möbel, Messen und Abstände): 📏 antippen, Anfang und Ende einer Strecke antippen, deren Länge du kennst – am besten eine lange bemaßte Wand, vorher hineinzoomen. Die roten Punkte lassen sich noch genau hinziehen. Dann „Länge eingeben“ und die Länge in <b>Metern</b> eintragen (z. B. 4,30). Die Referenzstrecke bleibt gespeichert: unter ⋯ → Maßstab „Ansehen / ändern“ siehst du sie wieder und kannst Punkte oder Länge korrigieren.</li>
+    <li><b>Messen:</b> 📏 Messen, zwei Punkte antippen – der Abstand steht oben. Die Punkte lassen sich ziehen; woanders tippen startet eine neue Messung.</li>
+    <li><b>Eingezeichnete Möbel ausblenden:</b> „Grau ausblenden“ macht graue Flächen im Plan weiß (z. B. Tische, Sofas, Küchenzeilen der Architektin). Übrig gebliebene Umrisse entfernst du mit <b>⌫ Radieren</b>: Rahmen darum ziehen. Einen Radier-Rahmen antippen stellt den Bereich wieder her – am Original-Plan ändert sich nichts.</li>
     <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
     <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
     <li>Während ein Symbol oder Möbel bearbeitet wird, bleibt der Plan sichtbar: am Laptop rechts daneben, am Handy oben.</li></ul>
@@ -2712,7 +2782,7 @@ document.addEventListener('click', async e => {
   if (el.dataset.floor) { plan.floorId = el.dataset.floor; plan.view = null; return viewGrundriss(); }
   if (el.dataset.tool) { plan.mpts = [];
     if (el.dataset.tool === 'symbol') return plan.layer === 'moebel' ? furnPicker() : symbolPicker();
-    if (el.dataset.tool === 'measure') { const f0 = floors.find(x => x.id === plan.floorId); plan.tool = ppm(f0) ? 'measure' : 'scale'; return viewGrundriss(); }
+    if (el.dataset.tool === 'measure') { const f0 = floors.find(x => x.id === plan.floorId); if (!ppm(f0)) return startScale(); plan.tool = 'measure'; return viewGrundriss(); }
     plan.tool = el.dataset.tool; return viewGrundriss(); }
   if (el.dataset.zoom) { if (el.dataset.zoom === 'fit') { plan.view = null; return drawPlan(); } return zoomPlan(1 / Number(el.dataset.zoom)); }
   if (el.dataset.syncChoice) return applySyncChoice(el.dataset.syncChoice);
@@ -2800,8 +2870,10 @@ document.addEventListener('click', async e => {
     case 'new-floor': return pickPlanFile();
     case 'save-floor': return saveFloor();
     case 'edit-floor': return floorMenu();
-    case 'start-scale': { closeSheet(); plan.tool = 'scale'; plan.mpts = []; return viewGrundriss(); }
-    case 'scale-cancel': { plan.mpts = []; closeSheet(); return drawPlan(); }
+    case 'start-scale': { closeSheet(); return startScale(); }
+    case 'scale-enter': return scaleEnter();
+    case 'scale-reset': { plan.mpts = []; drawPlan(); return scaleHint(); }
+    case 'scale-done': { plan.mpts = []; plan.tool = 'pan'; return viewGrundriss(); }
     case 'del-floor': return deleteFloor();
     case 'plan-list': return planList();
     case 'plan-print': return printPlan();
