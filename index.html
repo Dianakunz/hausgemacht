@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.13.2 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.13.3 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.13.2';
+const APP_VERSION = '0.13.3';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1417,6 +1417,31 @@ function nearestRoom(f, x, y) {
   (f.rooms || []).forEach(r => { const d = (r.x - x) ** 2 + (r.y - y) ** 2; if (d < bd) { bd = d; best = r.name; } });
   return best;
 }
+// Schlauere Zuordnung: Linien im Plan zwischen Symbol und Raumschild (Wände) zählen als Umweg.
+// Jede gekreuzte dunkle Linie kostet so viel wie ca. 1,5 m Abstand; die letzten ~35 cm vor dem Raumschild (Beschriftung) zählen nicht.
+async function smartRoom(f, x, y) {
+  const rooms = f.rooms || []; if (rooms.length < 2) return nearestRoom(f, x, y);
+  let P = null; try { P = await floorPixels(f); } catch (e) { P = null; }
+  if (!P) return nearestRoom(f, x, y);
+  const unit = ppm(f) || f.width / 15, st = lightStart(P, f, x, y);
+  let best = '', bs = Infinity;
+  rooms.forEach(r => {
+    const L = Math.hypot(r.x - st.x, r.y - st.y), n = Math.ceil(L), skipEnd = Math.min(0.35 * unit, 0.4 * L); let cross = 0, dark = false;
+    for (let i = 1; i < n; i++) {
+      if (L - i < skipEnd) break;
+      const px = Math.round(st.x + (r.x - st.x) * i / n), py = Math.round(st.y + (r.y - st.y) * i / n), d = pxDark(P, px, py);
+      if (d && !dark) cross++; dark = d;
+    }
+    const score = Math.hypot(r.x - x, r.y - y) + cross * 1.5 * unit;
+    if (score < bs) { bs = score; best = r.name; }
+  });
+  return best;
+}
+async function reassignRooms(f) {
+  let n = 0;
+  for (const m of marks.filter(m => m.floorId === f.id)) { const r = await smartRoom(f, m.x, m.y); if (r && r !== m.raum) { m.raum = r; await put('marks', m); n++; } }
+  return n;
+}
 /* Maus/Touch: verschieben, zoomen, setzen, Symbole ziehen */
 // Nach Antippen auf dem Handy feuert der Browser noch einen „Klick“ an dieselbe Stelle –
 // der würde sonst im gerade geöffneten Formular landen (z. B. eine Auswahlliste öffnen).
@@ -1484,7 +1509,7 @@ function setupPlanInput() {
       return drawPlan();
     }
     if (dragRoom && moved) { await put('floors', f); dragRoom = null; return; }
-    if (dragMark && moved) { dragMark.raum = nearestRoom(f, dragMark.x, dragMark.y) || dragMark.raum; await put('marks', dragMark); if (posItem && posItem.id === dragMark.id) showDistances(dragMark); dragMark = null; return; }
+    if (dragMark && moved) { dragMark.raum = (await smartRoom(f, dragMark.x, dragMark.y)) || dragMark.raum; await put('marks', dragMark); if (posItem && posItem.id === dragMark.id) showDistances(dragMark); dragMark = null; return; }
     dragRoom = null; dragMark = null;
     if (moved) return;
     if (plan.tool === 'measure' || plan.tool === 'scale') return measureTap(st.p);
@@ -1494,7 +1519,7 @@ function setupPlanInput() {
     if (plan.tool === 'symbol' && plan.layer === 'moebel') { if (!needScale()) await placeFurn(f, st.p); return; }
     if (plan.tool === 'symbol') {
       const sy = symById(plan.symbol);
-      const m = { id: uid(), floorId: f.id, type: sy.id, x: st.p.x, y: st.p.y, raum: nearestRoom(f, st.p.x, st.p.y), hoehe: sy.h, eigen: !!sy.eigen, anzahl: 1, ...(plan.copyFrom && plan.copyFrom.type === sy.id ? plan.copyFrom.props : {}), variante: '', notiz: '', ebene: sy.ebene || 'elektro', erstellt: new Date().toISOString() };
+      const m = { id: uid(), floorId: f.id, type: sy.id, x: st.p.x, y: st.p.y, raum: await smartRoom(f, st.p.x, st.p.y), hoehe: sy.h, eigen: !!sy.eigen, anzahl: 1, ...(plan.copyFrom && plan.copyFrom.type === sy.id ? plan.copyFrom.props : {}), variante: '', notiz: '', ebene: sy.ebene || 'elektro', erstellt: new Date().toISOString() };
       await put('marks', m); marks.push(m); drawPlan(); $('.plan-hint').textContent = `${sy.name} gesetzt${m.raum ? ' · ' + m.raum : ''} – antippen zum Bearbeiten`;
     } else if (plan.tool === 'room') { guardGhost(e); roomForm(null, st.p); }
   };
@@ -1662,6 +1687,7 @@ function floorMenu() {
       <button type="button" class="btn sec small" data-rotate="-90">↺ 90° links</button><button type="button" class="btn sec small" data-rotate="90">↻ 90° rechts</button><button type="button" class="btn sec small" data-rotate="180">180°</button></div>
       <div class="hint" style="margin-top:4px">Gesetzte Symbole und Raumnamen drehen sich mit.</div></div>
     <div class="field"><span class="flabel">Maßstab</span><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="font-size:14px">${ppm(f) ? (f.scaleRef ? `Referenzstrecke ${String(f.scaleRef.m).replace('.', ',')} m` : 'gesetzt') : 'noch nicht gesetzt – nötig für Möbel, Messen und Abstände'}</span><button type="button" class="btn sec small" data-action="start-scale">${ppm(f) ? 'Ansehen / ändern' : 'Maßstab setzen'}</button></div></div>
+    <div class="field"><span class="flabel">Räume zuordnen</span><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="ks" style="margin:0;flex:1">Alle Symbole dieser Etage neu ihrem Raum zuordnen (berücksichtigt Wände im Plan).</span><button type="button" class="btn sec small" data-action="reassign">Neu zuordnen</button></div></div>
     <div class="field"><label for="fe-size">Symbolgröße</label><input id="fe-size" type="range" min="0.5" max="2" step="0.1" value="${plan.symScale || 1}"></div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Quelle: ${esc(f.quelle || '')} · ${marks.filter(m => m.floorId === f.id && !isFurn(m)).length} Symbole · ${marks.filter(m => m.floorId === f.id && isFurn(m)).length} Möbel · ${(f.rooms || []).length} Räume</div>
     <div class="sheet-actions"><button type="button" class="btn danger" data-action="del-floor">Etage löschen</button>
@@ -1945,7 +1971,7 @@ async function nudge(dx, dy) {
 }
 async function savePos(m) {
   const f = floors.find(x => x.id === m.floorId);
-  if (!isFurn(m)) m.raum = nearestRoom(f, m.x, m.y) || m.raum;
+  if (!isFurn(m)) m.raum = (await smartRoom(f, m.x, m.y)) || m.raum;
   await put('marks', m); await showDistances(m);
 }
 
@@ -2077,7 +2103,7 @@ function wallView(id) {
   el.addEventListener('pointerup', async () => { if (!drag) return; const o = drag; drag = null; if (o.x == null) return markForm(o.m.id);
     const xr = o.x / 100 * P + g.x0, dd = o.d * g.s;                     // zurück in Plan-Koordinaten
     o.m.x = w.a.x + g.R.x * xr + g.n.x * dd; o.m.y = w.a.y + g.R.y * xr + g.n.y * dd; o.m.hoehe = o.h;
-    o.m.raum = nearestRoom(f, o.m.x, o.m.y) || o.m.raum; await put('marks', o.m); drawPlan(); wallView(id); });
+    o.m.raum = (await smartRoom(f, o.m.x, o.m.y)) || o.m.raum; await put('marks', o.m); drawPlan(); wallView(id); });
 }
 
 /* ---------- Steckdosen-Empfehlung (DIN 18015-2 / RAL-RG 678, Ausgabe 2023) ---------- */
@@ -3021,6 +3047,7 @@ function viewAnleitung() {
     <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
     <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, runder Couch- oder Esstisch, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf rund/oval, L- oder U-Form umstellen (bei rund: Breite = Tiefe = Durchmesser). Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
     <li><b>Wandansicht:</b> ▯ Wandansicht wählen und Anfang und Ende einer Wand antippen (an der Raum-Innenseite). Die App zeigt die Wand von vorne: Steckdosen, Schalter und Anschlüsse in ihrer Höhe, Möbel als Blöcke mit ihrer Höhe davor. Symbole lassen sich dort ziehen – hoch/runter ändert die Höhe, seitlich die Position an der Wand. „Andere Seite“ dreht die Blickrichtung um; Name und Raumhöhe sind oben änderbar; Drucken geht auch. Gespeicherte Wände erscheinen oben in der Hinweiszeile zum erneuten Öffnen.</li>
+    <li><b>Raum-Zuordnung:</b> Beim Setzen oder Verschieben ordnet die App ein Symbol dem nächsten Raumschild zu, zu dem keine Wand im Weg ist (sie erkennt Linien im Plan). Bei offenen Übergängen ist das eine Schätzung – im Formular lässt sich der Raum ändern. Unter ⋯ → „Räume zuordnen“ ordnet die App alle Symbole einer Etage neu zu. Tipp: Raumschilder möglichst mittig in den Raum setzen.</li>
     <li><b>Steckdosen-Empfehlung:</b> Gib beim Raum (Raum antippen) die <b>Raumart</b> an – die App schlägt sie aus dem Namen vor –, bei Wohn-/Schlafzimmer die Fläche in m² (Grenze 20 bzw. 16 m²), beim Flur die Länge (Grenze 4 m) und bei Küche/Hausarbeitsraum die Länge der Arbeitsfläche. Für andere Räume (Bad, WC, Essen, Arbeitszimmer …) nennt die Richtlinie eine feste Zahl unabhängig von der Größe. Dann zeigt der Plan in der Ebene Elektro unter dem Raumnamen z. B. „! 6/11 Steckdosen“ (orange = noch zu wenig, grün ✓ = erreicht). Grundlage ist die Richtlinie RAL-RG 678 (2023): ★ Minimum nach DIN 18015-2, ★★ Standard, ★★★ Komfort – umschaltbar in der Liste. Gezählt werden Steckplätze allgemeiner Steckdosen (eine 2-fach zählt 2); Geräte mit eigenem Anschluss (Herd, Kühlschrank …) und Steckdosen direkt an TV-/Netzwerkanschlüssen kommen laut Richtlinie noch dazu. Bei zusammengelegten Bereichen (z. B. Wohnen + Essen) zieht die Richtlinie je Bereich eine Steckdose ab.</li>
     <li><b>Liste:</b> Am Ende jeder Ebene steht eine <b>Zusammenfassung</b> je Etage und gesamt – z. B. Steckplätze, Anzahl Steckdosen-Stellen, Geräte-Steckdosen, eigene Stromkreise, Schalter, LAN. Geräte wie Kühlschrank oder Mikrowelle zählen dort als Steckdose mit; in der Raumliste steht dazu „braucht 1 Steckdose“.</li>
     <li><b>Mehrfachsteckdose:</b> Steckdose antippen und bei „Anzahl / Fach“ 2- bis 6-fach wählen – im Plan steht die Zahl am Symbol, in der Liste z. B. „(4-fach)“. Gleiches geht bei Außensteckdose, LAN, TV und Schaltern.</li>
@@ -3171,6 +3198,8 @@ document.addEventListener('click', async e => {
     case 'save-floor': return saveFloor();
     case 'edit-floor': return floorMenu();
     case 'start-scale': { closeSheet(); return startScale(); }
+    case 'reassign': { const f0 = floors.find(x => x.id === plan.floorId); if (!await askConfirm('Alle Symbole dieser Etage neu ihrem Raum zuordnen? Von Hand geänderte Raum-Zuordnungen können sich dabei ändern.', 'Neu zuordnen')) return;
+      const n = await reassignRooms(f0); closeSheet(); drawPlan(); return toast(n ? `${n} Symbol(e) einem anderen Raum zugeordnet` : 'Alle Zuordnungen passen'); }
     case 'scale-enter': return scaleEnter();
     case 'measure-to-scale': { plan.tool = 'scale'; await viewGrundriss(); return scaleEnter(); }
     case 'scale-reset': { plan.mpts = []; drawPlan(); return scaleHint(); }
