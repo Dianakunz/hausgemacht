@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.12.1 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.12.2 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -329,7 +329,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.12.1';
+const APP_VERSION = '0.12.2';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1268,6 +1268,10 @@ const symById = id => SYMBOLS.find(s => s.id === id) || SYMBOLS[0];
 const EIGEN_BADGE = '<g transform="translate(9 -9)"><circle r="5.2" fill="#B4541C" stroke="#fff" stroke-width="1"/><text y="2.6" text-anchor="middle" font-size="7" font-weight="700" font-family="Inter,sans-serif" fill="#fff">S</text></g>';
 const EBENEN = { elektro: { name: 'Elektro', titel: 'Elektroplanung', farbe: '#2E5280', rand: '#3A659A' }, wasser: { name: 'Wasser', titel: 'Wasser & Sanitär', farbe: '#0B6E77', rand: '#138A94' } };
 const symEbene = id => symById(id).ebene || 'elektro';
+// Anschlüsse, die ein Gerät in der Ebene Wasser mitbringt (für Liste und Formular)
+const ANSCHL = { waschbecken: 'Kaltwasser, Warmwasser, Abfluss', wc: 'Kaltwasser (Spülkasten), Abfluss', dusche: 'Kaltwasser, Warmwasser, Abfluss (Rinne/Bodenablauf)',
+  wanne: 'Kaltwasser, Warmwasser, Abfluss', spuele: 'Kaltwasser, Warmwasser, Abfluss', gsm: 'Kaltwasser, Abfluss (+ Steckdose)', wm: 'Kaltwasser, Abfluss (+ Steckdose)',
+  trockner: 'ggf. Abfluss für Kondensat (+ Steckdose)', aussenhahn: 'Kaltwasser (frostsicher)' };
 function symbolSVG(id, n) {          // Symbol in einem 24er-Raster, zentriert auf 0,0
   const S = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
   const txt = t => `<text x="0" y="3.6" text-anchor="middle" font-size="${t.length > 2 ? 7 : 9}" font-weight="700" font-family="Inter,sans-serif" fill="currentColor" stroke="none">${t}</text>`;
@@ -1515,6 +1519,7 @@ function markForm(id) {
       <div class="field"><label for="m-h">Höhe (cm) <span class="hint">– über Fertigfußboden</span></label><input id="m-h" name="hoehe" type="number" inputmode="numeric" value="${m.hoehe ?? ''}" placeholder="${sy.h ? sy.h : 'Decke'}"></div>
     </div>
     ${(m.ebene || 'elektro') === 'elektro' ? `<label class="inline" style="margin-bottom:10px"><input type="checkbox" name="eigen" ${m.eigen ? 'checked' : ''}> eigener Stromkreis / eigene Sicherung <span class="hint">(im Plan mit <b style="color:#B4541C">S</b> markiert)</span></label>` : ''}
+    ${ANSCHL[m.type] ? `<div class="ks" style="margin:-4px 0 10px">Bringt mit: ${ANSCHL[m.type]} – die einzelnen Anschlüsse musst du nicht extra setzen.</div>` : ''}
     ${posBoxHTML(m, f)}
     <div class="field"><label for="m-notiz">Notiz</label><input id="m-notiz" name="notiz" value="${esc(m.notiz)}" placeholder="z. B. über Arbeitsplatte, für Kühlschrank, USB"></div>
     <div class="sheet-actions"><button type="button" class="btn danger" data-del-mark="${m.id}">Löschen</button>
@@ -2055,7 +2060,7 @@ function planList() {
       const byRoom = {}; fm.forEach(m => (byRoom[m.raum || 'Ohne Raum'] = byRoom[m.raum || 'Ohne Raum'] || []).push(m));
       rows.push(`<h3 style="margin:16px 0 6px">${esc(f.name)}</h3>`);
       Object.keys(byRoom).sort((a, b) => a === 'Ohne Raum' ? 1 : b === 'Ohne Raum' ? -1 : a.localeCompare(b, 'de')).forEach(r => {
-        const grp = {}; byRoom[r].forEach(m => { const key = m.type + '|' + (m.anzahl || 1) + '|' + (m.hoehe ?? '') + '|' + [m.eigen ? 'eigener Stromkreis' : '', m.notiz || ''].filter(Boolean).join(' · '); grp[key] = (grp[key] || 0) + 1; });
+        const grp = {}; byRoom[r].forEach(m => { const key = m.type + '|' + (m.anzahl || 1) + '|' + (m.hoehe ?? '') + '|' + [m.eigen ? 'eigener Stromkreis' : '', ANSCHL[m.type] ? 'Anschlüsse: ' + ANSCHL[m.type] : '', m.notiz || ''].filter(Boolean).join(' · '); grp[key] = (grp[key] || 0) + 1; });
         rows.push(`<table class="ptable"><thead><tr><th colspan="4">${esc(r)}</th></tr></thead><tbody>${Object.entries(grp).sort().map(([key, cnt]) => { const [t, a, h, n] = key.split('|'); const sy = symById(t);
           return `<tr><td style="width:36px">${symbolChip(t, 22)}</td><td>${cnt} × ${esc(sy.name)}${Number(a) > 1 ? ` (${a}-fach)` : ''}</td><td style="white-space:nowrap">${h ? h + ' cm' : ''}</td><td>${esc(n)}</td></tr>`; }).join('')}</tbody></table>`);
       });
@@ -2892,6 +2897,7 @@ function viewAnleitung() {
     <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
     <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, runder Couch- oder Esstisch, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf rund/oval, L- oder U-Form umstellen (bei rund: Breite = Tiefe = Durchmesser). Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
     <li><b>Wandansicht:</b> ▯ Wandansicht wählen und Anfang und Ende einer Wand antippen (an der Raum-Innenseite). Die App zeigt die Wand von vorne: Steckdosen, Schalter und Anschlüsse in ihrer Höhe, Möbel als Blöcke mit ihrer Höhe davor. Symbole lassen sich dort ziehen – hoch/runter ändert die Höhe, seitlich die Position an der Wand. „Andere Seite“ dreht die Blickrichtung um; Name und Raumhöhe sind oben änderbar; Drucken geht auch. Gespeicherte Wände erscheinen oben in der Hinweiszeile zum erneuten Öffnen.</li>
+    <li><b>Ebene Wasser:</b> Setze das <b>Gerät</b> (Waschbecken, WC, Dusche, Spüle, Waschmaschine …) – die nötigen Anschlüsse gehören automatisch dazu und stehen in der Liste (z. B. WC: Kaltwasser + Abfluss). Einzelne Symbole Kaltwasser/Warmwasser/Abfluss brauchst du nur, wo kein Gerät steht (z. B. vorbereiteter Anschluss für später) oder wenn ein Anschluss bewusst woanders sitzen soll. Die genauen Anschlusshöhen legt der Installateur passend zu Vorwand und Gerät fest.</li>
     <li><b>Küche:</b> Eigene Symbole für Herd/Kochfeld (400 V), Backofen, Dunstabzug, Mikrowelle/Dampfgarer und Kühlschrank; Spüle und Spülmaschine findest du in der Ebene Wasser. Bei Elektro-Symbolen gibt es den Haken <b>„eigener Stromkreis / eigene Sicherung“</b> – im Plan erscheint dann ein kleines orangefarbenes <b>S</b>, in der Liste steht „eigener Stromkreis“. Herd, Backofen und „Gerät mit eigenem Stromkreis“ haben ihn schon gesetzt. Als Möbel gibt es Spülenschrank, Herdschrank und Backofen-Hochschrank.</li>
     <li>Möbel haben eine <b>Höhe</b> (Vorlagen bringen typische Werte mit) – wichtig für die Wandansicht.</li>
     <li>Während ein Symbol oder Möbel bearbeitet wird, bleibt der Plan sichtbar: am Laptop rechts daneben, am Handy oben.</li></ul>
