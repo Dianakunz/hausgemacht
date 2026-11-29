@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.12.4 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.12.5 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -329,7 +329,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.12.4';
+const APP_VERSION = '0.12.5';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1292,7 +1292,8 @@ function symbolSVG(id, n) {          // Symbol in einem 24er-Raster, zentriert a
     aussen: `<path ${S} d="M-7 2a7 7 0 0 1 14 0"/><path ${S} d="M0 2v-9M-7 2h14"/><path fill="currentColor" d="M5 -8l2.5 3.5a2.5 2.5 0 1 1-5 0z"/>`,
     rollladen: `<path ${S} d="M-3 -2l3-4 3 4M-3 2l3 4 3-4"/>`
   };
-  return p[id] || txt('?');
+  const num = n > 1 && id !== 'steckdose' ? `<text x="7" y="-4" font-size="8" font-weight="700" font-family="Inter,sans-serif" fill="currentColor" stroke="none">${n}</text>` : '';
+  return (p[id] || txt('?')) + num;
 }
 const symbolChip = (id, size) => `<svg width="${size}" height="${size}" viewBox="-12 -12 24 24" aria-hidden="true" style="color:${EBENEN[symEbene(id)].farbe}">${symbolSVG(id, 1)}</svg>`;
 
@@ -1517,7 +1518,7 @@ function markForm(id) {
       <div class="field"><label for="m-raum">Raum</label><select id="m-raum" name="raum"><option value="">–</option>${rooms.map(r => `<option ${r === m.raum ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
     </div>
     <div class="grid2">
-      <div class="field" id="anzField"><label for="m-anz">Anzahl / Fach</label><select id="m-anz" name="anzahl">${[1, 2, 3, 4].map(n => `<option value="${n}" ${n === (m.anzahl || 1) ? 'selected' : ''}>${n === 1 ? 'einfach' : n + '-fach'}</option>`).join('')}</select></div>
+      <div class="field" id="anzField"><label for="m-anz">Anzahl / Fach</label><select id="m-anz" name="anzahl">${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}" ${n === (m.anzahl || 1) ? 'selected' : ''}>${n === 1 ? 'einfach' : n + '-fach'}</option>`).join('')}</select></div>
       <div class="field"><label for="m-h">Höhe (cm) <span class="hint">– über Fertigfußboden</span></label><input id="m-h" name="hoehe" type="number" inputmode="numeric" value="${m.hoehe ?? ''}" placeholder="${sy.h ? sy.h : 'Decke'}"></div>
     </div>
     ${(m.ebene || 'elektro') === 'elektro' ? `<label class="inline" style="margin-bottom:10px"><input type="checkbox" name="eigen" ${isEigen(m) ? 'checked' : ''}> eigener Stromkreis / eigene Sicherung <span class="hint">(im Plan mit <b style="color:#B4541C">S</b> markiert)</span></label>` : ''}
@@ -1528,7 +1529,7 @@ function markForm(id) {
       <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-copy-mark="${m.id}">Kopieren</button><button class="btn" type="submit">Speichern</button></div></div>
   </form>`, true);
   focusOnPlan(m); bindPosBox(m);
-  const syncAnz = () => { $('#anzField').style.visibility = ['steckdose', 'aussen', 'lan', 'schalter'].includes($('#m-type').value) ? '' : 'hidden'; };
+  const syncAnz = () => { $('#anzField').style.visibility = ['steckdose', 'aussen', 'lan', 'schalter', 'tv'].includes($('#m-type').value) ? '' : 'hidden'; };
   $('#m-type').addEventListener('change', syncAnz); syncAnz();
   $('#markForm').addEventListener('submit', async e => {
     e.preventDefault(); const fd = new FormData(e.target);
@@ -2899,6 +2900,7 @@ function viewAnleitung() {
     <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
     <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, runder Couch- oder Esstisch, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf rund/oval, L- oder U-Form umstellen (bei rund: Breite = Tiefe = Durchmesser). Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
     <li><b>Wandansicht:</b> ▯ Wandansicht wählen und Anfang und Ende einer Wand antippen (an der Raum-Innenseite). Die App zeigt die Wand von vorne: Steckdosen, Schalter und Anschlüsse in ihrer Höhe, Möbel als Blöcke mit ihrer Höhe davor. Symbole lassen sich dort ziehen – hoch/runter ändert die Höhe, seitlich die Position an der Wand. „Andere Seite“ dreht die Blickrichtung um; Name und Raumhöhe sind oben änderbar; Drucken geht auch. Gespeicherte Wände erscheinen oben in der Hinweiszeile zum erneuten Öffnen.</li>
+    <li><b>Mehrfachsteckdose:</b> Steckdose antippen und bei „Anzahl / Fach“ 2- bis 6-fach wählen – im Plan steht die Zahl am Symbol, in der Liste z. B. „(4-fach)“. Die App merkt sich die letzte Auswahl für die nächste Steckdose. Gleiches geht bei Außensteckdose, LAN, TV und Schaltern.</li>
     <li><b>Ebene Wasser:</b> Setze das <b>Gerät</b> (Waschbecken, WC, Dusche, Spüle, Waschmaschine …) – die nötigen Anschlüsse gehören automatisch dazu und stehen in der Liste (z. B. WC: Kaltwasser + Abfluss). Einzelne Symbole Kaltwasser/Warmwasser/Abfluss brauchst du nur, wo kein Gerät steht (z. B. vorbereiteter Anschluss für später) oder wenn ein Anschluss bewusst woanders sitzen soll. Die genauen Anschlusshöhen legt der Installateur passend zu Vorwand und Gerät fest.</li>
     <li><b>Küche:</b> Eigene Symbole für Herd/Kochfeld (400 V), Backofen, Dunstabzug, Mikrowelle/Dampfgarer und Kühlschrank; Spüle und Spülmaschine findest du in der Ebene Wasser. Bei Elektro-Symbolen gibt es den Haken <b>„eigener Stromkreis / eigene Sicherung“</b> – im Plan erscheint dann ein kleines orangefarbenes <b>S</b>, in der Liste steht „eigener Stromkreis“. Herd, Backofen und „Gerät mit eigenem Stromkreis“ haben ihn schon gesetzt. Als Möbel gibt es Spülenschrank, Herdschrank und Backofen-Hochschrank.</li>
     <li>Möbel haben eine <b>Höhe</b> (Vorlagen bringen typische Werte mit) – wichtig für die Wandansicht.</li>
