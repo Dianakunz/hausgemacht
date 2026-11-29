@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.11.5 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.11.6 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -324,7 +324,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.11.5';
+const APP_VERSION = '0.11.6';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1335,7 +1335,7 @@ async function viewGrundriss() {
       ${plan.layer === 'moebel' ? `<button class="tool ${plan.tool === 'symbol' ? 'on' : ''}" data-tool="symbol">▭ Setzen: ${esc(plan.furn)} ▾</button>`
         : `<button class="tool ${plan.tool === 'symbol' ? 'on' : ''}" data-tool="symbol">${symbolChip(plan.symbol, 20)} Setzen: ${esc(symById(plan.symbol).name)} ▾</button>`}
       <button class="tool ${plan.tool === 'room' ? 'on' : ''}" data-tool="room">Raum benennen</button>
-      <button class="tool ${plan.tool === 'measure' || plan.tool === 'scale' ? 'on' : ''}" data-tool="measure">📏 ${ppm(f) ? 'Messen' : 'Maßstab'}</button>
+      <button class="tool ${plan.tool === 'measure' || plan.tool === 'scale' ? 'on' : ''}" data-tool="measure">📏 Maßstab</button>
       <label class="tool"><input type="checkbox" id="hideY" ${plan.hideYellow ? 'checked' : ''}> Gelb ausblenden</label>
       <label class="tool"><input type="checkbox" id="hideG" ${f.hideGrey ? 'checked' : ''}> Grau ausblenden</label>
       <button class="tool ${plan.tool === 'erase' ? 'on' : ''}" data-tool="erase" title="Bereiche im Plan wegradieren, z. B. eingezeichnete Möbel">⌫ Radieren</button>
@@ -1436,7 +1436,7 @@ function setupPlanInput() {
     if (pinch) { if (pointers.size < 2) pinch = null; start = null; return; }
     if (!start) return;
     const f = floors.find(x => x.id === plan.floorId); const st = start; start = null;
-    if (dragPt !== null) { dragPt = null; if (moved) { scaleHint(); return; } }
+    if (dragPt !== null) { dragPt = null; if (moved) { scaleHint(); if (plan.tool === 'scale') scaleEnter(true); return; } }
     if (plan.tool === 'erase' && !st.mark && !(dragMark && moved)) {
       const r = plan.eraseTmp; plan.eraseTmp = null;
       if (moved && r && r.w > 3 && r.h > 3) { f.erase = [...(f.erase || []), r]; await put('floors', f); return drawPlan(); }
@@ -1784,22 +1784,27 @@ function scaleHint() {
         Stimmt der Wert nicht? <button class="btn small" data-action="measure-to-scale">Richtige Länge eintragen</button>`;
     return;
   }
-  h.innerHTML = n < 2 ? `<b>Maßstab setzen:</b> ${n ? 'jetzt das Ende der Strecke antippen.' : 'Anfang einer Strecke antippen, deren Länge du kennst – am besten eine lange, bemaßte Wand. Vorher hineinzoomen hilft.'}`
-    : `Rote Punkte bei Bedarf genau auf Anfang und Ende ziehen, dann <button class="btn small" data-action="scale-enter">Länge eingeben</button> · <button class="linkbtn" data-action="scale-reset">neu beginnen</button>${ppm(f) ? ' · <button class="linkbtn" data-action="scale-done">schließen</button>' : ''}`;
+  const ref = f.scaleRef && n === 2 && Math.hypot(f.scaleRef.a.x - plan.mpts[0].x, f.scaleRef.a.y - plan.mpts[0].y) < 1 && Math.hypot(f.scaleRef.b.x - plan.mpts[1].x, f.scaleRef.b.y - plan.mpts[1].y) < 1;
+  const L = (act, t) => `<button class="linkbtn" data-action="${act}">${t}</button>`;
+  h.innerHTML = n === 0 ? '<b>Maßstab setzen:</b> Anfang einer Strecke antippen, deren Länge du kennst – am besten eine lange Maßlinie. Vorher hineinzoomen hilft.'
+    : n === 1 ? '<b>Maßstab setzen:</b> jetzt das Ende der Strecke antippen.'
+    : ref ? `<b>Maßstab dieser Etage: ${String(f.scaleRef.m).replace('.', ',')} m</b> (orange Strecke). Punkte ziehen zum Korrigieren · ${L('scale-enter', 'Länge ändern')} · ${L('scale-reset', 'neue Strecke')} · ${L('scale-done', 'schließen')}`
+    : `Punkte bei Bedarf genau hinziehen · ${L('scale-enter', 'Länge eingeben')} · ${L('scale-reset', 'neu beginnen')}${ppm(f) ? ' · ' + L('scale-done', 'abbrechen') : ''}`;
 }
 async function measureTap(p) {
   if (plan.tool === 'scale' && plan.mpts.length >= 2) return;           // beim Maßstab: Punkte ziehen statt neu tippen
   if (plan.mpts.length >= 2) plan.mpts = [];
   plan.mpts.push({ x: p.x, y: p.y }); drawPlan(); scaleHint();
+  if (plan.tool === 'scale' && plan.mpts.length === 2) scaleEnter();
 }
-function scaleEnter() {
+function scaleEnter(keep) {
   const f = floors.find(x => x.id === plan.floorId); if (plan.mpts.length < 2) return;
   const [a, b] = plan.mpts, dpx = Math.hypot(b.x - a.x, b.y - a.y);
-  if (dpx < 0.04 * f.width) { toast('Die Punkte liegen zu dicht beieinander – bitte eine längere Strecke wählen.'); return; }
+  if (dpx < 0.04 * f.width) { toast('Die Punkte liegen zu dicht beieinander – bitte eine längere Strecke wählen.'); plan.mpts = []; drawPlan(); scaleHint(); return; }
   const same = f.scaleRef && Math.hypot(f.scaleRef.a.x - a.x, f.scaleRef.a.y - a.y) < 1 && Math.hypot(f.scaleRef.b.x - b.x, f.scaleRef.b.y - b.y) < 1;
   openSheet(`<h2>Maßstab setzen</h2><form id="scaleForm">
-    <div class="field"><label for="sc-len">Wie lang ist die rot markierte Strecke in Wirklichkeit?</label>
-      <div style="display:flex;gap:8px;align-items:center"><input id="sc-len" inputmode="decimal" placeholder="z. B. 4,30" style="flex:1;min-width:0" required value="${f.scaleRef && same ? String(f.scaleRef.m).replace('.', ',') : ''}"> <span>m</span></div>
+    <div class="field"><label for="sc-len">Wie lang ist die markierte Strecke in Wirklichkeit?</label>
+      <div style="display:flex;gap:8px;align-items:center"><input id="sc-len" inputmode="decimal" placeholder="z. B. 4,30" style="flex:1;min-width:0" required value="${f.scaleRef && (same || keep) ? String(f.scaleRef.m).replace('.', ',') : ''}"> <span>m</span></div>
       <div class="hint" style="margin-top:4px">In Metern, z. B. 4,30 für die Maßangabe „4.30“ im Plan.</div></div>
     <div class="sheet-actions"><span></span><div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="close">Zurück</button><button class="btn" type="submit">Speichern</button></div></div></form>`, true);
   setTimeout(() => $('#sc-len').focus(), 50);
@@ -2756,8 +2761,8 @@ function viewAnleitung() {
     <li><b>Raumnamen verschieben:</b> Im Modus „Raum benennen“ (oder „Setzen“) den Namen einfach ziehen; antippen zum Umbenennen oder Entfernen.</li>
     <li><b>Plan drucken:</b> druckt die gewählte Etage mit allen Symbolen der gewählten Ebene und einer Legende.</li>
     <li><b>Liste:</b> alle Symbole je Etage und Raum mit Anzahl, Höhe und Notiz – getrennt nach Ebene, z. B. für Elektriker und Installateur.</li>
-    <li><b>Maßstab setzen</b> (einmal je Etage, nötig für Möbel, Messen und Abstände): 📏 antippen, Anfang und Ende einer Strecke antippen, deren Länge du kennst – am besten eine lange bemaßte Wand, vorher hineinzoomen. Die roten Punkte lassen sich noch genau hinziehen. Dann „Länge eingeben“ und die Länge in <b>Metern</b> eintragen (z. B. 4,30). Die Referenzstrecke bleibt gespeichert: unter ⋯ → Maßstab „Ansehen / ändern“ siehst du sie wieder und kannst Punkte oder Länge korrigieren.</li>
-    <li><b>Messen:</b> 📏 Messen, zwei Punkte antippen – der Abstand steht oben. Die Punkte lassen sich ziehen; woanders tippen startet eine neue Messung.</li>
+    <li><b>Maßstab setzen</b> (einmal je Etage, nötig für Möbel, Messen und Abstände): 📏 Maßstab antippen, dann Anfang und Ende einer Strecke antippen, deren Länge du kennst – am besten eine lange Maßlinie, vorher hineinzoomen. Danach öffnet sich das Feld für die Länge in <b>Metern</b> (z. B. 7,41). Ist der Maßstab gesetzt, zeigt 📏 Maßstab die gespeicherte Strecke mit ihrer Länge; Punkte ziehen oder „Länge ändern“ korrigiert sie.</li>
+
     <li><b>Eingezeichnete Möbel ausblenden:</b> „Grau ausblenden“ macht graue Flächen im Plan weiß (z. B. Tische, Sofas, Küchenzeilen der Architektin). Übrig gebliebene Umrisse entfernst du mit <b>⌫ Radieren</b>: Rahmen darum ziehen. Mit „Fertig“ verlässt du das Radieren; die Bereiche bleiben dann fest weiß. Nur im Radier-Modus kannst du einen Rahmen antippen und (nach Rückfrage) wiederherstellen – am Original-Plan ändert sich nichts.</li>
     <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
     <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf L- oder U-Form umstellen. Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
@@ -2801,7 +2806,7 @@ document.addEventListener('click', async e => {
   if (el.dataset.floor) { plan.floorId = el.dataset.floor; plan.view = null; return viewGrundriss(); }
   if (el.dataset.tool) { plan.mpts = [];
     if (el.dataset.tool === 'symbol') return plan.layer === 'moebel' ? furnPicker() : symbolPicker();
-    if (el.dataset.tool === 'measure') { const f0 = floors.find(x => x.id === plan.floorId); if (!ppm(f0)) return startScale(); plan.tool = 'measure'; return viewGrundriss(); }
+    if (el.dataset.tool === 'measure') return startScale();
     plan.tool = el.dataset.tool; return viewGrundriss(); }
   if (el.dataset.zoom) { if (el.dataset.zoom === 'fit') { plan.view = null; return drawPlan(); } return zoomPlan(1 / Number(el.dataset.zoom)); }
   if (el.dataset.syncChoice) return applySyncChoice(el.dataset.syncChoice);
