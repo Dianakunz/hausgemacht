@@ -9,13 +9,13 @@ Projektzentrale für Hausumbau und Eigenleistung – als Web-App für Handy und 
 - Wünsche (mit Priorität und Umsetzungsstand, per Tipp zur Aufgabe) und eine Checkliste mit Tipps zu Reihenfolge, Förderung, Technik und Versicherung
 - Abgleich zwischen Geräten über ein privates GitHub-Repository
 - Kontakte mit Telefon, E-Mail, Adresse und allen verknüpften Aufgaben
-- Grundriss: Pläne als PDF oder Bild hinterlegen (Etagen ausschneiden, Gelb ausblenden), Räume benennen, Elektro- und Wasser-Symbole setzen, Liste je Raum zum Drucken
+- Grundriss: Pläne als PDF oder Bild hinterlegen (Etagen ausschneiden, Gelb ausblenden), Räume benennen, Elektro- und Wasser-Symbole setzen, Maßstab setzen und messen, Abstände zur Wand in cm, Möbel in echter Größe stellen und drehen, Liste je Raum und Plan zum Drucken
 - Dokumente und Fotos: Pläne, Angebote, Nachweise ablegen, Fotos direkt aufnehmen (werden automatisch verkleinert), an Aufgaben anhängen, teilen
 - Import aus einer Excel-Datei (.xlsx): Aufgaben, Kontakte, Zeitplan, Meilensteine, Kostenschätzung, Wünsche, Tipps – Bereiche einzeln wählbar – die Datei wird nur auf dem Gerät gelesen
 - Sicherung und Wiederherstellung als Datei
 
 **Datenschutz:** Die App ist ein leeres Gerüst. Alle Daten bleiben im Browser auf dem eigenen Gerät. Nur wer den Abgleich einrichtet, speichert sie zusätzlich in einem eigenen privaten GitHub-Repository. Dieses Repository enthält keine Projektdaten.
 
-Geplant: Wände nachzeichnen, Ebene Heizung, Möbel.
+Geplant: Ebene Heizung, Förderung.
 
 Verwendet [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0, Ordner `lib/`) zum Anzeigen von PDF-Plänen.

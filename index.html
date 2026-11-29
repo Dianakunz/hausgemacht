@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.10.2 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.11.0 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -247,6 +247,18 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .sheet-bg.open{display:flex}
 .sheet{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
 @media (min-width:900px){.sheet-bg{align-items:center}.sheet{border-radius:16px}}
+/* Formulare am Plan: Plan bleibt sichtbar und bedienbar */
+.sheet-bg.side{background:transparent;pointer-events:none}
+.sheet-bg.side .sheet{pointer-events:auto;max-height:52vh;box-shadow:0 -6px 24px rgba(20,23,28,.18)}
+@media (min-width:900px){.sheet-bg.side{align-items:stretch;justify-content:flex-end}.sheet-bg.side .sheet{max-width:380px;max-height:none;border-radius:0;box-shadow:-6px 0 24px rgba(20,23,28,.14)}}
+.posgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-bottom:8px}
+.posin{display:flex;align-items:center;gap:6px;font-size:13px}.posin span:first-child{width:44px;color:var(--muted)}
+.posin input{width:100%;min-width:0;padding:6px 8px}
+.nudge{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.nudge button{width:38px;height:38px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:17px;cursor:pointer}
+.nudge select{width:auto;padding:6px 8px}
+.furn{pointer-events:none}
+@media (max-width:899px){body.sideopen .main{padding-bottom:60vh}}.furn.act{pointer-events:auto;cursor:move}
 .sheet h2{font-size:18px;margin:0 0 14px}
 .field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
 .field label,.flabel{font-size:13px;font-weight:600;color:var(--muted)}
@@ -312,7 +324,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.10.2';
+const APP_VERSION = '0.11.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -595,8 +607,9 @@ async function toggleTask(id) {
 }
 
 /* ---------- Formular Aufgabe ---------- */
-function openSheet(html) { $('#sheet').innerHTML = html; $('#sheetBg').classList.add('open'); document.body.style.overflow = 'hidden'; }
-function closeSheet() { $('#sheet').style.maxWidth = ''; $('#sheetBg').classList.remove('open'); document.body.style.overflow = ''; }
+function openSheet(html, side) { $('#sheet').innerHTML = html; $('#sheetBg').classList.toggle('side', !!side); document.body.classList.toggle('sideopen', !!side); $('#sheetBg').classList.add('open'); document.body.style.overflow = side ? '' : 'hidden'; }
+function closeSheet() { $('#sheet').style.maxWidth = ''; $('#sheetBg').classList.remove('open', 'side'); document.body.classList.remove('sideopen'); document.body.style.overflow = '';
+  if (typeof plan !== 'undefined' && (plan.rays || posItem)) { plan.rays = null; posItem = null; if ($('#planSvg')) drawPlan(); } }
 
 function taskForm(id) {
   const t = tasks.find(x => x.id === id) || { art: 'Aufgabe', status: 'offen', prio: '' };
@@ -1297,16 +1310,18 @@ async function viewGrundriss() {
   $('#view').innerHTML = `<div class="page-head"><div class="page-title">Grundriss</div><div style="display:flex;gap:8px"><button class="btn sec small" data-action="plan-print">Plan drucken</button><button class="btn sec small" data-action="plan-list">Liste</button></div></div>
     <div class="chips">${floors.map(x => `<button class="chip ${x.id === f.id ? 'on' : ''}" data-floor="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip" data-action="new-floor">+ Etage</button></div>
     <div class="plan-tools">
-      <span class="seg">${[['elektro','Elektro'],['wasser','Wasser'],['alle','Alle']].map(([k, l]) => `<button class="${plan.layer === k ? 'on' : ''}" data-layer="${k}">${l}</button>`).join('')}</span>
+      <span class="seg">${[['elektro','Elektro'],['wasser','Wasser'],['moebel','Möbel'],['alle','Alle']].map(([k, l]) => `<button class="${plan.layer === k ? 'on' : ''}" data-layer="${k}">${l}</button>`).join('')}</span>
       <button class="tool ${plan.tool === 'pan' ? 'on' : ''}" data-tool="pan" title="Ansehen und verschieben">✋ Ansehen</button>
-      <button class="tool ${plan.tool === 'symbol' ? 'on' : ''}" data-tool="symbol">${symbolChip(plan.symbol, 20)} Setzen: ${esc(symById(plan.symbol).name)} ▾</button>
+      ${plan.layer === 'moebel' ? `<button class="tool ${plan.tool === 'symbol' ? 'on' : ''}" data-tool="symbol">▭ Setzen: ${esc(plan.furn)} ▾</button>`
+        : `<button class="tool ${plan.tool === 'symbol' ? 'on' : ''}" data-tool="symbol">${symbolChip(plan.symbol, 20)} Setzen: ${esc(symById(plan.symbol).name)} ▾</button>`}
       <button class="tool ${plan.tool === 'room' ? 'on' : ''}" data-tool="room">Raum benennen</button>
+      <button class="tool ${plan.tool === 'measure' || plan.tool === 'scale' ? 'on' : ''}" data-tool="measure">📏 ${ppm(f) ? 'Messen' : 'Maßstab'}</button>
       <label class="tool"><input type="checkbox" id="hideY" ${plan.hideYellow ? 'checked' : ''}> Gelb ausblenden</label>
       <span style="flex:1"></span>
       <button class="tool" data-zoom="1.4" aria-label="Vergrößern">＋</button><button class="tool" data-zoom="0.7" aria-label="Verkleinern">－</button><button class="tool" data-zoom="fit">Ganz</button>
       <button class="tool" data-action="edit-floor" aria-label="Etage bearbeiten">⋯</button>
     </div>
-    <div class="plan-hint">${plan.tool === 'symbol' ? 'Tippe auf den Plan, um „' + esc(symById(plan.symbol).name) + '“ zu setzen. Symbole lassen sich ziehen; antippen zum Bearbeiten (Höhe, Löschen).' : plan.tool === 'room' ? 'Tippe in einen Raum, um ihn zu benennen. Raumnamen lassen sich ziehen; antippen zum Umbenennen. Symbole werden dem nächstgelegenen Raumnamen zugeordnet.' : 'Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen. Tippe auf ein Symbol, um Höhe, Raum oder Notiz zu ändern oder es zu löschen.'} · ${fm.length} ${fm.length === 1 ? 'Symbol' : 'Symbole'}</div>
+    <div class="plan-hint">${plan.tool === 'scale' ? 'Maßstab setzen: Tippe Anfang und Ende einer Strecke an, deren Länge du kennst (z. B. eine bemaßte Wand). Zoomen hilft beim genauen Treffen.' : plan.tool === 'measure' ? 'Messen: zwei Punkte antippen.' : plan.tool === 'symbol' && plan.layer === 'moebel' ? 'Tippe auf den Plan, um „' + esc(plan.furn) + '“ zu stellen. Möbel lassen sich ziehen; antippen zum Drehen, für Maße und Abstände.' : plan.tool === 'symbol' ? 'Tippe auf den Plan, um „' + esc(symById(plan.symbol).name) + '“ zu setzen. Symbole lassen sich ziehen; antippen zum Bearbeiten (Höhe, Löschen).' : plan.tool === 'room' ? 'Tippe in einen Raum, um ihn zu benennen. Raumnamen lassen sich ziehen; antippen zum Umbenennen. Symbole werden dem nächstgelegenen Raumnamen zugeordnet.' : 'Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen. Tippe auf ein Symbol, um Höhe, Raum oder Notiz zu ändern oder es zu löschen.'} · ${fm.length} ${fm.length === 1 ? 'Symbol' : 'Symbole'}</div>
     <div class="plan-wrap" id="planWrap"><svg id="planSvg" xmlns="http://www.w3.org/2000/svg"></svg></div>`;
   $('#hideY').addEventListener('change', e => { plan.hideYellow = e.target.checked; drawPlan(); });
   await drawPlan(true);
@@ -1323,11 +1338,14 @@ async function drawPlan(fitIfNew) {
   const v = plan.view; svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.w * ratio}`);
   const k = f.width / 1000;            // Symbolgröße relativ zum Plan
   const s = 32 * k * (plan.symScale || 1);
-  const fm = marks.filter(m => m.floorId === f.id).sort((a, b) => (plan.layer === 'alle' || (a.ebene || 'elektro') === plan.layer) - (plan.layer === 'alle' || (b.ebene || 'elektro') === plan.layer));
+  const fm = marks.filter(m => m.floorId === f.id && !isFurn(m)).sort((a, b) => (plan.layer === 'alle' || (a.ebene || 'elektro') === plan.layer) - (plan.layer === 'alle' || (b.ebene || 'elektro') === plan.layer));
+  const furn = ppm(f) ? marks.filter(m => m.floorId === f.id && isFurn(m)) : [];
   svg.innerHTML = `<image href="${url}" x="0" y="0" width="${f.width}" height="${f.height}"/>`
+    + `<g opacity="${plan.layer === 'moebel' || plan.layer === 'alle' ? 1 : 0.5}">${furn.map(m => furnSVG(m, f, plan.layer === 'moebel')).join('')}</g>`
     + (f.rooms || []).map(r => `<g class="roomlbl" data-room="${r.id}" transform="translate(${r.x} ${r.y})"><text text-anchor="middle" font-size="${16 * k}" font-weight="700" font-family="Inter,sans-serif" fill="#2E5280" stroke="#fff" stroke-width="${4 * k}" paint-order="stroke">${esc(r.name)}</text></g>`).join('')
-    + fm.map(m => { const eb = EBENEN[m.ebene || 'elektro'] || EBENEN.elektro; const dim = plan.layer !== 'alle' && (m.ebene || 'elektro') !== plan.layer;
-      return `<g class="mark${dim ? ' dim' : ''}" data-mark="${m.id}" transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe};cursor:pointer;opacity:${dim ? 0.22 : 1}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}</g>`; }).join('');
+    + fm.map(m => { const eb = EBENEN[m.ebene || 'elektro'] || EBENEN.elektro; const dim = plan.layer === 'moebel' || (plan.layer !== 'alle' && (m.ebene || 'elektro') !== plan.layer);
+      return `<g class="mark${dim ? ' dim' : ''}" data-mark="${m.id}" transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe};cursor:pointer;opacity:${dim ? 0.22 : 1}${plan.layer === 'moebel' ? ';pointer-events:none' : ''}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}</g>`; }).join('')
+    + overlaySVG(f, k);
 }
 function svgPoint(evt) {
   const svg = $('#planSvg'); const pt = svg.createSVGPoint(); pt.x = evt.clientX; pt.y = evt.clientY;
@@ -1355,11 +1373,13 @@ function setupPlanInput() {
     svg.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved = false;
     if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), w: plan.view.w }; start = null; dragMark = null; return; }
-    const mk = e.target.closest('.mark'), rl = e.target.closest('.roomlbl');
-    dragMark = mk && plan.tool === 'symbol' ? marks.find(m => m.id === mk.dataset.mark) : null;
+    const mk = e.target.closest('.mark') || e.target.closest('.furn.act'), rl = e.target.closest('.roomlbl');
+    const mid = mk ? (mk.dataset.mark || mk.dataset.furn) : null;
+    dragMark = mk && (plan.tool === 'symbol' || mk.dataset.furn || (posItem && posItem.id === mid)) ? marks.find(m => m.id === mid) : null;
     const f = floors.find(x => x.id === plan.floorId);
     dragRoom = !mk && rl && plan.tool !== 'pan' && f ? (f.rooms || []).find(r => r.id === rl.dataset.room) : null;
-    start = { cx: e.clientX, cy: e.clientY, vx: plan.view.x, vy: plan.view.y, p: svgPoint(e), mark: mk ? mk.dataset.mark : null, room: rl ? rl.dataset.room : null };
+    if (plan.tool === 'measure' || plan.tool === 'scale') { dragMark = null; dragRoom = null; }
+    start = { cx: e.clientX, cy: e.clientY, vx: plan.view.x, vy: plan.view.y, p: svgPoint(e), mark: mid, room: rl ? rl.dataset.room : null };
   });
   document.addEventListener('pointermove', e => {
     if (!pointers.has(e.pointerId)) return;
@@ -1373,7 +1393,7 @@ function setupPlanInput() {
     if (Math.hypot(e.clientX - start.cx, e.clientY - start.cy) > 5) moved = true;
     if (!moved) return;
     if (dragRoom) { const p = svgPoint(e); dragRoom.x = p.x; dragRoom.y = p.y; const g = svg.querySelector(`[data-room="${dragRoom.id}"]`); if (g) g.setAttribute('transform', `translate(${p.x} ${p.y})`); return; }
-    if (dragMark) { const p = svgPoint(e); dragMark.x = p.x; dragMark.y = p.y; const g = svg.querySelector(`[data-mark="${dragMark.id}"]`); if (g) g.setAttribute('transform', g.getAttribute('transform').replace(/translate\([^)]*\)/, `translate(${p.x} ${p.y})`)); return; }
+    if (dragMark) { const p = svgPoint(e); dragMark.x = p.x; dragMark.y = p.y; const g = svg.querySelector(`[data-mark="${dragMark.id}"],[data-furn="${dragMark.id}"]`); if (g) g.setAttribute('transform', g.getAttribute('transform').replace(/translate\([^)]*\)/, `translate(${p.x} ${p.y})`)); return; }
     const scale = plan.view.w / svg.clientWidth;
     plan.view.x = start.vx - (e.clientX - start.cx) * scale; plan.view.y = start.vy - (e.clientY - start.cy) * scale;
     const ratio = svg.clientHeight / svg.clientWidth; svg.setAttribute('viewBox', `${plan.view.x} ${plan.view.y} ${plan.view.w} ${plan.view.w * ratio}`);
@@ -1385,11 +1405,13 @@ function setupPlanInput() {
     if (!start) return;
     const f = floors.find(x => x.id === plan.floorId); const st = start; start = null;
     if (dragRoom && moved) { await put('floors', f); dragRoom = null; return; }
-    if (dragMark && moved) { dragMark.raum = nearestRoom(f, dragMark.x, dragMark.y) || dragMark.raum; await put('marks', dragMark); dragMark = null; return; }
+    if (dragMark && moved) { dragMark.raum = nearestRoom(f, dragMark.x, dragMark.y) || dragMark.raum; await put('marks', dragMark); if (posItem && posItem.id === dragMark.id) showDistances(dragMark); dragMark = null; return; }
     dragRoom = null; dragMark = null;
     if (moved) return;
-    if (st.mark) { guardGhost(e); return markForm(st.mark); }
+    if (plan.tool === 'measure' || plan.tool === 'scale') return measureTap(st.p);
+    if (st.mark) { guardGhost(e); const mm = marks.find(x => x.id === st.mark); return mm && isFurn(mm) ? furnForm(st.mark) : markForm(st.mark); }
     if (st.room) { guardGhost(e); return roomForm(st.room); }
+    if (plan.tool === 'symbol' && plan.layer === 'moebel') { if (!needScale()) await placeFurn(f, st.p); return; }
     if (plan.tool === 'symbol') {
       const sy = symById(plan.symbol);
       const m = { id: uid(), floorId: f.id, type: sy.id, x: st.p.x, y: st.p.y, raum: nearestRoom(f, st.p.x, st.p.y), hoehe: sy.h, anzahl: sy.id === 'steckdose' ? (plan.lastAnzahl || 1) : 1, variante: '', notiz: '', ebene: sy.ebene || 'elektro', erstellt: new Date().toISOString() };
@@ -1425,10 +1447,12 @@ function markForm(id) {
       <div class="field" id="anzField"><label for="m-anz">Anzahl / Fach</label><select id="m-anz" name="anzahl">${[1, 2, 3, 4].map(n => `<option value="${n}" ${n === (m.anzahl || 1) ? 'selected' : ''}>${n === 1 ? 'einfach' : n + '-fach'}</option>`).join('')}</select></div>
       <div class="field"><label for="m-h">Höhe (cm) <span class="hint">– über Fertigfußboden</span></label><input id="m-h" name="hoehe" type="number" inputmode="numeric" value="${m.hoehe ?? ''}" placeholder="${sy.h ? sy.h : 'Decke'}"></div>
     </div>
+    ${posBoxHTML(m, f)}
     <div class="field"><label for="m-notiz">Notiz</label><input id="m-notiz" name="notiz" value="${esc(m.notiz)}" placeholder="z. B. über Arbeitsplatte, für Kühlschrank, USB"></div>
     <div class="sheet-actions"><button type="button" class="btn danger" data-del-mark="${m.id}">Löschen</button>
       <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-copy-mark="${m.id}">Kopieren</button><button class="btn" type="submit">Speichern</button></div></div>
-  </form>`);
+  </form>`, true);
+  focusOnPlan(m); bindPosBox(m);
   const syncAnz = () => { $('#anzField').style.visibility = ['steckdose', 'aussen', 'lan', 'schalter'].includes($('#m-type').value) ? '' : 'hidden'; };
   $('#m-type').addEventListener('change', syncAnz); syncAnz();
   $('#markForm').addEventListener('submit', async e => {
@@ -1534,8 +1558,9 @@ function floorMenu() {
     <div class="field"><span class="flabel">Drehen</span><div style="display:flex;gap:8px;flex-wrap:wrap">
       <button type="button" class="btn sec small" data-rotate="-90">↺ 90° links</button><button type="button" class="btn sec small" data-rotate="90">↻ 90° rechts</button><button type="button" class="btn sec small" data-rotate="180">180°</button></div>
       <div class="hint" style="margin-top:4px">Gesetzte Symbole und Raumnamen drehen sich mit.</div></div>
+    <div class="field"><span class="flabel">Maßstab</span><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="font-size:14px">${ppm(f) ? `gesetzt (1 m = ${Math.round(ppm(f))} Bildpunkte)` : 'noch nicht gesetzt – nötig für Möbel, Messen und Abstände'}</span><button type="button" class="btn sec small" data-action="start-scale">${ppm(f) ? 'Neu setzen' : 'Maßstab setzen'}</button></div></div>
     <div class="field"><label for="fe-size">Symbolgröße</label><input id="fe-size" type="range" min="0.5" max="2" step="0.1" value="${plan.symScale || 1}"></div>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Quelle: ${esc(f.quelle || '')} · ${marks.filter(m => m.floorId === f.id).length} Symbole · ${(f.rooms || []).length} Räume</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px">Quelle: ${esc(f.quelle || '')} · ${marks.filter(m => m.floorId === f.id && !isFurn(m)).length} Symbole · ${marks.filter(m => m.floorId === f.id && isFurn(m)).length} Möbel · ${(f.rooms || []).length} Räume</div>
     <div class="sheet-actions"><button type="button" class="btn danger" data-action="del-floor">Etage löschen</button>
       <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="close">Abbrechen</button><button class="btn" type="submit">Speichern</button></div></div></form>`);
   $('#fe-size').addEventListener('input', e => { plan.symScale = Number(e.target.value); drawPlan(); });
@@ -1556,7 +1581,7 @@ async function rotateFloor(deg) {
     if (deg === 90) { nx = H - y; ny = x; } else if (deg === -90) { nx = y; ny = W - x; } else { nx = W - x; ny = H - y; }
     p.x = nx; p.y = ny; };
   (f.rooms || []).forEach(turn);
-  for (const m of marks.filter(m => m.floorId === f.id)) { turn(m); await put('marks', m); }
+  for (const m of marks.filter(m => m.floorId === f.id)) { turn(m); if (isFurn(m)) m.rot = (((Number(m.rot) || 0) + deg) % 360 + 360) % 360; await put('marks', m); }
   f.width = cv.width; f.height = cv.height; await put('floors', f);
   Object.keys(plan.imgURL).filter(k => k.startsWith(f.id)).forEach(k => { URL.revokeObjectURL(plan.imgURL[k]); delete plan.imgURL[k]; });
   plan.view = null; closeSheet(); await viewGrundriss(); toast('Etage gedreht');
@@ -1573,24 +1598,238 @@ async function deleteFloor() {
 async function printPlan() {
   const f = floors.find(x => x.id === plan.floorId); if (!f) return;
   const url = await floorURL(f);
-  const show = m => plan.layer === 'alle' || (m.ebene || 'elektro') === plan.layer;
+  const show = m => !isFurn(m) && (plan.layer === 'alle' || (m.ebene || 'elektro') === plan.layer);
   const fm = marks.filter(m => m.floorId === f.id && show(m));
+  const furn = ppm(f) && (plan.layer === 'moebel' || plan.layer === 'alle') ? marks.filter(m => m.floorId === f.id && isFurn(m)) : [];
   const k = f.width / 1000, s = 32 * k * (plan.symScale || 1);
   const svg = `<svg viewBox="0 0 ${f.width} ${f.height}" style="width:100%;height:auto;max-height:80vh;border:1px solid #ccc" xmlns="http://www.w3.org/2000/svg"><image href="${url}" x="0" y="0" width="${f.width}" height="${f.height}"/>`
+    + furn.map(m => furnSVG(m, f, false)).join('')
     + (f.rooms || []).map(r => `<text x="${r.x}" y="${r.y}" text-anchor="middle" font-size="${16 * k}" font-weight="700" font-family="Inter,sans-serif" fill="#2E5280" stroke="#fff" stroke-width="${4 * k}" paint-order="stroke">${esc(r.name)}</text>`).join('')
     + fm.map(m => { const eb = EBENEN[m.ebene || 'elektro']; return `<g transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}</g>`; }).join('') + '</svg>';
   const used = {}; fm.forEach(m => used[m.type] = (used[m.type] || 0) + 1);
   const legend = Object.keys(used).sort((a, b) => symById(a).name.localeCompare(symById(b).name, 'de')).map(t => `<span style="display:inline-flex;align-items:center;gap:4px;margin:0 14px 6px 0;font-size:12px">${symbolChip(t, 18)} ${esc(symById(t).name)} (${used[t]})</span>`).join('');
-  const titel = plan.layer === 'alle' ? 'Elektro & Wasser' : EBENEN[plan.layer].titel;
-  openSheet(`<div class="printarea"><h2 style="margin-bottom:2px">${esc(f.name)} – ${titel}</h2><div style="font-size:12px;color:var(--muted);margin-bottom:8px">Stand ${new Date().toLocaleDateString('de-DE')} · ${fm.length} ${fm.length === 1 ? 'Symbol' : 'Symbole'}</div>
+  const titel = plan.layer === 'alle' ? 'Elektro, Wasser & Möbel' : plan.layer === 'moebel' ? 'Einrichtung' : EBENEN[plan.layer].titel;
+  openSheet(`<div class="printarea"><h2 style="margin-bottom:2px">${esc(f.name)} – ${titel}</h2><div style="font-size:12px;color:var(--muted);margin-bottom:8px">Stand ${new Date().toLocaleDateString('de-DE')} · ${fm.length} ${fm.length === 1 ? 'Symbol' : 'Symbole'}${furn.length ? ' · ' + furn.length + ' Möbel' : ''}</div>
     ${svg}<div style="margin-top:8px">${legend}</div></div>
     <div class="sheet-actions noprint"><span style="font-size:12px;color:var(--muted)">Gedruckt wird die gewählte Etage und Ebene (oben umschaltbar).</span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Schließen</button><button class="btn" data-action="print">Drucken</button></div></div>`);
   $('#sheet').style.maxWidth = '960px';
 }
 
+/* ---------- Maßstab, Messen, Abstände, Möbel ---------- */
+const FURN = [
+  ['Wohnen', [['Sofa 3-Sitzer', 220, 95], ['Ecksofa', 260, 180], ['Sessel', 80, 80], ['Couchtisch', 110, 60], ['TV-Board', 180, 40], ['Regal', 80, 35], ['Esstisch 4 Pers.', 140, 90], ['Esstisch 6 Pers.', 180, 90], ['Stuhl', 45, 50]]],
+  ['Schlafen & Arbeiten', [['Doppelbett 180', 180, 200], ['Doppelbett 140', 140, 200], ['Einzelbett 90', 90, 200], ['Kinderbett 70', 70, 140], ['Nachttisch', 45, 40], ['Kleiderschrank', 200, 60], ['Kommode', 120, 50], ['Schreibtisch', 140, 70], ['Bürostuhl', 60, 60]]],
+  ['Küche', [['Küchenzeile 3 m', 300, 60], ['Unterschrank 60', 60, 60], ['Hochschrank', 60, 60], ['Kühlschrank', 60, 65], ['Kochinsel', 180, 90], ['Spülmaschine', 60, 60]]],
+  ['Bad & Hauswirtschaft', [['Badewanne', 170, 75], ['Dusche 90', 90, 90], ['Dusche 120×90', 120, 90], ['WC', 40, 60], ['Waschtisch', 60, 45], ['Doppelwaschtisch', 120, 50], ['Waschmaschine', 60, 60], ['Trockner', 60, 60]]]
+];
+const furnTpl = n => { for (const [, l] of FURN) { const t = l.find(x => x[0] === n); if (t) return t; } return null; };
+plan.furn = plan.furn || 'Sofa 3-Sitzer'; plan.mpts = []; plan.rays = null;
+const isFurn = m => m.ebene === 'moebel';
+const ppm = f => Number(f && f.pxPerM) || 0;
+const fmtLen = (px, f) => { const cm = px / ppm(f) * 100; return cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m'; };
+
+/* Bildpunkte der Etage für die Wanderkennung */
+const pixCache = {};
+async function floorPixels(f) {
+  const key = f.id + '|' + f.fileId + (plan.hideYellow ? 'c' : '');
+  if (pixCache[key]) return pixCache[key];
+  const url = await floorURL(f); if (!url) return null;
+  const img = new Image(); img.src = url; await img.decode();
+  const cv = document.createElement('canvas'); cv.width = f.width; cv.height = f.height;
+  const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0, f.width, f.height);
+  return pixCache[key] = { w: f.width, h: f.height, d: cx.getImageData(0, 0, f.width, f.height).data };
+}
+function pxDark(P, x, y) { if (x < 0 || y < 0 || x >= P.w || y >= P.h) return true; const i = (y * P.w + x) * 4; return P.d[i] * 0.3 + P.d[i + 1] * 0.59 + P.d[i + 2] * 0.11 < 140; }
+// Abstand in Bildpunkten bis zur nächsten Wand (dunkle Linie) in Richtung dx/dy
+function rayHit(P, f, x, y, dx, dy) {
+  const minRun = Math.max(2, Math.round(0.012 * ppm(f))), max = Math.round(15 * ppm(f)); let run = 0;
+  for (let s = 1; s < max; s++) {
+    const px = Math.round(x + dx * s), py = Math.round(y + dy * s);
+    if (px < 0 || py < 0 || px >= P.w || py >= P.h) return null;
+    if (pxDark(P, px, py)) { if (++run >= minRun) return s - run + 1; } else run = 0;
+  }
+  return null;
+}
+// Startpunkt aus der Wand heraus auf die helle Seite schieben (Steckdosen sitzen meist auf der Wandlinie)
+function lightStart(P, f, x, y) {
+  x = Math.round(x); y = Math.round(y);
+  if (!pxDark(P, x, y)) return { x, y };
+  const R = Math.round(0.4 * ppm(f));
+  for (let r = 1; r <= R; r++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { if (!pxDark(P, x + dx * r, y + dy * r)) return { x: x + dx * r, y: y + dy * r }; }
+  return { x, y };
+}
+const DIRS = [['links', -1, 0], ['rechts', 1, 0], ['oben', 0, -1], ['unten', 0, 1]];
+// Abstände eines Elements zu den Wänden; ext = halbe Ausdehnung (Möbel) je Richtung
+async function wallDistances(f, m) {
+  if (!ppm(f)) return null; const P = await floorPixels(f); if (!P) return null;
+  const ext = furnExt(m, f), res = {};
+  for (const [k, dx, dy] of DIRS) {
+    // drei parallele Strahlen; der mittlere Wert zählt – so stören Beschriftungen im Plan seltener
+    const perpExt = dx ? ext.y : ext.x, off = isFurn(m) ? Math.max(0.1 * ppm(f), perpExt * 0.7) : 0.1 * ppm(f);
+    const walls = [];
+    for (const o of [-off, 0, off]) {
+      const px = m.x + (dx ? 0 : o), py = m.y + (dx ? o : 0);
+      const st = isFurn(m) ? { x: Math.round(px), y: Math.round(py) } : lightStart(P, f, px, py);
+      const h = rayHit(P, f, st.x, st.y, dx, dy);
+      if (h !== null) walls.push(dx ? st.x + dx * h : st.y + dy * h);
+    }
+    if (!walls.length) { res[k] = null; continue; }
+    walls.sort((a, b) => (a - b) * (dx || dy));                     // nächstgelegene Wand zuerst
+    const w = walls.length === 3 ? walls[1] : walls[walls.length - 1];
+    const fromC = dx ? m.x + dx * ext.x : m.y + dy * ext.y;
+    const dist = (w - fromC) * (dx || dy);
+    res[k] = { px: Math.max(0, dist), from: dx ? { x: fromC, y: m.y } : { x: m.x, y: fromC }, wall: dx ? { x: w, y: m.y } : { x: m.x, y: w } };
+  }
+  return res;
+}
+function furnExt(m, f) {
+  if (!isFurn(m) || !ppm(f)) return { x: 0, y: 0 };
+  const w = m.w / 100 * ppm(f) / 2, d = m.d / 100 * ppm(f) / 2, r = ((Number(m.rot) || 0) % 180 + 180) % 180;
+  if (r === 0) return { x: w, y: d }; if (r === 90) return { x: d, y: w };
+  const a = r * Math.PI / 180; return { x: Math.abs(w * Math.cos(a)) + Math.abs(d * Math.sin(a)), y: Math.abs(w * Math.sin(a)) + Math.abs(d * Math.cos(a)) };
+}
+
+/* Überlagerungen: Messlinie, Maßstab, Abstands-Strahlen */
+function overlaySVG(f, k) {
+  let o = '';
+  const line = (a, b, col, label, dash) => `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${2.2 * k}" ${dash ? `stroke-dasharray="${6 * k} ${4 * k}"` : ''} stroke-linecap="round"/>`
+    + (label ? `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 6 * k}" text-anchor="middle" font-size="${13 * k}" font-weight="700" font-family="Inter,sans-serif" fill="${col}" stroke="#fff" stroke-width="${3.5 * k}" paint-order="stroke">${label}</text>` : '');
+  const dot = (p, col) => `<circle cx="${p.x}" cy="${p.y}" r="${5 * k}" fill="${col}" stroke="#fff" stroke-width="${1.5 * k}"/>`;
+  const col = plan.tool === 'scale' ? '#B4541C' : '#C0392B';
+  if (plan.mpts.length) {
+    const [a, b] = plan.mpts; o += dot(a, col);
+    if (b) o += line(a, b, col, plan.tool === 'measure' && ppm(f) ? fmtLen(Math.hypot(b.x - a.x, b.y - a.y), f) : '') + dot(b, col);
+  }
+  if (plan.rays) for (const r of Object.values(plan.rays.d)) if (r && r.px > 0.5) o += line(r.from, r.wall, '#C0392B', fmtLen(r.px, f), true);
+  return o;
+}
+
+/* Möbel zeichnen */
+function furnSVG(m, f, interactive) {
+  const W = m.w / 100 * ppm(f), D = m.d / 100 * ppm(f), k = f.width / 1000;
+  const fs = Math.max(6 * k, Math.min(12 * k, W / 8));
+  return `<g class="furn${interactive ? ' act' : ''}" data-furn="${m.id}" transform="translate(${m.x} ${m.y}) rotate(${Number(m.rot) || 0})">
+    <rect x="${-W / 2}" y="${-D / 2}" width="${W}" height="${D}" rx="${2 * k}" fill="rgba(90,100,114,.16)" stroke="#5A6472" stroke-width="${1.6 * k}"/>
+    <text x="0" y="${fs * 0.35}" text-anchor="middle" font-size="${fs}" font-family="Inter,sans-serif" fill="#3B424C">${esc(m.name || '')}</text></g>`;
+}
+
+/* Tippen mit Werkzeug Messen / Maßstab */
+async function measureTap(p) {
+  const f = floors.find(x => x.id === plan.floorId);
+  if (plan.mpts.length >= 2) plan.mpts = [];
+  plan.mpts.push({ x: p.x, y: p.y }); drawPlan();
+  const hint = $('.plan-hint');
+  if (plan.mpts.length === 1) { if (hint) hint.textContent = plan.tool === 'scale' ? 'Jetzt den zweiten Punkt antippen.' : 'Zweiten Punkt antippen.'; return; }
+  const [a, b] = plan.mpts, dpx = Math.hypot(b.x - a.x, b.y - a.y);
+  if (plan.tool === 'measure') { if (hint) hint.textContent = `Abstand: ${fmtLen(dpx, f)} – erneut tippen für eine neue Messung.`; return; }
+  openSheet(`<h2>Maßstab setzen</h2><form id="scaleForm">
+    <div class="field"><label for="sc-len">Wie lang ist die markierte Strecke in Wirklichkeit?</label>
+      <div style="display:flex;gap:8px;align-items:center"><input id="sc-len" inputmode="decimal" placeholder="z. B. 4,20" style="flex:1;min-width:0" required> <span>m</span></div>
+      <div class="hint" style="margin-top:4px">Am besten eine lange, bemaßte Wand oder Strecke aus dem Plan – je länger, desto genauer.</div></div>
+    <div class="sheet-actions"><span></span><div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="scale-cancel">Abbrechen</button><button class="btn" type="submit">Speichern</button></div></div></form>`, true);
+  setTimeout(() => $('#sc-len').focus(), 50);
+  $('#scaleForm').addEventListener('submit', async e => {
+    e.preventDefault(); const m = parseEuro($('#sc-len').value); if (!m || m <= 0) { toast('Bitte eine Länge in Metern eingeben'); return; }
+    f.pxPerM = dpx / m; await put('floors', f); plan.mpts = []; plan.tool = 'measure'; closeSheet(); await viewGrundriss();
+    toast(`Maßstab gespeichert: 1 m = ${Math.round(f.pxPerM)} Bildpunkte`);
+  });
+}
+function needScale() {
+  const f = floors.find(x => x.id === plan.floorId);
+  if (ppm(f)) return false;
+  plan.tool = 'scale'; plan.mpts = []; viewGrundriss(); toast('Zuerst den Maßstab setzen: zwei Punkte mit bekanntem Abstand antippen');
+  return true;
+}
+
+/* Plan-Formulare: an der Seite (Laptop) bzw. halbhoch (Handy), Plan bleibt sichtbar */
+function focusOnPlan(m) {
+  const svg = $('#planSvg'), wrap = $('#planWrap'); if (!svg || !wrap || !plan.view) return;
+  if (window.innerWidth < 900) window.scrollTo(0, Math.max(0, wrap.getBoundingClientRect().top + window.scrollY - 6));   // Plan nach oben holen, Formular unten
+  const r = wrap.getBoundingClientRect(), sh = $('#sheet').getBoundingClientRect(), wide = window.innerWidth >= 900;
+  const visH = wide ? r.height : Math.max(120, Math.min(r.bottom, sh.top) - r.top), visW = wide ? Math.max(200, Math.min(r.right, sh.left) - r.left) : r.width;
+  const f = floors.find(x => x.id === m.floorId), target = ppm(f) * 7 * r.width / visW;   // etwa 7 m sichtbar
+  if (ppm(f) && plan.view.w > target * 1.4) plan.view.w = target;
+  const scale = plan.view.w / r.width;
+  plan.view.x = m.x - (visW / 2) * scale; plan.view.y = m.y - (visH / 2) * scale;
+  svg.setAttribute('viewBox', `${plan.view.x} ${plan.view.y} ${plan.view.w} ${plan.view.w * r.height / r.width}`);
+}
+async function showDistances(m) {
+  const f = floors.find(x => x.id === m.floorId); const box = $('#posBox'); if (!box) return;
+  const d = await wallDistances(f, m); plan.rays = d ? { id: m.id, d } : null; drawPlan();
+  if (!d) return;
+  for (const [k] of DIRS) { const inp = $(`#pos-${k}`); if (inp && document.activeElement !== inp) inp.value = d[k] ? String(Math.round(d[k].px / ppm(f) * 100)) : ''; }
+}
+function posBoxHTML(m, f) {
+  if (!ppm(f)) return `<div class="ks" style="margin:2px 0 12px">Für genaue Abstände in cm erst den <button type="button" class="linkbtn" data-action="start-scale">Maßstab setzen</button>.</div>`;
+  const inp = k => `<label class="posin"><span>${k}</span><input id="pos-${k}" data-pos="${k}" inputmode="numeric" placeholder="–"><span>cm</span></label>`;
+  return `<div class="field" id="posBox"><span class="flabel">Abstand zur Wand <span class="hint">– erkannt aus dem Plan, rot eingezeichnet; Wert ändern verschiebt</span></span>
+    <div class="posgrid">${inp('links')}${inp('rechts')}${inp('oben')}${inp('unten')}</div>
+    <div class="nudge"><span class="ks">Fein verschieben</span><button type="button" data-nudge="-1,0" aria-label="nach links">←</button><button type="button" data-nudge="0,-1" aria-label="nach oben">↑</button><button type="button" data-nudge="0,1" aria-label="nach unten">↓</button><button type="button" data-nudge="1,0" aria-label="nach rechts">→</button>
+      <select id="nudgeStep" aria-label="Schrittweite"><option value="1">1 cm</option><option value="5" selected>5 cm</option><option value="10">10 cm</option></select></div></div>`;
+}
+let posItem = null;
+function bindPosBox(m) {
+  posItem = m; const f = floors.find(x => x.id === m.floorId); if (!ppm(f)) return;
+  $('#posBox').addEventListener('change', async e => {
+    const k = e.target.dataset.pos; if (!k) return;
+    const v = Number(String(e.target.value).replace(',', '.')); if (!isFinite(v) || !plan.rays || !plan.rays.d[k]) return;
+    const r = plan.rays.d[k], delta = (r.px - v / 100 * ppm(f));      // so weit Richtung Wand schieben
+    const dir = DIRS.find(x => x[0] === k); m.x += dir[1] * delta; m.y += dir[2] * delta;
+    await savePos(m);
+  });
+  showDistances(m);
+}
+async function nudge(dx, dy) {
+  const m = posItem; if (!m) return; const f = floors.find(x => x.id === m.floorId);
+  const step = Number(($('#nudgeStep') || {}).value || 5) / 100 * ppm(f);
+  m.x += dx * step; m.y += dy * step; await savePos(m);
+}
+async function savePos(m) {
+  const f = floors.find(x => x.id === m.floorId);
+  if (!isFurn(m)) m.raum = nearestRoom(f, m.x, m.y) || m.raum;
+  await put('marks', m); await showDistances(m);
+}
+
+/* Möbel auswählen und bearbeiten */
+function furnPicker() {
+  openSheet(`<h2>Welches Möbelstück?</h2>${FURN.map(([g, l]) => `<div class="group-label">${g}</div><div class="symgrid">${l.map(([n, w, d]) => `<button class="opt" data-pick-furn="${esc(n)}" style="${n === plan.furn ? 'border-color:var(--accent)' : ''}"><div><div style="font-weight:600">${esc(n)}</div><div class="s">${w} × ${d} cm</div></div></button>`).join('')}</div>`).join('')}
+    <div class="group-label">Eigenes</div><div class="symgrid"><button class="opt" data-pick-furn="Eigenes Maß"><div><div style="font-weight:600">Eigenes Maß</div><div class="s">Maße danach eintragen</div></div></button></div>
+    <div class="sheet-actions"><span></span><button class="btn sec" data-action="close">Abbrechen</button></div>`);
+}
+async function placeFurn(f, p) {
+  const t = furnTpl(plan.furn) || ['Möbel', 100, 60];
+  const m = { id: uid(), floorId: f.id, ebene: 'moebel', type: 'moebel', name: plan.furn === 'Eigenes Maß' ? 'Möbel' : t[0], w: t[1], d: t[2], rot: plan.lastRot || 0, x: p.x, y: p.y, raum: nearestRoom(f, p.x, p.y), notiz: '', erstellt: new Date().toISOString() };
+  await put('marks', m); marks.push(m); drawPlan();
+  if (plan.furn === 'Eigenes Maß') return furnForm(m.id);
+  const h = $('.plan-hint'); if (h) h.textContent = `${m.name} gesetzt – ziehen zum Verschieben, antippen zum Drehen und für Maße.`;
+}
+function furnForm(id) {
+  const m = marks.find(x => x.id === id); if (!m) return; const f = floors.find(x => x.id === m.floorId);
+  openSheet(`<h2>${esc(m.name || 'Möbel')}</h2><form id="furnForm">
+    <div class="field"><label for="fu-name">Bezeichnung</label><input id="fu-name" name="name" value="${esc(m.name)}"></div>
+    <div class="grid2"><div class="field"><label for="fu-w">Breite (cm)</label><input id="fu-w" name="w" inputmode="numeric" value="${m.w}"></div>
+      <div class="field"><label for="fu-d">Tiefe (cm)</label><input id="fu-d" name="d" inputmode="numeric" value="${m.d}"></div></div>
+    <div class="field"><span class="flabel">Drehen</span><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn sec small" data-frot="-90">↺ 90°</button><button type="button" class="btn sec small" data-frot="90">↻ 90°</button>
+      <label class="posin" style="flex:none"><input id="fu-rot" inputmode="numeric" value="${Number(m.rot) || 0}" style="width:64px"><span>°</span></label></div></div>
+    ${posBoxHTML(m, f)}
+    <div class="field"><label for="fu-notiz">Notiz</label><input id="fu-notiz" name="notiz" value="${esc(m.notiz)}" placeholder="z. B. Bestand, wird neu gekauft"></div>
+    <div class="sheet-actions"><button type="button" class="btn danger" data-del-mark="${m.id}">Löschen</button>
+      <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-copy-mark="${m.id}">Kopieren</button><button class="btn" type="submit">Fertig</button></div></div></form>`, true);
+  const apply = async () => {
+    const w = Number($('#fu-w').value), d = Number($('#fu-d').value), r = Number($('#fu-rot').value);
+    if (w > 0) m.w = w; if (d > 0) m.d = d; if (isFinite(r)) m.rot = ((r % 360) + 360) % 360;
+    m.name = $('#fu-name').value.trim(); m.notiz = $('#fu-notiz').value.trim(); plan.lastRot = m.rot;
+    await put('marks', m); await showDistances(m); drawPlan();
+  };
+  ['fu-w', 'fu-d', 'fu-rot', 'fu-name'].forEach(i => $('#' + i).addEventListener('change', apply));
+  $('#furnForm').querySelectorAll('[data-frot]').forEach(b => b.addEventListener('click', () => { $('#fu-rot').value = (((Number($('#fu-rot').value) || 0) + Number(b.dataset.frot)) % 360 + 360) % 360; apply(); }));
+  $('#furnForm').addEventListener('submit', async e => { e.preventDefault(); await apply(); closeSheet(); toast('Gespeichert'); });
+  focusOnPlan(m); bindPosBox(m);
+}
+
 /* Liste pro Raum & Drucken */
 function planList() {
-  const layers = Object.keys(EBENEN).filter(k => plan.layer === 'alle' || plan.layer === k);
+  const layers = Object.keys(EBENEN).filter(k => plan.layer === 'alle' || plan.layer === 'moebel' || plan.layer === k);
   const parts = layers.map(L => {
     const rows = [];
     floors.forEach(f => {
@@ -2428,7 +2667,12 @@ function viewAnleitung() {
     <li><b>Ebenen:</b> oben zwischen <b>Elektro</b>, <b>Wasser</b> und <b>Alle</b> wechseln. Die Symbole der anderen Ebene werden blass dargestellt. Wasser-Symbole sind petrolfarben: Kalt- und Warmwasser, Abfluss, Waschbecken, WC, Dusche, Badewanne, Spüle, Spül- und Waschmaschine, Trockner, Außenwasserhahn, Bodenablauf, Heizkreisverteiler FBH, Wasserenthärter, Hauswasseranschluss.</li>
     <li><b>Raumnamen verschieben:</b> Im Modus „Raum benennen“ (oder „Setzen“) den Namen einfach ziehen; antippen zum Umbenennen oder Entfernen.</li>
     <li><b>Plan drucken:</b> druckt die gewählte Etage mit allen Symbolen der gewählten Ebene und einer Legende.</li>
-    <li><b>Liste:</b> alle Symbole je Etage und Raum mit Anzahl, Höhe und Notiz – getrennt nach Ebene, z. B. für Elektriker und Installateur.</li></ul>
+    <li><b>Liste:</b> alle Symbole je Etage und Raum mit Anzahl, Höhe und Notiz – getrennt nach Ebene, z. B. für Elektriker und Installateur.</li>
+    <li><b>Maßstab setzen</b> (einmal je Etage): 📏 antippen, dann Anfang und Ende einer Strecke antippen, deren Länge du kennst – am besten eine lange bemaßte Wand – und die Länge in Metern eingeben. Ändern geht unter ⋯. Ab dann kennt die App echte Maße.</li>
+    <li><b>Messen:</b> 📏 Messen, zwei Punkte antippen – der Abstand steht oben.</li>
+    <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
+    <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
+    <li>Während ein Symbol oder Möbel bearbeitet wird, bleibt der Plan sichtbar: am Laptop rechts daneben, am Handy oben.</li></ul>
   <h3>Zeitplan</h3><ul>
     <li><b>Gantt:</b> jede Phase als Balken – oben hell der geplante Zeitraum, darunter kräftig der tatsächliche. Gestrichelt = Prognose. Die rote Linie ist heute, Rauten sind Meilensteine (ausgefüllt = erreicht). Am Handy seitlich wischen.</li>
     <li>Phase oder Meilenstein antippen zum Bearbeiten. Monate reichen; für vage Angaben gibt es das Feld „Hinweis“.</li>
@@ -2458,7 +2702,7 @@ function viewAnleitung() {
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer],[data-wview],[data-wfilter],[data-tfilter],[data-wish],[data-tip],[data-tip-toggle],[data-wish-task],[data-del-wish],[data-del-tip]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer],[data-pick-furn],[data-nudge],[data-wview],[data-wfilter],[data-tfilter],[data-wish],[data-tip],[data-tip-toggle],[data-wish-task],[data-del-wish],[data-del-tip]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
@@ -2466,7 +2710,10 @@ document.addEventListener('click', async e => {
   if (el.dataset.contact) return contactDetail(el.dataset.contact);
   if (el.dataset.doc) return docDetail(el.dataset.doc);
   if (el.dataset.floor) { plan.floorId = el.dataset.floor; plan.view = null; return viewGrundriss(); }
-  if (el.dataset.tool) { if (el.dataset.tool === 'symbol') return symbolPicker(); plan.tool = el.dataset.tool; return viewGrundriss(); }
+  if (el.dataset.tool) { plan.mpts = [];
+    if (el.dataset.tool === 'symbol') return plan.layer === 'moebel' ? furnPicker() : symbolPicker();
+    if (el.dataset.tool === 'measure') { const f0 = floors.find(x => x.id === plan.floorId); plan.tool = ppm(f0) ? 'measure' : 'scale'; return viewGrundriss(); }
+    plan.tool = el.dataset.tool; return viewGrundriss(); }
   if (el.dataset.zoom) { if (el.dataset.zoom === 'fit') { plan.view = null; return drawPlan(); } return zoomPlan(1 / Number(el.dataset.zoom)); }
   if (el.dataset.syncChoice) return applySyncChoice(el.dataset.syncChoice);
   if (el.dataset.phase) return phaseForm(el.dataset.phase);
@@ -2496,9 +2743,14 @@ document.addEventListener('click', async e => {
   if (el.dataset.delPhase) { if (!confirm('Diese Phase löschen?')) return; await del('phases', el.dataset.delPhase); await loadData(); closeSheet(); render(); return; }
   if (el.dataset.delMs) { if (!confirm('Diesen Meilenstein löschen?')) return; await del('milestones', el.dataset.delMs); await loadData(); closeSheet(); render(); return; }
   if (el.dataset.rotate) return rotateFloor(Number(el.dataset.rotate));
-  if (el.dataset.layer) { plan.layer = el.dataset.layer; if (plan.layer !== 'alle' && symEbene(plan.symbol) !== plan.layer) plan.symbol = SYMBOLS.find(x => (x.ebene || 'elektro') === plan.layer).id; return viewGrundriss(); }
+  if (el.dataset.layer) { plan.layer = el.dataset.layer; if (plan.layer === 'moebel') { if (plan.tool === 'symbol' || plan.tool === 'room') plan.tool = 'pan'; return viewGrundriss(); }
+    if (plan.layer !== 'alle' && symEbene(plan.symbol) !== plan.layer) plan.symbol = SYMBOLS.find(x => (x.ebene || 'elektro') === plan.layer).id; return viewGrundriss(); }
+  if (el.dataset.pickFurn) { plan.furn = el.dataset.pickFurn; plan.tool = 'symbol'; closeSheet(); await viewGrundriss(); needScale(); return; }
+  if (el.dataset.nudge) { const [dx, dy] = el.dataset.nudge.split(',').map(Number); return nudge(dx, dy); }
   if (el.dataset.pickSymbol) { plan.symbol = el.dataset.pickSymbol; plan.tool = 'symbol'; closeSheet(); return viewGrundriss(); }
-  if (el.dataset.delMark) { await del('marks', el.dataset.delMark); marks = marks.filter(m => m.id !== el.dataset.delMark); closeSheet(); drawPlan(); toast('Symbol gelöscht'); return; }
+  if (el.dataset.delMark) { await del('marks', el.dataset.delMark); marks = marks.filter(m => m.id !== el.dataset.delMark); closeSheet(); drawPlan(); toast('Gelöscht'); return; }
+  if (el.dataset.copyMark && isFurn(marks.find(m => m.id === el.dataset.copyMark) || {})) { const m0 = marks.find(m => m.id === el.dataset.copyMark); const f0 = floors.find(x => x.id === m0.floorId);
+    const c = { ...m0, id: uid(), x: m0.x + 0.3 * ppm(f0), y: m0.y + 0.3 * ppm(f0), erstellt: new Date().toISOString() }; await put('marks', c); marks.push(c); closeSheet(); drawPlan(); return furnForm(c.id); }
   if (el.dataset.copyMark) { const m0 = marks.find(m => m.id === el.dataset.copyMark); plan.symbol = m0.type; plan.lastAnzahl = m0.anzahl; plan.tool = 'symbol'; closeSheet(); viewGrundriss(); toast('Tippe auf den Plan, um eine Kopie zu setzen'); return; }
   if (el.dataset.delRoom) { const f = floors.find(x => x.id === plan.floorId); f.rooms = f.rooms.filter(r => r.id !== el.dataset.delRoom); await put('floors', f); closeSheet(); drawPlan(); return; }
   if (el.dataset.pdfpage) { const s0 = window._floorSrc; s0.page = Number(el.dataset.pdfpage); s0.canvas = await renderPdfPage(s0.pdf, s0.page); return cropSheet(); }
@@ -2548,6 +2800,8 @@ document.addEventListener('click', async e => {
     case 'new-floor': return pickPlanFile();
     case 'save-floor': return saveFloor();
     case 'edit-floor': return floorMenu();
+    case 'start-scale': { closeSheet(); plan.tool = 'scale'; plan.mpts = []; return viewGrundriss(); }
+    case 'scale-cancel': { plan.mpts = []; closeSheet(); return drawPlan(); }
     case 'del-floor': return deleteFloor();
     case 'plan-list': return planList();
     case 'plan-print': return printPlan();
