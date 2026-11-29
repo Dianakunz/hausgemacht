@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.12.2 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.12.3 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -329,7 +329,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.12.2';
+const APP_VERSION = '0.12.3';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1265,6 +1265,7 @@ const SYMBOLS = [
   { id: 'hausanschluss', name: 'Hauswasseranschluss', h: null, ebene: 'wasser' }
 ];
 const symById = id => SYMBOLS.find(s => s.id === id) || SYMBOLS[0];
+const isEigen = m => m.eigen ?? !!symById(m.type).eigen;       // ältere Symbole: Vorgabe des Symbols
 const EIGEN_BADGE = '<g transform="translate(9 -9)"><circle r="5.2" fill="#B4541C" stroke="#fff" stroke-width="1"/><text y="2.6" text-anchor="middle" font-size="7" font-weight="700" font-family="Inter,sans-serif" fill="#fff">S</text></g>';
 const EBENEN = { elektro: { name: 'Elektro', titel: 'Elektroplanung', farbe: '#2E5280', rand: '#3A659A' }, wasser: { name: 'Wasser', titel: 'Wasser & Sanitär', farbe: '#0B6E77', rand: '#138A94' } };
 const symEbene = id => symById(id).ebene || 'elektro';
@@ -1397,7 +1398,7 @@ async function drawPlan(fitIfNew) {
     + `<g opacity="${plan.layer === 'moebel' || plan.layer === 'alle' ? 1 : 0.5}">${furn.map(m => furnSVG(m, f, true)).join('')}</g>`
     + (f.rooms || []).map(r => `<g class="roomlbl" data-room="${r.id}" transform="translate(${r.x} ${r.y})"><text text-anchor="middle" font-size="${16 * k}" font-weight="700" font-family="Inter,sans-serif" fill="#2E5280" stroke="#fff" stroke-width="${4 * k}" paint-order="stroke">${esc(r.name)}</text></g>`).join('')
     + fm.map(m => { const eb = EBENEN[m.ebene || 'elektro'] || EBENEN.elektro; const dim = plan.layer === 'moebel' || (plan.layer !== 'alle' && (m.ebene || 'elektro') !== plan.layer);
-      return `<g class="mark${dim ? ' dim' : ''}" data-mark="${m.id}" transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe};cursor:pointer;opacity:${dim ? 0.22 : 1}${plan.layer === 'moebel' ? ';pointer-events:none' : ''}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}${m.eigen ? EIGEN_BADGE : ''}</g>`; }).join('')
+      return `<g class="mark${dim ? ' dim' : ''}" data-mark="${m.id}" transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe};cursor:pointer;opacity:${dim ? 0.22 : 1}${plan.layer === 'moebel' ? ';pointer-events:none' : ''}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}${isEigen(m) ? EIGEN_BADGE : ''}</g>`; }).join('')
     + `<g pointer-events="none">${overlaySVG(f, k)}</g>`;
 }
 function svgPoint(evt) {
@@ -1518,7 +1519,7 @@ function markForm(id) {
       <div class="field" id="anzField"><label for="m-anz">Anzahl / Fach</label><select id="m-anz" name="anzahl">${[1, 2, 3, 4].map(n => `<option value="${n}" ${n === (m.anzahl || 1) ? 'selected' : ''}>${n === 1 ? 'einfach' : n + '-fach'}</option>`).join('')}</select></div>
       <div class="field"><label for="m-h">Höhe (cm) <span class="hint">– über Fertigfußboden</span></label><input id="m-h" name="hoehe" type="number" inputmode="numeric" value="${m.hoehe ?? ''}" placeholder="${sy.h ? sy.h : 'Decke'}"></div>
     </div>
-    ${(m.ebene || 'elektro') === 'elektro' ? `<label class="inline" style="margin-bottom:10px"><input type="checkbox" name="eigen" ${m.eigen ? 'checked' : ''}> eigener Stromkreis / eigene Sicherung <span class="hint">(im Plan mit <b style="color:#B4541C">S</b> markiert)</span></label>` : ''}
+    ${(m.ebene || 'elektro') === 'elektro' ? `<label class="inline" style="margin-bottom:10px"><input type="checkbox" name="eigen" ${isEigen(m) ? 'checked' : ''}> eigener Stromkreis / eigene Sicherung <span class="hint">(im Plan mit <b style="color:#B4541C">S</b> markiert)</span></label>` : ''}
     ${ANSCHL[m.type] ? `<div class="ks" style="margin:-4px 0 10px">Bringt mit: ${ANSCHL[m.type]} – die einzelnen Anschlüsse musst du nicht extra setzen.</div>` : ''}
     ${posBoxHTML(m, f)}
     <div class="field"><label for="m-notiz">Notiz</label><input id="m-notiz" name="notiz" value="${esc(m.notiz)}" placeholder="z. B. über Arbeitsplatte, für Kühlschrank, USB"></div>
@@ -1682,7 +1683,7 @@ async function printPlan() {
   const svg = `<svg viewBox="0 0 ${f.width} ${f.height}" style="width:100%;height:auto;max-height:80vh;border:1px solid #ccc" xmlns="http://www.w3.org/2000/svg"><image href="${url}" x="0" y="0" width="${f.width}" height="${f.height}"/>`
     + furn.map(m => furnSVG(m, f, false)).join('')
     + (f.rooms || []).map(r => `<text x="${r.x}" y="${r.y}" text-anchor="middle" font-size="${16 * k}" font-weight="700" font-family="Inter,sans-serif" fill="#2E5280" stroke="#fff" stroke-width="${4 * k}" paint-order="stroke">${esc(r.name)}</text>`).join('')
-    + fm.map(m => { const eb = EBENEN[m.ebene || 'elektro']; return `<g transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}${m.eigen ? EIGEN_BADGE : ''}</g>`; }).join('') + '</svg>';
+    + fm.map(m => { const eb = EBENEN[m.ebene || 'elektro']; return `<g transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}${isEigen(m) ? EIGEN_BADGE : ''}</g>`; }).join('') + '</svg>';
   const used = {}; fm.forEach(m => used[m.type] = (used[m.type] || 0) + 1);
   const legend = Object.keys(used).sort((a, b) => symById(a).name.localeCompare(symById(b).name, 'de')).map(t => `<span style="display:inline-flex;align-items:center;gap:4px;margin:0 14px 6px 0;font-size:12px">${symbolChip(t, 18)} ${esc(symById(t).name)} (${used[t]})</span>`).join('');
   const titel = plan.layer === 'alle' ? 'Elektro, Wasser & Möbel' : plan.layer === 'moebel' ? 'Einrichtung' : EBENEN[plan.layer].titel;
@@ -2016,7 +2017,7 @@ function wallView(id) {
   }).filter(o => o.d > -40 && o.d < 60 && o.x2 > o.x1 + 1).sort((p, q) => q.d - p.d);
   const sk = Math.max(1, Math.max(Lcm, H) / 400), M = 30 * sk, VW = Lcm + M + 75 * sk, VH = H + 2 * M + 20 * sk, Y = h => M + H - h;
   const sym = o => { const eb = EBENEN[o.m.ebene || 'elektro'] || EBENEN.elektro, ceil = o.m.hoehe == null && ['lampe', 'rauch'].includes(o.m.type), hh = o.m.hoehe ?? (ceil ? H - 5 : 0), x = M + o.x;
-    return `<g class="wsym" data-wsym="${o.m.id}" transform="translate(${x} ${Y(hh)}) scale(${sk})" style="color:${eb.farbe};cursor:grab"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(o.m.type, o.m.anzahl || 1)}${o.m.eigen ? EIGEN_BADGE : ''}
+    return `<g class="wsym" data-wsym="${o.m.id}" transform="translate(${x} ${Y(hh)}) scale(${sk})" style="color:${eb.farbe};cursor:grab"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(o.m.type, o.m.anzahl || 1)}${isEigen(o.m) ? EIGEN_BADGE : ''}
       <text x="14" y="-6" font-size="9" font-family="Inter,sans-serif" fill="#3B424C">${ceil ? 'Decke' : o.m.hoehe == null ? 'Höhe offen' : Math.round(hh) + ' cm'}</text><text x="14" y="5" font-size="8" font-family="Inter,sans-serif" fill="#6B7380">↔ ${(o.x / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m</text></g>`; };
   let ticks = ''; for (let t = 0; t <= Lcm + 0.1; t += 50) ticks += `<line x1="${M + t}" y1="${Y(0)}" x2="${M + t}" y2="${Y(0) + (t % 100 ? 4 : 8)}" stroke="#6B7380"/>${t % 100 ? '' : `<text x="${M + t}" y="${Y(0) + 18 * sk}" text-anchor="middle" font-size="${9 * sk}" font-family="Inter,sans-serif" fill="#6B7380">${t / 100} m</text>`}`;
   const svg = `<svg id="wallSvg" viewBox="0 0 ${VW} ${VH}" style="width:100%;height:auto;max-height:62vh;background:#fff;border:1px solid var(--line);border-radius:10px;touch-action:none" xmlns="http://www.w3.org/2000/svg">
@@ -2060,7 +2061,7 @@ function planList() {
       const byRoom = {}; fm.forEach(m => (byRoom[m.raum || 'Ohne Raum'] = byRoom[m.raum || 'Ohne Raum'] || []).push(m));
       rows.push(`<h3 style="margin:16px 0 6px">${esc(f.name)}</h3>`);
       Object.keys(byRoom).sort((a, b) => a === 'Ohne Raum' ? 1 : b === 'Ohne Raum' ? -1 : a.localeCompare(b, 'de')).forEach(r => {
-        const grp = {}; byRoom[r].forEach(m => { const key = m.type + '|' + (m.anzahl || 1) + '|' + (m.hoehe ?? '') + '|' + [m.eigen ? 'eigener Stromkreis' : '', ANSCHL[m.type] ? 'Anschlüsse: ' + ANSCHL[m.type] : '', m.notiz || ''].filter(Boolean).join(' · '); grp[key] = (grp[key] || 0) + 1; });
+        const grp = {}; byRoom[r].forEach(m => { const key = m.type + '|' + (m.anzahl || 1) + '|' + (m.hoehe ?? '') + '|' + [isEigen(m) ? 'eigener Stromkreis' : '', ANSCHL[m.type] ? 'Anschlüsse: ' + ANSCHL[m.type] : '', m.notiz || ''].filter(Boolean).join(' · '); grp[key] = (grp[key] || 0) + 1; });
         rows.push(`<table class="ptable"><thead><tr><th colspan="4">${esc(r)}</th></tr></thead><tbody>${Object.entries(grp).sort().map(([key, cnt]) => { const [t, a, h, n] = key.split('|'); const sy = symById(t);
           return `<tr><td style="width:36px">${symbolChip(t, 22)}</td><td>${cnt} × ${esc(sy.name)}${Number(a) > 1 ? ` (${a}-fach)` : ''}</td><td style="white-space:nowrap">${h ? h + ' cm' : ''}</td><td>${esc(n)}</td></tr>`; }).join('')}</tbody></table>`);
       });
