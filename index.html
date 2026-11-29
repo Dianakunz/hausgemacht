@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.12.3 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.12.4 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -329,7 +329,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.12.3';
+const APP_VERSION = '0.12.4';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1427,7 +1427,8 @@ function setupPlanInput() {
     svg.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved = false;
     if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), w: plan.view.w }; start = null; dragMark = null; return; }
-    const mk = e.target.closest('.mark') || e.target.closest('.furn.act'), rl = e.target.closest('.roomlbl');
+    // Beim Setzen von Symbolen zählen Möbel nicht – so lässt sich z. B. der Backofen direkt in den Hochschrank setzen
+    const mk = e.target.closest('.mark') || (plan.tool === 'symbol' && plan.layer !== 'moebel' ? null : e.target.closest('.furn.act')), rl = e.target.closest('.roomlbl');
     const mid = mk ? (mk.dataset.mark || mk.dataset.furn) : null;
     dragMark = mk && ((plan.tool === 'symbol' && !mk.dataset.furn) || (mk.dataset.furn && plan.layer === 'moebel') || (posItem && posItem.id === mid)) ? marks.find(m => m.id === mid) : null;
     const f = floors.find(x => x.id === plan.floorId);
