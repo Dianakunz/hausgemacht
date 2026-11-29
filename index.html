@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.12.0 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.12.1 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -329,7 +329,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.12.0';
+const APP_VERSION = '0.12.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1233,7 +1233,12 @@ const SYMBOLS = [
   { id: 'wandlampe', name: 'Wandlampe', h: 200 },
   { id: 'lan', name: 'Netzwerk (LAN)', h: 30 },
   { id: 'tv', name: 'TV / Antenne', h: 30 },
-  { id: 'herd', name: 'Herd / Starkstrom', h: 30 },
+  { id: 'herd', name: 'Herd / Kochfeld (Starkstrom)', h: 30, eigen: true },
+  { id: 'backofen', name: 'Backofen', h: 50, eigen: true },
+  { id: 'dunstabzug', name: 'Dunstabzug', h: 220 },
+  { id: 'mikrowelle', name: 'Mikrowelle / Dampfgarer', h: 110 },
+  { id: 'kuehlschrank', name: 'Kühlschrank / Gefrierschrank', h: 30 },
+  { id: 'geraet', name: 'Gerät mit eigenem Stromkreis', h: 30, eigen: true },
   { id: 'aussen', name: 'Außensteckdose', h: 30 },
   { id: 'rauch', name: 'Rauchmelder', h: null },
   { id: 'bewegung', name: 'Bewegungsmelder', h: 220 },
@@ -1260,6 +1265,7 @@ const SYMBOLS = [
   { id: 'hausanschluss', name: 'Hauswasseranschluss', h: null, ebene: 'wasser' }
 ];
 const symById = id => SYMBOLS.find(s => s.id === id) || SYMBOLS[0];
+const EIGEN_BADGE = '<g transform="translate(9 -9)"><circle r="5.2" fill="#B4541C" stroke="#fff" stroke-width="1"/><text y="2.6" text-anchor="middle" font-size="7" font-weight="700" font-family="Inter,sans-serif" fill="#fff">S</text></g>';
 const EBENEN = { elektro: { name: 'Elektro', titel: 'Elektroplanung', farbe: '#2E5280', rand: '#3A659A' }, wasser: { name: 'Wasser', titel: 'Wasser & Sanitär', farbe: '#0B6E77', rand: '#138A94' } };
 const symEbene = id => symById(id).ebene || 'elektro';
 function symbolSVG(id, n) {          // Symbol in einem 24er-Raster, zentriert auf 0,0
@@ -1270,7 +1276,7 @@ function symbolSVG(id, n) {          // Symbol in einem 24er-Raster, zentriert a
     schalter: `<circle ${S} cx="-2" cy="2" r="3.5"/><path ${S} d="M0.5 -0.5l6-6M6.5 -6.5l2 2"/>`,
     lampe: `<circle ${S} cx="0" cy="0" r="7"/><path ${S} d="M-5 -5l10 10M5 -5l-10 10"/>`,
     wandlampe: `<path ${S} d="M-7 4h14"/><path ${S} d="M-6 4a6 6 0 0 1 12 0"/><path ${S} d="M-3 -1l6 5M3 -1l-6 5"/>`,
-    lan: txt('LAN'), tv: txt('TV'), herd: txt('400V'), rauch: txt('RM'), bewegung: txt('BM'), wallbox: txt('WB'), klingel: txt('KL'), thermostat: txt('°C'),
+    lan: txt('LAN'), tv: txt('TV'), herd: txt('400V'), backofen: txt('BO'), dunstabzug: txt('DA'), mikrowelle: txt('MW'), kuehlschrank: txt('KS'), geraet: txt('GER'), rauch: txt('RM'), bewegung: txt('BM'), wallbox: txt('WB'), klingel: txt('KL'), thermostat: txt('°C'),
     kw: txt('KW'), ww: txt('WW'), wc: txt('WC'), wanne: txt('BW'), gsm: txt('GS'), wm: txt('WM'), trockner: txt('TR'), hkv: txt('HKV'), enthaerter: txt('EH'), hausanschluss: txt('HA'),
     abfluss: `<circle ${S} cx="0" cy="0" r="5"/><path ${S} d="M0 -3v6M-2.5 1l2.5 2.5 2.5-2.5"/>`,
     waschbecken: `<path ${S} d="M-7 -3h14a7 7 0 0 1-14 0z"/><path ${S} d="M0 -3v-3"/>`,
@@ -1387,7 +1393,7 @@ async function drawPlan(fitIfNew) {
     + `<g opacity="${plan.layer === 'moebel' || plan.layer === 'alle' ? 1 : 0.5}">${furn.map(m => furnSVG(m, f, true)).join('')}</g>`
     + (f.rooms || []).map(r => `<g class="roomlbl" data-room="${r.id}" transform="translate(${r.x} ${r.y})"><text text-anchor="middle" font-size="${16 * k}" font-weight="700" font-family="Inter,sans-serif" fill="#2E5280" stroke="#fff" stroke-width="${4 * k}" paint-order="stroke">${esc(r.name)}</text></g>`).join('')
     + fm.map(m => { const eb = EBENEN[m.ebene || 'elektro'] || EBENEN.elektro; const dim = plan.layer === 'moebel' || (plan.layer !== 'alle' && (m.ebene || 'elektro') !== plan.layer);
-      return `<g class="mark${dim ? ' dim' : ''}" data-mark="${m.id}" transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe};cursor:pointer;opacity:${dim ? 0.22 : 1}${plan.layer === 'moebel' ? ';pointer-events:none' : ''}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}</g>`; }).join('')
+      return `<g class="mark${dim ? ' dim' : ''}" data-mark="${m.id}" transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe};cursor:pointer;opacity:${dim ? 0.22 : 1}${plan.layer === 'moebel' ? ';pointer-events:none' : ''}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}${m.eigen ? EIGEN_BADGE : ''}</g>`; }).join('')
     + `<g pointer-events="none">${overlaySVG(f, k)}</g>`;
 }
 function svgPoint(evt) {
@@ -1475,7 +1481,7 @@ function setupPlanInput() {
     if (plan.tool === 'symbol' && plan.layer === 'moebel') { if (!needScale()) await placeFurn(f, st.p); return; }
     if (plan.tool === 'symbol') {
       const sy = symById(plan.symbol);
-      const m = { id: uid(), floorId: f.id, type: sy.id, x: st.p.x, y: st.p.y, raum: nearestRoom(f, st.p.x, st.p.y), hoehe: sy.h, anzahl: sy.id === 'steckdose' ? (plan.lastAnzahl || 1) : 1, variante: '', notiz: '', ebene: sy.ebene || 'elektro', erstellt: new Date().toISOString() };
+      const m = { id: uid(), floorId: f.id, type: sy.id, x: st.p.x, y: st.p.y, raum: nearestRoom(f, st.p.x, st.p.y), hoehe: sy.h, eigen: !!sy.eigen, anzahl: sy.id === 'steckdose' ? (plan.lastAnzahl || 1) : 1, variante: '', notiz: '', ebene: sy.ebene || 'elektro', erstellt: new Date().toISOString() };
       await put('marks', m); marks.push(m); drawPlan(); $('.plan-hint').textContent = `${sy.name} gesetzt${m.raum ? ' · ' + m.raum : ''} – antippen zum Bearbeiten`;
     } else if (plan.tool === 'room') { guardGhost(e); roomForm(null, st.p); }
   };
@@ -1508,6 +1514,7 @@ function markForm(id) {
       <div class="field" id="anzField"><label for="m-anz">Anzahl / Fach</label><select id="m-anz" name="anzahl">${[1, 2, 3, 4].map(n => `<option value="${n}" ${n === (m.anzahl || 1) ? 'selected' : ''}>${n === 1 ? 'einfach' : n + '-fach'}</option>`).join('')}</select></div>
       <div class="field"><label for="m-h">Höhe (cm) <span class="hint">– über Fertigfußboden</span></label><input id="m-h" name="hoehe" type="number" inputmode="numeric" value="${m.hoehe ?? ''}" placeholder="${sy.h ? sy.h : 'Decke'}"></div>
     </div>
+    ${(m.ebene || 'elektro') === 'elektro' ? `<label class="inline" style="margin-bottom:10px"><input type="checkbox" name="eigen" ${m.eigen ? 'checked' : ''}> eigener Stromkreis / eigene Sicherung <span class="hint">(im Plan mit <b style="color:#B4541C">S</b> markiert)</span></label>` : ''}
     ${posBoxHTML(m, f)}
     <div class="field"><label for="m-notiz">Notiz</label><input id="m-notiz" name="notiz" value="${esc(m.notiz)}" placeholder="z. B. über Arbeitsplatte, für Kühlschrank, USB"></div>
     <div class="sheet-actions"><button type="button" class="btn danger" data-del-mark="${m.id}">Löschen</button>
@@ -1518,7 +1525,7 @@ function markForm(id) {
   $('#m-type').addEventListener('change', syncAnz); syncAnz();
   $('#markForm').addEventListener('submit', async e => {
     e.preventDefault(); const fd = new FormData(e.target);
-    Object.assign(m, { type: fd.get('type'), raum: fd.get('raum'), anzahl: Number(fd.get('anzahl')) || 1, hoehe: fd.get('hoehe') === '' ? null : Number(fd.get('hoehe')), notiz: fd.get('notiz').trim() });
+    Object.assign(m, { type: fd.get('type'), raum: fd.get('raum'), anzahl: Number(fd.get('anzahl')) || 1, hoehe: fd.get('hoehe') === '' ? null : Number(fd.get('hoehe')), notiz: fd.get('notiz').trim(), eigen: fd.get('eigen') === 'on' });
     if (m.type === 'steckdose') plan.lastAnzahl = m.anzahl;
     await put('marks', m); closeSheet(); drawPlan(); toast('Gespeichert');
   });
@@ -1670,7 +1677,7 @@ async function printPlan() {
   const svg = `<svg viewBox="0 0 ${f.width} ${f.height}" style="width:100%;height:auto;max-height:80vh;border:1px solid #ccc" xmlns="http://www.w3.org/2000/svg"><image href="${url}" x="0" y="0" width="${f.width}" height="${f.height}"/>`
     + furn.map(m => furnSVG(m, f, false)).join('')
     + (f.rooms || []).map(r => `<text x="${r.x}" y="${r.y}" text-anchor="middle" font-size="${16 * k}" font-weight="700" font-family="Inter,sans-serif" fill="#2E5280" stroke="#fff" stroke-width="${4 * k}" paint-order="stroke">${esc(r.name)}</text>`).join('')
-    + fm.map(m => { const eb = EBENEN[m.ebene || 'elektro']; return `<g transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}</g>`; }).join('') + '</svg>';
+    + fm.map(m => { const eb = EBENEN[m.ebene || 'elektro']; return `<g transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}${m.eigen ? EIGEN_BADGE : ''}</g>`; }).join('') + '</svg>';
   const used = {}; fm.forEach(m => used[m.type] = (used[m.type] || 0) + 1);
   const legend = Object.keys(used).sort((a, b) => symById(a).name.localeCompare(symById(b).name, 'de')).map(t => `<span style="display:inline-flex;align-items:center;gap:4px;margin:0 14px 6px 0;font-size:12px">${symbolChip(t, 18)} ${esc(symById(t).name)} (${used[t]})</span>`).join('');
   const titel = plan.layer === 'alle' ? 'Elektro, Wasser & Möbel' : plan.layer === 'moebel' ? 'Einrichtung' : EBENEN[plan.layer].titel;
@@ -1684,7 +1691,7 @@ async function printPlan() {
 const FURN = [
   ['Wohnen', [['Sofa 3-Sitzer', 220, 95], ['Sofa 2-Sitzer', 170, 95], ['Ecksofa (L-Form)', 280, 200, 'L'], ['U-Sofa', 320, 220, 'U'], ['Sessel', 80, 80], ['Hocker / Pouf', 50, 50, 'round'], ['Couchtisch', 110, 60], ['Couchtisch rund', 80, 80, 'round'], ['TV-Board', 180, 40], ['Regal', 80, 35], ['Sideboard', 180, 45], ['Wohnzimmerschrank / Highboard', 120, 45], ['Vitrine', 80, 40], ['Wohnwand', 300, 45], ['Kaminofen', 50, 45]]],
   ['Essen', [['Esstisch 4 Pers.', 140, 90], ['Esstisch 6 Pers.', 180, 90], ['Esstisch 8 Pers.', 220, 100], ['Esstisch rund', 120, 120, 'round'], ['Stuhl', 45, 50], ['Sitzbank', 160, 45], ['Eckbank', 200, 160, 'L']]],
-  ['Küche', [['Küchenzeile 3 m', 300, 60], ['Unterschrank 60', 60, 60], ['Hochschrank', 60, 60], ['Kühlschrank', 60, 65], ['Kochinsel', 180, 90], ['Spülmaschine', 60, 60], ['Tresen / Arbeitsplatten-Verlängerung', 120, 40], ['Theke mit Sitzplatz', 150, 60], ['Stehtisch rund', 70, 70, 'round'], ['Hochstuhl / Barhocker', 40, 40, 'round'], ['Vorratsschrank', 60, 60]]],
+  ['Küche', [['Küchenzeile 3 m', 300, 60], ['Unterschrank 60', 60, 60], ['Hochschrank', 60, 60], ['Kühlschrank', 60, 65], ['Kochinsel', 180, 90], ['Spülmaschine', 60, 60], ['Spülenschrank mit Spüle', 80, 60], ['Herdschrank mit Kochfeld', 60, 60], ['Backofen-Hochschrank', 60, 60], ['Tresen / Arbeitsplatten-Verlängerung', 120, 40], ['Theke mit Sitzplatz', 150, 60], ['Stehtisch rund', 70, 70, 'round'], ['Hochstuhl / Barhocker', 40, 40, 'round'], ['Vorratsschrank', 60, 60]]],
   ['Schlafen & Arbeiten', [['Doppelbett 180', 180, 200], ['Doppelbett 160', 160, 200], ['Doppelbett 140', 140, 200], ['Einzelbett 90', 90, 200], ['Kinderbett 70', 70, 140], ['Nachttisch', 45, 40], ['Kleiderschrank', 200, 60], ['Eckkleiderschrank', 200, 200, 'L', 60], ['Kommode', 120, 50], ['Eckkommode', 120, 120, 'L', 45], ['Eckschrank schräg', 90, 90, 'diag', 45], ['Schreibtisch', 140, 70], ['Bürostuhl', 60, 60], ['Bücherregal', 80, 30]]],
   ['Flur & Garderobe', [['Sitzbank Garderobe', 100, 40], ['Garderobenschrank', 100, 40], ['Schuhschrank', 80, 35], ['Garderobenpaneel (Wand)', 100, 10], ['Konsole', 100, 30]]],
   ['Bad', [['Badewanne', 170, 75], ['Dusche 90', 90, 90], ['Dusche 120×90', 120, 90], ['WC', 40, 60], ['Waschtisch', 60, 45], ['Doppelwaschtisch', 120, 50], ['Badschrank hoch', 40, 35]]],
@@ -1954,7 +1961,7 @@ function furnForm(id) {
 /* ---------- Wandansicht: eine Wand von vorne mit Höhen ---------- */
 const FURN_H = [[/barhocker|hochstuhl/i, 75], [/stehtisch|theke|tresen/i, 105], [/hocker|pouf/i, 45], [/ecksofa|u-sofa|sofa/i, 85], [/sessel/i, 90], [/couchtisch/i, 45],
   [/tv-board/i, 50], [/highboard|wohnzimmerschrank/i, 140], [/vitrine|bücherregal|regal hwr|schwerlastregal/i, 185], [/wohnwand/i, 200], [/sideboard/i, 85], [/regal/i, 180],
-  [/kaminofen/i, 100], [/esstisch/i, 75], [/eckbank|stuhl/i, 90], [/sitzbank/i, 45], [/küchenzeile|unterschrank|kochinsel|spülmaschine/i, 90], [/hochschrank|vorratsschrank/i, 215],
+  [/kaminofen/i, 100], [/esstisch/i, 75], [/eckbank|stuhl/i, 90], [/sitzbank/i, 45], [/küchenzeile|unterschrank|kochinsel|spülmaschine/i, 90], [/hochschrank|vorratsschrank/i, 215], [/spülenschrank|herdschrank/i, 90],
   [/kühlschrank/i, 180], [/kinderbett/i, 50], [/bett/i, 45], [/nachttisch/i, 50], [/kleiderschrank|garderobenschrank/i, 220], [/eckschrank/i, 200], [/kommode/i, 90],
   [/schreibtisch/i, 75], [/bürostuhl/i, 100], [/schuhschrank/i, 100], [/garderobenpaneel/i, 180], [/konsole/i, 80], [/badewanne/i, 60], [/dusche/i, 10], [/wc/i, 40],
   [/waschtisch/i, 85], [/badschrank/i, 170], [/waschmaschine|trockner/i, 85], [/wäscheständer|bügelbrett/i, 95], [/mülltrennung/i, 60], [/wärmepumpe/i, 180]];
@@ -2003,9 +2010,9 @@ function wallView(id) {
     return { m, x1: Math.max(0, Math.min(...xs)), x2: Math.min(Lcm, Math.max(...xs)), d: Math.min(...ds) };
   }).filter(o => o.d > -40 && o.d < 60 && o.x2 > o.x1 + 1).sort((p, q) => q.d - p.d);
   const sk = Math.max(1, Math.max(Lcm, H) / 400), M = 30 * sk, VW = Lcm + M + 75 * sk, VH = H + 2 * M + 20 * sk, Y = h => M + H - h;
-  const sym = o => { const eb = EBENEN[o.m.ebene || 'elektro'] || EBENEN.elektro, hh = o.m.hoehe ?? H - 5, x = M + o.x;
-    return `<g class="wsym" data-wsym="${o.m.id}" transform="translate(${x} ${Y(hh)}) scale(${sk})" style="color:${eb.farbe};cursor:grab"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(o.m.type, o.m.anzahl || 1)}
-      <text x="14" y="-6" font-size="9" font-family="Inter,sans-serif" fill="#3B424C">${o.m.hoehe == null ? 'Decke' : Math.round(hh) + ' cm'}</text><text x="14" y="5" font-size="8" font-family="Inter,sans-serif" fill="#6B7380">↔ ${(o.x / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m</text></g>`; };
+  const sym = o => { const eb = EBENEN[o.m.ebene || 'elektro'] || EBENEN.elektro, ceil = o.m.hoehe == null && ['lampe', 'rauch'].includes(o.m.type), hh = o.m.hoehe ?? (ceil ? H - 5 : 0), x = M + o.x;
+    return `<g class="wsym" data-wsym="${o.m.id}" transform="translate(${x} ${Y(hh)}) scale(${sk})" style="color:${eb.farbe};cursor:grab"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(o.m.type, o.m.anzahl || 1)}${o.m.eigen ? EIGEN_BADGE : ''}
+      <text x="14" y="-6" font-size="9" font-family="Inter,sans-serif" fill="#3B424C">${ceil ? 'Decke' : o.m.hoehe == null ? 'Höhe offen' : Math.round(hh) + ' cm'}</text><text x="14" y="5" font-size="8" font-family="Inter,sans-serif" fill="#6B7380">↔ ${(o.x / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m</text></g>`; };
   let ticks = ''; for (let t = 0; t <= Lcm + 0.1; t += 50) ticks += `<line x1="${M + t}" y1="${Y(0)}" x2="${M + t}" y2="${Y(0) + (t % 100 ? 4 : 8)}" stroke="#6B7380"/>${t % 100 ? '' : `<text x="${M + t}" y="${Y(0) + 18 * sk}" text-anchor="middle" font-size="${9 * sk}" font-family="Inter,sans-serif" fill="#6B7380">${t / 100} m</text>`}`;
   const svg = `<svg id="wallSvg" viewBox="0 0 ${VW} ${VH}" style="width:100%;height:auto;max-height:62vh;background:#fff;border:1px solid var(--line);border-radius:10px;touch-action:none" xmlns="http://www.w3.org/2000/svg">
     <rect x="${M}" y="${Y(H)}" width="${Lcm}" height="${H}" fill="#F7F8FA" stroke="#9AA6B4"/>
@@ -2048,7 +2055,7 @@ function planList() {
       const byRoom = {}; fm.forEach(m => (byRoom[m.raum || 'Ohne Raum'] = byRoom[m.raum || 'Ohne Raum'] || []).push(m));
       rows.push(`<h3 style="margin:16px 0 6px">${esc(f.name)}</h3>`);
       Object.keys(byRoom).sort((a, b) => a === 'Ohne Raum' ? 1 : b === 'Ohne Raum' ? -1 : a.localeCompare(b, 'de')).forEach(r => {
-        const grp = {}; byRoom[r].forEach(m => { const key = m.type + '|' + (m.anzahl || 1) + '|' + (m.hoehe ?? '') + '|' + (m.notiz || ''); grp[key] = (grp[key] || 0) + 1; });
+        const grp = {}; byRoom[r].forEach(m => { const key = m.type + '|' + (m.anzahl || 1) + '|' + (m.hoehe ?? '') + '|' + [m.eigen ? 'eigener Stromkreis' : '', m.notiz || ''].filter(Boolean).join(' · '); grp[key] = (grp[key] || 0) + 1; });
         rows.push(`<table class="ptable"><thead><tr><th colspan="4">${esc(r)}</th></tr></thead><tbody>${Object.entries(grp).sort().map(([key, cnt]) => { const [t, a, h, n] = key.split('|'); const sy = symById(t);
           return `<tr><td style="width:36px">${symbolChip(t, 22)}</td><td>${cnt} × ${esc(sy.name)}${Number(a) > 1 ? ` (${a}-fach)` : ''}</td><td style="white-space:nowrap">${h ? h + ' cm' : ''}</td><td>${esc(n)}</td></tr>`; }).join('')}</tbody></table>`);
       });
@@ -2885,6 +2892,7 @@ function viewAnleitung() {
     <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
     <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, runder Couch- oder Esstisch, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf rund/oval, L- oder U-Form umstellen (bei rund: Breite = Tiefe = Durchmesser). Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
     <li><b>Wandansicht:</b> ▯ Wandansicht wählen und Anfang und Ende einer Wand antippen (an der Raum-Innenseite). Die App zeigt die Wand von vorne: Steckdosen, Schalter und Anschlüsse in ihrer Höhe, Möbel als Blöcke mit ihrer Höhe davor. Symbole lassen sich dort ziehen – hoch/runter ändert die Höhe, seitlich die Position an der Wand. „Andere Seite“ dreht die Blickrichtung um; Name und Raumhöhe sind oben änderbar; Drucken geht auch. Gespeicherte Wände erscheinen oben in der Hinweiszeile zum erneuten Öffnen.</li>
+    <li><b>Küche:</b> Eigene Symbole für Herd/Kochfeld (400 V), Backofen, Dunstabzug, Mikrowelle/Dampfgarer und Kühlschrank; Spüle und Spülmaschine findest du in der Ebene Wasser. Bei Elektro-Symbolen gibt es den Haken <b>„eigener Stromkreis / eigene Sicherung“</b> – im Plan erscheint dann ein kleines orangefarbenes <b>S</b>, in der Liste steht „eigener Stromkreis“. Herd, Backofen und „Gerät mit eigenem Stromkreis“ haben ihn schon gesetzt. Als Möbel gibt es Spülenschrank, Herdschrank und Backofen-Hochschrank.</li>
     <li>Möbel haben eine <b>Höhe</b> (Vorlagen bringen typische Werte mit) – wichtig für die Wandansicht.</li>
     <li>Während ein Symbol oder Möbel bearbeitet wird, bleibt der Plan sichtbar: am Laptop rechts daneben, am Handy oben.</li></ul>
   <h3>Zeitplan</h3><ul>
