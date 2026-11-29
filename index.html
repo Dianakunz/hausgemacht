@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.12.6 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.12.7 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -174,7 +174,7 @@ button.tag{border:0;cursor:pointer;min-height:28px;font-family:inherit}
 .plan-wrap svg{width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
 @media (min-width:900px){.plan-wrap{height:calc(100vh - 230px)}}
 .symgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.ptable{width:100%;border-collapse:collapse;margin-bottom:10px;font-size:14px}
+.ptable{width:100%;border-collapse:collapse;margin-bottom:10px;font-size:14px;table-layout:fixed}.ptable td{overflow-wrap:anywhere}
 .ptable th{text-align:left;background:var(--line2);padding:6px 8px;font-size:13px}
 .ptable td{border-bottom:1px solid var(--line2);padding:5px 8px;vertical-align:middle}
 @media print{body *{visibility:hidden}.printarea,.printarea *{visibility:visible}.printarea{position:absolute;left:0;top:0;width:100%}.sheet-bg{position:static;background:none}.sheet{max-height:none;box-shadow:none}}
@@ -329,7 +329,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.12.6';
+const APP_VERSION = '0.12.7';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1269,6 +1269,9 @@ const isEigen = m => m.eigen ?? !!symById(m.type).eigen;       // ältere Symbol
 const EIGEN_BADGE = '<g transform="translate(9 -9)"><circle r="5.2" fill="#B4541C" stroke="#fff" stroke-width="1"/><text y="2.6" text-anchor="middle" font-size="7" font-weight="700" font-family="Inter,sans-serif" fill="#fff">S</text></g>';
 const EBENEN = { elektro: { name: 'Elektro', titel: 'Elektroplanung', farbe: '#2E5280', rand: '#3A659A' }, wasser: { name: 'Wasser', titel: 'Wasser & Sanitär', farbe: '#0B6E77', rand: '#138A94' } };
 const symEbene = id => symById(id).ebene || 'elektro';
+// Stromanschluss, den ein Elektro-Gerätesymbol braucht (für Liste); dose = zählt als Steckdose
+const ELEK = { kuehlschrank: { txt: 'braucht 1 Steckdose', dose: 1 }, mikrowelle: { txt: 'braucht 1 Steckdose', dose: 1 }, backofen: { txt: 'Steckdose oder Geräteanschlussdose', dose: 1 },
+  dunstabzug: { txt: 'Steckdose oder Festanschluss (meist im Hängeschrank)', dose: 1 }, geraet: { txt: 'Steckdose oder Festanschluss', dose: 1 }, herd: { txt: 'Herdanschlussdose 400 V', dose: 0 } };
 // Anschlüsse, die ein Gerät in der Ebene Wasser mitbringt (für Liste und Formular)
 const ANSCHL = { waschbecken: 'Kaltwasser, Warmwasser, Abfluss', wc: 'Kaltwasser (Spülkasten), Abfluss', dusche: 'Kaltwasser, Warmwasser, Abfluss (Rinne/Bodenablauf)',
   wanne: 'Kaltwasser, Warmwasser, Abfluss', spuele: 'Kaltwasser, Warmwasser, Abfluss', gsm: 'Kaltwasser, Abfluss (+ Steckdose)', wm: 'Kaltwasser, Abfluss (+ Steckdose)',
@@ -2054,6 +2057,29 @@ function wallView(id) {
 }
 
 /* Liste pro Raum & Drucken */
+// Zusammenfassung je Ebene: Stellen, Steckplätze, eigene Stromkreise – je Etage und gesamt
+function summaryHTML(L) {
+  const all = marks.filter(m => !isFurn(m) && (m.ebene || 'elektro') === L);
+  const cols = [...floors.filter(f => all.some(m => m.floorId === f.id)), null];
+  const cnt = (f, fn, nfn) => all.filter(m => (!f || m.floorId === f.id) && fn(m)).reduce((n, m) => n + (nfn ? nfn(m) : 1), 0);
+  const row = (label, fn, nfn) => { const v = cols.map(f => cnt(f, fn, nfn)); return v[v.length - 1] ? `<tr><td>${label}</td>${v.map((x, i) => `<td style="text-align:right;${i === v.length - 1 ? 'font-weight:700' : ''}">${x || '–'}</td>`).join('')}</tr>` : ''; };
+  let body = '';
+  if (L === 'elektro') {
+    const dose = m => ['steckdose', 'aussen'].includes(m.type);
+    body = row('Steckdosen – Steckplätze', dose, m => m.anzahl || 1) + row('Steckdosen – Stellen (Dosen-Kombinationen)', dose)
+      + row('Geräte-Steckdosen (Kühlschrank, Backofen, Mikrowelle …)', m => ELEK[m.type] && ELEK[m.type].dose, m => ELEK[m.type].dose)
+      + row('<b>Steckplätze gesamt</b>', m => dose(m) || (ELEK[m.type] && ELEK[m.type].dose), m => dose(m) ? (m.anzahl || 1) : ELEK[m.type].dose)
+      + row('Herdanschluss 400 V', m => m.type === 'herd') + row('Eigene Stromkreise', m => isEigen(m))
+      + row('Schalter (Stellen)', m => ['schalter', 'rollladen'].includes(m.type)) + row('Lampen (Decke/Wand)', m => ['lampe', 'wandlampe'].includes(m.type))
+      + row('Netzwerk (LAN)', m => m.type === 'lan', m => m.anzahl || 1) + row('TV / Antenne', m => m.type === 'tv', m => m.anzahl || 1)
+      + row('Rauch-/Bewegungsmelder', m => ['rauch', 'bewegung'].includes(m.type)) + row('Sonstiges (Klingel, Thermostat, Wallbox)', m => ['klingel', 'thermostat', 'wallbox'].includes(m.type));
+  } else {
+    SYMBOLS.filter(sy => sy.ebene === 'wasser').forEach(sy => { body += row(esc(sy.name), m => m.type === sy.id); });
+  }
+  const wasserGer = marks.filter(m => ['gsm', 'wm', 'trockner'].includes(m.type)).length;
+  const hint = L === 'elektro' && wasserGer ? `<div class="ks" style="margin-top:4px">Hinweis: In der Ebene Wasser stehen ${wasserGer} Gerät(e) wie Spül- oder Waschmaschine – die brauchen jeweils eine Steckdose, die hier als Steckdose gesetzt sein sollte.</div>` : '';
+  return `<h3 style="margin:20px 0 6px">Zusammenfassung ${EBENEN[L].name}</h3><table class="ptable"><thead><tr><th></th>${cols.map(f => `<th style="text-align:right">${f ? esc(f.name) : 'Gesamt'}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>${hint}`;
+}
 function planList() {
   const layers = Object.keys(EBENEN).filter(k => plan.layer === 'alle' || plan.layer === 'moebel' || plan.layer === k);
   const parts = layers.map(L => {
@@ -2063,13 +2089,13 @@ function planList() {
       const byRoom = {}; fm.forEach(m => (byRoom[m.raum || 'Ohne Raum'] = byRoom[m.raum || 'Ohne Raum'] || []).push(m));
       rows.push(`<h3 style="margin:16px 0 6px">${esc(f.name)}</h3>`);
       Object.keys(byRoom).sort((a, b) => a === 'Ohne Raum' ? 1 : b === 'Ohne Raum' ? -1 : a.localeCompare(b, 'de')).forEach(r => {
-        const grp = {}; byRoom[r].forEach(m => { const key = m.type + '|' + (m.anzahl || 1) + '|' + (m.hoehe ?? '') + '|' + [isEigen(m) ? 'eigener Stromkreis' : '', ANSCHL[m.type] ? 'Anschlüsse: ' + ANSCHL[m.type] : '', m.notiz || ''].filter(Boolean).join(' · '); grp[key] = (grp[key] || 0) + 1; });
-        rows.push(`<table class="ptable"><thead><tr><th colspan="4">${esc(r)}</th></tr></thead><tbody>${Object.entries(grp).sort().map(([key, cnt]) => { const [t, a, h, n] = key.split('|'); const sy = symById(t);
-          return `<tr><td style="width:36px">${symbolChip(t, 22)}</td><td>${cnt} × ${esc(sy.name)}${Number(a) > 1 ? ` (${a}-fach)` : ''}</td><td style="white-space:nowrap">${h ? h + ' cm' : ''}</td><td>${esc(n)}</td></tr>`; }).join('')}</tbody></table>`);
+        const grp = {}; byRoom[r].forEach(m => { const key = m.type + '|' + (m.anzahl || 1) + '|' + (m.hoehe ?? '') + '|' + [ELEK[m.type] ? ELEK[m.type].txt : '', isEigen(m) ? 'eigener Stromkreis' : '', ANSCHL[m.type] ? 'Anschlüsse: ' + ANSCHL[m.type] : '', m.notiz || ''].filter(Boolean).join(' · '); grp[key] = (grp[key] || 0) + 1; });
+        rows.push(`<table class="ptable"><colgroup><col style="width:40px"><col style="width:44%"><col style="width:80px"><col></colgroup><thead><tr><th colspan="4">${esc(r)}</th></tr></thead><tbody>${Object.entries(grp).sort().map(([key, cnt]) => { const [t, a, h, n] = key.split('|'); const sy = symById(t);
+          return `<tr><td>${symbolChip(t, 22)}</td><td>${cnt} × ${esc(sy.name)}${Number(a) > 1 ? ` (${a}-fach)` : ''}</td><td style="white-space:nowrap">${h ? h + ' cm' : ''}</td><td>${esc(n)}</td></tr>`; }).join('')}</tbody></table>`);
       });
     });
     return `<div style="${L !== layers[0] ? 'page-break-before:always;margin-top:24px' : ''}"><h2>${EBENEN[L].titel}</h2><div style="font-size:13px;color:var(--muted)">Stand ${new Date().toLocaleDateString('de-DE')} · Höhen über Fertigfußboden</div>
-      ${rows.join('') || '<div class="empty">Noch keine Symbole gesetzt.</div>'}</div>`;
+      ${rows.join('') || '<div class="empty">Noch keine Symbole gesetzt.</div>'}${rows.length ? summaryHTML(L) : ''}</div>`;
   });
   openSheet(`<div class="printarea">${parts.join('')}</div>
     <div class="sheet-actions noprint"><span style="font-size:12px;color:var(--muted)">${plan.layer === 'alle' ? '' : 'Zeigt die gewählte Ebene. „Alle“ oben zeigt beide Listen.'}</span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Schließen</button><button class="btn" data-action="print">Drucken</button></div></div>`);
@@ -2900,6 +2926,7 @@ function viewAnleitung() {
     <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
     <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, runder Couch- oder Esstisch, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf rund/oval, L- oder U-Form umstellen (bei rund: Breite = Tiefe = Durchmesser). Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
     <li><b>Wandansicht:</b> ▯ Wandansicht wählen und Anfang und Ende einer Wand antippen (an der Raum-Innenseite). Die App zeigt die Wand von vorne: Steckdosen, Schalter und Anschlüsse in ihrer Höhe, Möbel als Blöcke mit ihrer Höhe davor. Symbole lassen sich dort ziehen – hoch/runter ändert die Höhe, seitlich die Position an der Wand. „Andere Seite“ dreht die Blickrichtung um; Name und Raumhöhe sind oben änderbar; Drucken geht auch. Gespeicherte Wände erscheinen oben in der Hinweiszeile zum erneuten Öffnen.</li>
+    <li><b>Liste:</b> Am Ende jeder Ebene steht eine <b>Zusammenfassung</b> je Etage und gesamt – z. B. Steckplätze, Anzahl Steckdosen-Stellen, Geräte-Steckdosen, eigene Stromkreise, Schalter, LAN. Geräte wie Kühlschrank oder Mikrowelle zählen dort als Steckdose mit; in der Raumliste steht dazu „braucht 1 Steckdose“.</li>
     <li><b>Mehrfachsteckdose:</b> Steckdose antippen und bei „Anzahl / Fach“ 2- bis 6-fach wählen – im Plan steht die Zahl am Symbol, in der Liste z. B. „(4-fach)“. Gleiches geht bei Außensteckdose, LAN, TV und Schaltern.</li>
     <li><b>Ebene Wasser:</b> Setze das <b>Gerät</b> (Waschbecken, WC, Dusche, Spüle, Waschmaschine …) – die nötigen Anschlüsse gehören automatisch dazu und stehen in der Liste (z. B. WC: Kaltwasser + Abfluss). Einzelne Symbole Kaltwasser/Warmwasser/Abfluss brauchst du nur, wo kein Gerät steht (z. B. vorbereiteter Anschluss für später) oder wenn ein Anschluss bewusst woanders sitzen soll. Die genauen Anschlusshöhen legt der Installateur passend zu Vorwand und Gerät fest.</li>
     <li><b>Küche:</b> Eigene Symbole für Herd/Kochfeld (400 V), Backofen, Dunstabzug, Mikrowelle/Dampfgarer und Kühlschrank; Spüle und Spülmaschine findest du in der Ebene Wasser. Bei Elektro-Symbolen gibt es den Haken <b>„eigener Stromkreis / eigene Sicherung“</b> – im Plan erscheint dann ein kleines orangefarbenes <b>S</b>, in der Liste steht „eigener Stromkreis“. Herd, Backofen und „Gerät mit eigenem Stromkreis“ haben ihn schon gesetzt. Als Möbel gibt es Spülenschrank, Herdschrank und Backofen-Hochschrank.</li>
