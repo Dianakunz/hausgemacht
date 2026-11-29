@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.11.10 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.11.11 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -327,7 +327,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.11.10';
+const APP_VERSION = '0.11.11';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1676,7 +1676,7 @@ async function printPlan() {
 
 /* ---------- Maßstab, Messen, Abstände, Möbel ---------- */
 const FURN = [
-  ['Wohnen', [['Sofa 3-Sitzer', 220, 95], ['Sofa 2-Sitzer', 170, 95], ['Ecksofa (L-Form)', 280, 200, 'L'], ['U-Sofa', 320, 220, 'U'], ['Sessel', 80, 80], ['Hocker / Pouf', 50, 50, 'round'], ['Couchtisch', 110, 60], ['Couchtisch rund', 80, 80, 'round'], ['TV-Board', 180, 40], ['Regal', 80, 35], ['Sideboard', 180, 45], ['Kaminofen', 50, 45]]],
+  ['Wohnen', [['Sofa 3-Sitzer', 220, 95], ['Sofa 2-Sitzer', 170, 95], ['Ecksofa (L-Form)', 280, 200, 'L'], ['U-Sofa', 320, 220, 'U'], ['Sessel', 80, 80], ['Hocker / Pouf', 50, 50, 'round'], ['Couchtisch', 110, 60], ['Couchtisch rund', 80, 80, 'round'], ['TV-Board', 180, 40], ['Regal', 80, 35], ['Sideboard', 180, 45], ['Wohnzimmerschrank / Highboard', 120, 45], ['Vitrine', 80, 40], ['Wohnwand', 300, 45], ['Kaminofen', 50, 45]]],
   ['Essen', [['Esstisch 4 Pers.', 140, 90], ['Esstisch 6 Pers.', 180, 90], ['Esstisch 8 Pers.', 220, 100], ['Esstisch rund', 120, 120, 'round'], ['Stuhl', 45, 50], ['Sitzbank', 160, 45], ['Eckbank', 200, 160, 'L']]],
   ['Küche', [['Küchenzeile 3 m', 300, 60], ['Unterschrank 60', 60, 60], ['Hochschrank', 60, 60], ['Kühlschrank', 60, 65], ['Kochinsel', 180, 90], ['Spülmaschine', 60, 60], ['Tresen / Arbeitsplatten-Verlängerung', 120, 40], ['Theke mit Sitzplatz', 150, 60], ['Stehtisch rund', 70, 70, 'round'], ['Hochstuhl / Barhocker', 40, 40, 'round'], ['Vorratsschrank', 60, 60]]],
   ['Schlafen & Arbeiten', [['Doppelbett 180', 180, 200], ['Doppelbett 160', 160, 200], ['Doppelbett 140', 140, 200], ['Einzelbett 90', 90, 200], ['Kinderbett 70', 70, 140], ['Nachttisch', 45, 40], ['Kleiderschrank', 200, 60], ['Eckkleiderschrank', 200, 200, 'L', 60], ['Kommode', 120, 50], ['Eckkommode', 120, 120, 'L', 45], ['Eckschrank schräg', 90, 90, 'diag', 45], ['Schreibtisch', 140, 70], ['Bürostuhl', 60, 60], ['Bücherregal', 80, 30]]],
