@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.11.7 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.11.8 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -327,7 +327,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.11.7';
+const APP_VERSION = '0.11.8';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1676,7 +1676,7 @@ async function printPlan() {
 
 /* ---------- Maßstab, Messen, Abstände, Möbel ---------- */
 const FURN = [
-  ['Wohnen', [['Sofa 3-Sitzer', 220, 95], ['Ecksofa (L-Form)', 280, 200, 'L'], ['U-Sofa', 320, 220, 'U'], ['Sessel', 80, 80], ['Couchtisch', 110, 60], ['TV-Board', 180, 40], ['Regal', 80, 35], ['Esstisch 4 Pers.', 140, 90], ['Esstisch 6 Pers.', 180, 90], ['Stuhl', 45, 50]]],
+  ['Wohnen', [['Sofa 3-Sitzer', 220, 95], ['Ecksofa (L-Form)', 280, 200, 'L'], ['U-Sofa', 320, 220, 'U'], ['Sessel', 80, 80], ['Couchtisch', 110, 60], ['Couchtisch rund', 80, 80, 'round'], ['TV-Board', 180, 40], ['Regal', 80, 35], ['Esstisch 4 Pers.', 140, 90], ['Esstisch 6 Pers.', 180, 90], ['Esstisch rund', 120, 120, 'round'], ['Stuhl', 45, 50]]],
   ['Schlafen & Arbeiten', [['Doppelbett 180', 180, 200], ['Doppelbett 140', 140, 200], ['Einzelbett 90', 90, 200], ['Kinderbett 70', 70, 140], ['Nachttisch', 45, 40], ['Kleiderschrank', 200, 60], ['Kommode', 120, 50], ['Schreibtisch', 140, 70], ['Bürostuhl', 60, 60]]],
   ['Küche', [['Küchenzeile 3 m', 300, 60], ['Unterschrank 60', 60, 60], ['Hochschrank', 60, 60], ['Kühlschrank', 60, 65], ['Kochinsel', 180, 90], ['Spülmaschine', 60, 60]]],
   ['Bad & Hauswirtschaft', [['Badewanne', 170, 75], ['Dusche 90', 90, 90], ['Dusche 120×90', 120, 90], ['WC', 40, 60], ['Waschtisch', 60, 45], ['Doppelwaschtisch', 120, 50], ['Waschmaschine', 60, 60], ['Trockner', 60, 60]]]
@@ -1783,7 +1783,8 @@ function furnSVG(m, f, interactive) {
   const x0 = -W / 2, y0 = -D / 2, x1 = W / 2, y1 = D / 2;
   const d = form === 'L' ? `M${x0} ${y0}H${x1}V${y0 + T}H${x0 + T}V${y1}H${x0}Z`
     : form === 'U' ? `M${x0} ${y0}H${x1}V${y1}H${x1 - T}V${y0 + T}H${x0 + T}V${y1}H${x0}Z` : '';
-  const shape = d ? `<path d="${d}" transform="scale(${m.flip ? -1 : 1} 1)" fill="rgba(90,100,114,.16)" stroke="#5A6472" stroke-width="${1.6 * k}" stroke-linejoin="round"/>`
+  const shape = form === 'round' ? `<ellipse cx="0" cy="0" rx="${W / 2}" ry="${D / 2}" fill="rgba(90,100,114,.16)" stroke="#5A6472" stroke-width="${1.6 * k}"/>`
+    : d ? `<path d="${d}" transform="scale(${m.flip ? -1 : 1} 1)" fill="rgba(90,100,114,.16)" stroke="#5A6472" stroke-width="${1.6 * k}" stroke-linejoin="round"/>`
     : `<rect x="${x0}" y="${y0}" width="${W}" height="${D}" rx="${2 * k}" fill="rgba(90,100,114,.16)" stroke="#5A6472" stroke-width="${1.6 * k}"/>`;
   const fs = Math.max(6 * k, Math.min(12 * k, W / 8)), ty = d ? y0 + T / 2 + fs * 0.35 : fs * 0.35;
   return `<g class="furn${interactive ? ' act' : ''}" data-furn="${m.id}" transform="translate(${m.x} ${m.y}) rotate(${Number(m.rot) || 0})">${shape}
@@ -1897,7 +1898,7 @@ async function savePos(m) {
 
 /* Möbel auswählen und bearbeiten */
 function furnPicker() {
-  openSheet(`<h2>Welches Möbelstück?</h2>${FURN.map(([g, l]) => `<div class="group-label">${g}</div><div class="symgrid">${l.map(([n, w, d]) => `<button class="opt" data-pick-furn="${esc(n)}" style="${n === plan.furn ? 'border-color:var(--accent)' : ''}"><div><div style="font-weight:600">${esc(n)}</div><div class="s">${w} × ${d} cm</div></div></button>`).join('')}</div>`).join('')}
+  openSheet(`<h2>Welches Möbelstück?</h2>${FURN.map(([g, l]) => `<div class="group-label">${g}</div><div class="symgrid">${l.map(([n, w, d, f]) => `<button class="opt" data-pick-furn="${esc(n)}" style="${n === plan.furn ? 'border-color:var(--accent)' : ''}"><div><div style="font-weight:600">${esc(n)}</div><div class="s">${f === 'round' && w === d ? 'Ø ' + w + ' cm' : w + ' × ' + d + ' cm'}</div></div></button>`).join('')}</div>`).join('')}
     <div class="group-label">Eigenes</div><div class="symgrid"><button class="opt" data-pick-furn="Eigenes Maß"><div><div style="font-weight:600">Eigenes Maß</div><div class="s">Maße danach eintragen</div></div></button></div>
     <div class="sheet-actions"><span></span><button class="btn sec" data-action="close">Abbrechen</button></div>`);
 }
@@ -1914,8 +1915,8 @@ function furnForm(id) {
     <div class="field"><label for="fu-name">Bezeichnung</label><input id="fu-name" name="name" value="${esc(m.name)}"></div>
     <div class="grid2"><div class="field"><label for="fu-w">Breite (cm)</label><input id="fu-w" name="w" inputmode="numeric" value="${m.w}"></div>
       <div class="field"><label for="fu-d">Tiefe (cm)</label><input id="fu-d" name="d" inputmode="numeric" value="${m.d}"></div></div>
-    <div class="grid2"><div class="field"><label for="fu-form">Form</label><select id="fu-form">${[['rect', 'Rechteck'], ['L', 'L-Form (Ecksofa)'], ['U', 'U-Form']].map(([v, l]) => `<option value="${v}" ${furnForm_(m) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <div class="field" id="fu-tf" style="${furnForm_(m) === 'rect' ? 'visibility:hidden' : ''}"><label for="fu-t">Sitztiefe (cm)</label><input id="fu-t" inputmode="numeric" value="${Number(m.t) || 95}"></div></div>
+    <div class="grid2"><div class="field"><label for="fu-form">Form</label><select id="fu-form">${[['rect', 'Rechteck'], ['round', 'Rund / oval'], ['L', 'L-Form (Ecksofa)'], ['U', 'U-Form']].map(([v, l]) => `<option value="${v}" ${furnForm_(m) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="field" id="fu-tf" style="${['rect', 'round'].includes(furnForm_(m)) ? 'visibility:hidden' : ''}"><label for="fu-t">Sitztiefe (cm)</label><input id="fu-t" inputmode="numeric" value="${Number(m.t) || 95}"></div></div>
     <div class="field"><span class="flabel">Drehen</span><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn sec small" data-frot="-90">↺ 90°</button><button type="button" class="btn sec small" data-frot="90">↻ 90°</button><button type="button" class="btn sec small" id="fu-flip" style="${furnForm_(m) === 'L' ? '' : 'display:none'}">⇋ Spiegeln</button>
       <label class="posin" style="flex:none"><input id="fu-rot" inputmode="numeric" value="${Number(m.rot) || 0}" style="width:64px"><span>°</span></label></div></div>
     ${posBoxHTML(m, f)}
@@ -1926,7 +1927,7 @@ function furnForm(id) {
     const w = Number($('#fu-w').value), d = Number($('#fu-d').value), r = Number($('#fu-rot').value);
     if (w > 0) m.w = w; if (d > 0) m.d = d; if (isFinite(r)) m.rot = ((r % 360) + 360) % 360;
     m.form = $('#fu-form').value; const t = Number($('#fu-t').value); if (t > 0) m.t = t;
-    $('#fu-tf').style.visibility = m.form === 'rect' ? 'hidden' : ''; $('#fu-flip').style.display = m.form === 'L' ? '' : 'none';
+    $('#fu-tf').style.visibility = ['rect', 'round'].includes(m.form) ? 'hidden' : ''; $('#fu-flip').style.display = m.form === 'L' ? '' : 'none';
     m.name = $('#fu-name').value.trim(); m.notiz = $('#fu-notiz').value.trim(); plan.lastRot = m.rot;
     await put('marks', m); await showDistances(m); drawPlan();
   };
@@ -2782,7 +2783,7 @@ function viewAnleitung() {
 
     <li><b>Eingezeichnete Möbel ausblenden:</b> „Grau ausblenden“ macht graue Flächen im Plan weiß (z. B. Tische, Sofas, Küchenzeilen der Architektin). Übrig gebliebene Umrisse entfernst du mit <b>⌫ Radieren</b>: Rahmen darum ziehen. Mit „Fertig“ verlässt du das Radieren; die Bereiche bleiben dann fest weiß. Nur im Radier-Modus erscheint an jedem Rahmen ein ↺ zum Wiederherstellen – am Original-Plan ändert sich nichts.</li>
     <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
-    <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf L- oder U-Form umstellen. Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
+    <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, runder Couch- oder Esstisch, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf rund/oval, L- oder U-Form umstellen (bei rund: Breite = Tiefe = Durchmesser). Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
     <li>Während ein Symbol oder Möbel bearbeitet wird, bleibt der Plan sichtbar: am Laptop rechts daneben, am Handy oben.</li></ul>
   <h3>Zeitplan</h3><ul>
     <li><b>Gantt:</b> jede Phase als Balken – oben hell der geplante Zeitraum, darunter kräftig der tatsächliche. Gestrichelt = Prognose. Die rote Linie ist heute, Rauten sind Meilensteine (ausgefüllt = erreicht). Am Handy seitlich wischen.</li>
