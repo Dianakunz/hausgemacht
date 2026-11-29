@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.10.0 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.10.1 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -302,7 +302,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.10.0';
+const APP_VERSION = '0.10.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -379,7 +379,7 @@ async function setSetting(key, value) { settings[key] = value; await rawPut('set
 
 /* Cache */
 let tasks = [], phases = [], contacts = [], docs = [];
-async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); contacts = await getAll('contacts'); docs = await getAll('docs'); milestones = await getAll('milestones'); estimates = await getAll('estimates'); offers = await getAll('offers'); expenses = await getAll('expenses'); wishes = await getAll('wishes'); tips = await getAll('tips'); }
+async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); contacts = await getAll('contacts'); docs = await getAll('docs'); milestones = await getAll('milestones'); estimates = await getAll('estimates'); offers = await getAll('offers'); expenses = await getAll('expenses'); wishes = await getAll('wishes'); tips = await getAll('tips'); await migrateTips(); }
 
 /* ---------- Vorschlagslisten ---------- */
 const ORTE = ['Haus allgemein', 'Keller', 'EG', 'DG', 'Anbau', 'Dach', 'Küche', 'Wohnzimmer', 'Bad oben', 'Bad unten', 'Außen am Haus', 'Garten', 'Vorgarten', 'Einfahrt', 'Werkstatt', 'Schuppen'];
@@ -861,7 +861,7 @@ function normStatus(v, warn) {
   if (s.startsWith('erledigt') || s === 'fertig' || s === 'abgeschlossen') return 'erledigt';
   warn.add(`Unbekannter Status „${str(v)}“ → als „offen“ übernommen`); return 'offen';
 }
-const IMPORT_AREAS = [['tasks', 'Aufgaben und Fragen'], ['contacts', 'Kontakte'], ['phases', 'Zeitplan (Phasen)'], ['milestones', 'Meilensteine'], ['estimates', 'Kostenschätzung'], ['wishes', 'Wünsche'], ['tips', 'Tipps & Reihenfolge']];
+const IMPORT_AREAS = [['tasks', 'Aufgaben und Fragen'], ['contacts', 'Kontakte'], ['phases', 'Zeitplan (Phasen)'], ['milestones', 'Meilensteine'], ['estimates', 'Kostenschätzung'], ['wishes', 'Wünsche']];
 function buildImport(sheets) {
   const warn = new Set(), now = new Date().toISOString();
   const find = name => sheets[Object.keys(sheets).find(k => k.toLowerCase().includes(name))];
@@ -921,7 +921,7 @@ async function startImport(file) {
     <div style="font-size:14px;margin-bottom:8px">Gefunden in „${esc(file.name)}“:</div>
     <ul style="font-size:14px;line-height:1.7;margin:0 0 12px;padding-left:20px">
       ${line(imp.tasks.length, `Aufgaben und Fragen (davon ${done} erledigt)`)}${line(imp.contacts.length, 'Kontakte')}
-      ${line(imp.phases.length, 'Phasen (Zeitplan)')}${line(imp.milestones.length, 'Meilensteine')}${line(imp.estimates.length, 'Positionen Kostenschätzung')}${line(imp.wishes.length, 'Wünsche')}${line(imp.tips.length, 'Tipps für die Checkliste')}</ul>
+      ${line(imp.phases.length, 'Phasen (Zeitplan)')}${line(imp.milestones.length, 'Meilensteine')}${line(imp.estimates.length, 'Positionen Kostenschätzung')}${line(imp.wishes.length, 'Wünsche')}</ul>
     ${imp.warn.length ? `<div class="card" style="background:var(--warn-bg);border-color:var(--warn-line);font-size:13px;line-height:1.5">${imp.warn.map(esc).join('<br>')}</div>` : ''}
     <div class="flabel" style="margin:8px 0">Was soll übernommen werden?</div>
     <div style="margin-bottom:8px">${IMPORT_AREAS.filter(([k]) => imp[k].length).map(([k, l]) => `<label class="inline"><input type="checkbox" name="impArea" value="${k}" checked> ${l} (${imp[k].length})</label>`).join('')}</div>
@@ -2150,17 +2150,68 @@ function wishesHTML() {
   }).join('')}</div>
   <div class="ks" style="margin-top:8px">Priorität: 1 = hoch, 3 = nice to have. Aus einem Wunsch kannst du mit einem Tipp eine Aufgabe machen.</div>`;
 }
+/* Eingebaute Checkliste – allgemeine Hinweise, wird mit App-Updates gepflegt (keine persönlichen Daten) */
+const TIP_STAND = 'geprüft 29.11.2026';
+const TIP_LIB = [
+  ['f-vorbehalt', 'Förderung/Verwaltung', 'Förderanträge vor Beginn der Arbeiten stellen – Verträge nur mit Förder-Vorbehalt unterschreiben', 'Bei BAFA und KfW gilt: Antrag vor Vorhabenbeginn. Seit 2024 muss der Liefer-/Leistungsvertrag bei Antragstellung schon vorliegen – aber mit aufschiebender oder auflösender Bedingung („gilt nur bei Förderzusage“). Ein Vertrag ohne diese Klausel schließt die Förderung aus. Klausel vor der Unterschrift mit Energieberater/Firma abstimmen.', 'Wärmepumpe, Fenster, Dämmung', TIP_STAND],
+  ['f-kfw458', 'Förderung/Verwaltung', 'Wärmepumpe: KfW-Zuschuss 458 möglichst bis 31.01.2027 beantragen', 'Grundförderung 30 % auf max. 28.000 € förderfähige Kosten (erste Wohneinheit), Boni nur für Selbstnutzer. Der Klimageschwindigkeitsbonus (16 %) sinkt ab 01.02.2027 auf 12 %, die förderfähigen Kosten sinken ab dann halbjährlich um 750 €. Nach der Zusage bleiben 36 Monate für den Einbau.', 'Wärmepumpe', TIP_STAND],
+  ['f-kgb', 'Förderung/Verwaltung', 'Klären, ob der Klimageschwindigkeitsbonus greift', 'Er gilt für den Tausch alter Öl-, Kohle-, Gasetagen- oder Nachtspeicherheizungen sowie mindestens 20 Jahre alter Gas- oder Biomasseheizungen. Ist die alte Heizung schon ausgebaut, mit dem Energieberater klären, ob er noch möglich ist.', 'Wärmepumpe, Energieberater', TIP_STAND],
+  ['f-eu', 'Förderung/Verwaltung', 'Bei Wärmepumpen-Angeboten nach EU-Fertigung fragen', 'Ab dem 1. Quartal 2027 soll die Grundförderung für außerhalb der EU gefertigte Wärmepumpen auf 15 % sinken; EU-gefertigte erhalten 15 % Wertschöpfungsbonus und bleiben damit bei 30 %. Genauer Starttermin noch offen.', 'Wärmepumpe', TIP_STAND],
+  ['f-bafa', 'Förderung/Verwaltung', 'Dämmung & Fenster: BAFA-Zuschuss (BEG Einzelmaßnahmen) beantragen', '15 % Zuschuss, +5 % mit individuellem Sanierungsfahrplan (iSFP). Förderfähig sind max. 30.000 € pro Wohneinheit und Jahr, mit iSFP 60.000 €. Ein Energieeffizienz-Experte muss eingebunden sein.', 'Fenster, Dach, Fassade', TIP_STAND],
+  ['f-isfp', 'Förderung/Verwaltung', 'Individuellen Sanierungsfahrplan (iSFP) prüfen', 'Erhöht den BAFA-Satz von 15 auf 20 % und verdoppelt die förderfähigen Kosten auf 60.000 € pro Jahr – lohnt sich vor allem, wenn Fenster und Dämmung zusammen mehr als 30.000 € kosten. Die Energieberatung selbst wird mit 50 % bezuschusst.', 'Dämmung, Fenster', TIP_STAND],
+  ['f-eee', 'Förderung/Verwaltung', 'Energieberater (Energieeffizienz-Experte) frühzeitig einbinden', 'Für BAFA-Maßnahmen an der Gebäudehülle ist er Pflicht; er erstellt die Bestätigungen für den Antrag und die Nachweise danach.', 'Gesamtvorhaben', TIP_STAND],
+  ['f-ummeldung', 'Förderung/Verwaltung', 'Ummeldung (Hauptwohnsitz) möglichst vor den Förderanträgen erledigen', 'Die Boni der Heizungsförderung gibt es nur für selbstnutzende Eigentümer – eine spätere Ummeldung kann zu Rückfragen führen.', 'Ummeldung, Förderanträge', TIP_STAND],
+  ['f-pv', 'Förderung/Verwaltung', 'Photovoltaik: Förderung über Kredit statt Zuschuss prüfen', 'PV wird in der Regel nicht per Zuschuss gefördert, sondern über einen zinsgünstigen KfW-Kredit und die Einspeisevergütung. Konditionen vor Auftrag prüfen.', 'Photovoltaik', 'Stand 08/2026, nicht erneut geprüft'],
+  ['f-pvpflicht', 'Förderung/Verwaltung', 'Prüfen, ob eine Photovoltaik-Pflicht gilt', 'Je nach Bundesland und Umfang der Maßnahme kann eine PV-Pflicht bestehen. Sie sollte bei Bauantrag und Ausführungsplanung berücksichtigt sein, um Nachträge zu vermeiden.', 'Photovoltaik', 'nicht erneut geprüft'],
+  ['f-land', 'Förderung/Verwaltung', 'Förderprogramme des eigenen Bundeslands und der Kommune prüfen', 'Manche lassen sich mit der Bundesförderung kombinieren.', 'Gesamtvorhaben', 'allgemeiner Hinweis'],
+  ['r-genehmigung', 'Reihenfolge', 'Baubeginn erst nach vorliegender Baugenehmigung', 'Baubeginn ohne Genehmigung riskiert Baustopp, Bußgeld oder Rückbauverfügung.', 'gesamter Umbau/Anbau', ''],
+  ['r-kueche', 'Reihenfolge', 'Küchenanschlüsse festlegen, bevor Elektro und Sanitär verlegt werden', 'Spüle, Geschirrspüler, Induktion (Starkstrom), Dunstabzug (Abluft = Mauerdurchbruch) und ggf. Kochinsel (Leitungen im Boden vor dem Estrich!) brauchen feste Positionen.', 'Küche, Elektro, Sanitär', ''],
+  ['r-zaehler', 'Reihenfolge', 'Zählerschrank für Wärmepumpe, PV und Wallbox früh mit Elektriker und Netzbetreiber klären', 'Ein zu kleiner Zählerschrank verzögert am Ende den Anschluss von Wärmepumpe und PV erheblich.', 'Elektro, Wärmepumpe, PV, Wallbox', ''],
+  ['r-estrich', 'Reihenfolge', 'Elektro- und Sanitär-/Heizungsleitungen erst verlegen, dann Estrich', 'Nachträgliches Stemmen im fertigen Estrich beschädigt die Fußbodenheizung und ist deutlich teurer.', 'Elektro, Sanitär/Heizung, Estrich', ''],
+  ['r-fotos', 'Reihenfolge', 'Leitungen vor dem Verputzen und vor dem Estrich fotografieren – mit Zollstock im Bild', 'So weißt du später, wo Kabel und Rohre liegen, und bohrst nicht hinein. Die Fotos unter Dokumente → Fotos ablegen.', 'Elektro, Sanitär, Heizung', ''],
+  ['r-belegreife', 'Reihenfolge', 'Estrich ausreichend trocknen lassen, bevor Parkett/Fliesen verlegt werden', 'Restfeuchte kann den Belag schädigen. Belegreife per Feuchtemessung prüfen, ggf. Belegreifheizen mit der Fußbodenheizung.', 'Estrich, Bodenbeläge', ''],
+  ['r-fliesen', 'Reihenfolge', 'Fliesen- und Malerarbeiten erst nach Rohinstallation und Putz', 'Vermeidet doppelte Arbeit, falls noch Leitungen in die Wand müssen.', 'Fliesen, Maler', ''],
+  ['r-gas', 'Reihenfolge', 'Gasanschluss: klären, ob er noch gebraucht wird, und Abmeldung rechtzeitig beauftragen', 'Ohne Gasheizung Zähler und ggf. Hausanschluss beim Versorger abmelden bzw. zurückbauen lassen – das kann dauern und kostet sonst weiter Grundgebühr. Ist die alte Heizung noch in Betrieb: erst abmelden, wenn die neue läuft.', 'Gas, Heizung', ''],
+  ['t-abdichtung', 'Technik', 'Keller: Innen- oder Außenabdichtung entscheiden, bevor ausgeschachtet wird', 'Der Aushub ist bei der Außenabdichtung oft der größte Kostenblock und sollte nur einmal gemacht werden.', 'Kellersanierung', ''],
+  ['t-baugrund', 'Technik', 'Baugrunduntersuchung vor Festlegung der Gründung beauftragen', 'Ergebnis beeinflusst Fundament des Anbaus und Kellerabdichtung.', 'Anbau-Fundament, Keller', ''],
+  ['t-wasser', 'Technik', 'Vor Rückbau der Wasserleitungen Hauptabsperrventil finden und Wasser abstellen', 'Verhindert Wasserschäden bei Rückbauarbeiten in Eigenleistung.', 'Wasserleitungen', ''],
+  ['t-schornstein', 'Technik', 'Heizungswechsel dem Schornsteinfeger melden', 'Änderungen an der Heizungsanlage (alte Feuerstätte raus, Wärmepumpe rein) dem zuständigen Schornsteinfeger mitteilen.', 'Wärmepumpe', 'nicht erneut geprüft'],
+  ['v-bgbau', 'Versicherung/Recht', 'Private Helfer bei der BG BAU anmelden – innerhalb einer Woche nach Beginn der Arbeiten mit Helfern', 'Gesetzliche Pflicht für private Bauherren; dafür fällt ein Beitrag an. Bei Nichtanmeldung droht ein Bußgeld, bei einem Unfall haftet ihr. Ihr selbst seid nicht automatisch versichert, könnt euch aber freiwillig versichern.', 'Eigenleistung, Helfer', TIP_STAND],
+  ['v-bauherren', 'Versicherung/Recht', 'Bauherrenhaftpflicht und Bauleistungs-/Rohbauversicherung vor Baustart abschließen', 'Schützt bei Unfällen Dritter auf der Baustelle bzw. Schäden am Rohbau.', 'gesamtes Bauvorhaben', ''],
+  ['v-gebaeude', 'Versicherung/Recht', 'Gebäudeversicherung nach dem Umbau aktualisieren', 'Der Versicherungswert ändert sich durch Anbau und neue Haustechnik deutlich.', 'Fertigstellung', ''],
+].map(([id, kategorie, titel, warum, betrifft, quelle], i) => ({ id: 'lib-' + id, kategorie, titel, warum, betrifft, quelle, nr: i + 1, lib: true }));
+const TIP_LIB_IDS = new Set(TIP_LIB.map(t => t.id));
+function allTips() {
+  const st = {}; tips.forEach(t => st[t.id] = t);
+  return [...TIP_LIB.map(l => ({ ...l, erledigt: !!(st[l.id] || {}).erledigt, erledigtAm: (st[l.id] || {}).erledigtAm || '', notiz: (st[l.id] || {}).notiz || '', aus: !!(st[l.id] || {}).aus })),
+    ...tips.filter(t => !TIP_LIB_IDS.has(t.id) && t.titel)];
+}
+async function saveTipState(t, changes) {
+  if (t.lib) { const old = tips.find(x => x.id === t.id) || { id: t.id }; await put('tips', { ...old, ...changes }); }
+  else await put('tips', { ...t, ...changes });
+}
+async function migrateTips() {            // Tipps aus Import-Datei v09 durch eingebaute ersetzen (Häkchen und Notizen übernehmen)
+  const old = tips.filter(t => /^iq-/.test(t.id)); if (!old.length) return;
+  for (const o of old) {
+    const l = TIP_LIB.find(x => x.titel.toLowerCase() === (o.titel || '').toLowerCase());
+    if (l && (o.erledigt || o.notiz)) await saveTipState(l, { erledigt: !!o.erledigt, erledigtAm: o.erledigtAm || '', notiz: o.notiz || '' });
+    await del('tips', o.id);
+  }
+  tips = await getAll('tips');
+}
+
 function tippsHTML() {
-  const done = tips.filter(t => t.erledigt).length;
+  const all = allTips(), vis = all.filter(t => !t.aus), done = vis.filter(t => t.erledigt).length;
   const chips = `<div class="chips">${[['offen', 'Offen'], ['erledigt', 'Erledigt'], ['alle', 'Alle']].map(([k, l]) => `<button class="chip ${tipFilter === k ? 'on' : ''}" data-tfilter="${k}">${l}</button>`).join('')}</div>`;
-  const list = tips.filter(t => tipFilter === 'alle' || (tipFilter === 'erledigt' ? t.erledigt : !t.erledigt));
-  const head = tips.length ? `<div class="card"><div class="prog" style="margin:0"><div class="n" style="width:auto">${done} von ${tips.length} erledigt</div><div class="track"><div class="fill" style="width:${Math.round(100 * done / tips.length)}%"></div></div></div></div>` : '';
-  if (!list.length) return head + chips + `<div class="card"><div class="empty">${tips.length ? 'Hier ist nichts mehr offen.' : 'Die Checkliste sammelt Hinweise, die man bei Umbau und Förderung leicht vergisst. Importiere sie aus der Excel-Datei oder lege eigene an.'}</div></div>`;
+  const list = all.filter(t => tipFilter === 'alle' || (!t.aus && (tipFilter === 'erledigt' ? t.erledigt : !t.erledigt)));
+  const head = `<div class="card"><div class="prog" style="margin:0"><div class="n" style="width:auto">${done} von ${vis.length} erledigt</div><div class="track"><div class="fill" style="width:${Math.round(100 * done / (vis.length || 1))}%"></div></div></div>
+    <div class="ks" style="margin-top:8px">Die Checkliste ist in der App eingebaut und wird mit Updates aktualisiert. Eigene Punkte ergänzt du über „+ Tipp“; was nicht passt, kannst du ausblenden.</div></div>`;
+  if (!list.length) return head + chips + `<div class="card"><div class="empty">Hier ist nichts mehr offen.</div></div>`;
   const groups = {}; list.slice().sort((a, b) => (a.nr || 999) - (b.nr || 999) || (a.erstellt || '').localeCompare(b.erstellt || '')).forEach(t => { const k = t.kategorie || 'Sonstiges'; (groups[k] = groups[k] || []).push(t); });
   const order = ['Förderung/Verwaltung', 'Reihenfolge', 'Technik', 'Versicherung/Recht'];
   const keys = Object.keys(groups).sort((a, b) => ((order.indexOf(a) + 1) || 99) - ((order.indexOf(b) + 1) || 99) || a.localeCompare(b, 'de'));
   const check = t => `<button class="check ${t.erledigt ? 'done' : ''}" data-tip-toggle="${t.id}" aria-label="${t.erledigt ? 'Wieder öffnen' : 'Erledigt'}: ${esc(t.titel)}">${t.erledigt ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>' : ''}</button>`;
-  return head + chips + keys.map(k => `<div class="group-label">${esc(k)}</div><div class="list">${groups[k].map(t => `<div class="row">${check(t)}<div class="body" data-tip="${t.id}"><div class="title ${t.erledigt ? 'done-title' : ''}">${esc(t.titel)}</div>
+  return head + chips + keys.map(k => `<div class="group-label">${esc(k)}</div><div class="list">${groups[k].map(t => `<div class="row" style="${t.aus ? 'opacity:.5' : ''}">${check(t)}<div class="body" data-tip="${t.id}"><div class="title ${t.erledigt ? 'done-title' : ''}">${esc(t.titel)}${t.aus ? ' <span class="tag st-offen">ausgeblendet</span>' : ''}${t.notiz ? ' <span title="eigene Notiz" style="color:var(--muted)">✎</span>' : ''}</div>
     <div class="meta">${esc([t.warum && t.warum.length > 140 ? t.warum.slice(0, 137) + ' …' : t.warum, t.betrifft ? 'Betrifft: ' + t.betrifft : ''].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</div>`).join('');
 }
 function wishForm(id) {
@@ -2191,27 +2242,32 @@ async function wishToTask(id) {
   await put('wishes', w); await loadData(); closeSheet(); render(); toast('Aufgabe angelegt – der Wunsch steht jetzt auf „eingeplant“');
 }
 function tipForm(id) {
-  const t = tips.find(x => x.id === id) || {};
-  openSheet(`<h2>${id ? 'Tipp' : 'Neuer Tipp'}</h2><form id="tipForm">
-    <div class="field"><label for="t-titel">Tipp / was ist zu beachten?</label><textarea id="t-titel" name="titel" required style="min-height:60px">${esc(t.titel)}</textarea></div>
+  const t = allTips().find(x => x.id === id) || {};
+  const lib = !!t.lib;
+  const info = lib ? `<div style="font-size:15px;font-weight:600;line-height:1.35;margin-bottom:8px">${esc(t.titel)}</div>
+    <div style="font-size:14px;line-height:1.5;margin-bottom:8px">${esc(t.warum)}</div>
+    <div class="ks" style="margin-bottom:12px">${esc([t.kategorie, t.betrifft ? 'Betrifft: ' + t.betrifft : '', t.quelle].filter(Boolean).join(' · '))}</div>` : '';
+  openSheet(`<h2>${lib ? 'Tipp' : id ? 'Eigener Tipp' : 'Neuer Tipp'}</h2><form id="tipForm">${info}
+    ${lib ? '' : `<div class="field"><label for="t-titel">Tipp / was ist zu beachten?</label><textarea id="t-titel" name="titel" required style="min-height:60px">${esc(t.titel)}</textarea></div>
     <div class="field"><label for="t-warum">Warum wichtig</label><textarea id="t-warum" name="warum">${esc(t.warum)}</textarea></div>
     <div class="grid2"><div class="field"><label for="t-kat">Kategorie</label>${combo('t-kat', 'kategorie', t.kategorie || '', 'z. B. Reihenfolge')}</div>
-      <div class="field"><label for="t-betrifft">Betrifft</label><input id="t-betrifft" name="betrifft" value="${esc(t.betrifft)}"></div></div>
-    ${t.quelle ? `<div class="ks" style="margin:-4px 0 10px">Stand/Quelle: ${esc(t.quelle)}</div>` : ''}
-    <div class="field"><label for="t-notiz">Eigene Notiz</label><textarea id="t-notiz" name="notiz">${esc(t.notiz)}</textarea></div>
-    <label class="inline" style="margin-bottom:10px"><input type="checkbox" name="erledigt" ${t.erledigt ? 'checked' : ''}> erledigt / berücksichtigt</label>
-    ${formFoot('data-del-tip', id)}</form>`);
-  setupCombo('t-kat', uniq(['Förderung/Verwaltung', 'Reihenfolge', 'Technik', 'Versicherung/Recht', ...tips.map(x => x.kategorie)]));
+      <div class="field"><label for="t-betrifft">Betrifft</label><input id="t-betrifft" name="betrifft" value="${esc(t.betrifft)}"></div></div>`}
+    <div class="field"><label for="t-notiz">Eigene Notiz</label><textarea id="t-notiz" name="notiz" placeholder="z. B. mit Energieberater am … besprochen">${esc(t.notiz)}</textarea></div>
+    <label class="inline"><input type="checkbox" name="erledigt" ${t.erledigt ? 'checked' : ''}> erledigt / berücksichtigt</label>
+    ${lib ? `<label class="inline" style="margin-bottom:10px"><input type="checkbox" name="aus" ${t.aus ? 'checked' : ''}> betrifft uns nicht – ausblenden</label>` : '<div style="height:10px"></div>'}
+    ${formFoot('data-del-tip', lib ? null : id)}</form>`);
+  if (!lib) setupCombo('t-kat', uniq(['Förderung/Verwaltung', 'Reihenfolge', 'Technik', 'Versicherung/Recht', ...tips.map(x => x.kategorie)]));
   $('#tipForm').addEventListener('submit', async e => {
     e.preventDefault(); const f = new FormData(e.target); const done = f.get('erledigt') === 'on';
-    await put('tips', { ...t, id: t.id || uid(), erstellt: t.erstellt || new Date().toISOString(), titel: fval(f, 'titel'), warum: fval(f, 'warum'), kategorie: fval(f, 'kategorie'), betrifft: fval(f, 'betrifft'), notiz: fval(f, 'notiz'),
-      erledigt: done, erledigtAm: done ? (t.erledigtAm || todayISO()) : '' });
+    const ch = { notiz: fval(f, 'notiz'), erledigt: done, erledigtAm: done ? (t.erledigtAm || todayISO()) : '' };
+    if (lib) { ch.aus = f.get('aus') === 'on'; await saveTipState(t, ch); }
+    else await put('tips', { ...t, id: t.id || uid(), erstellt: t.erstellt || new Date().toISOString(), titel: fval(f, 'titel'), warum: fval(f, 'warum'), kategorie: fval(f, 'kategorie'), betrifft: fval(f, 'betrifft'), ...ch });
     await loadData(); closeSheet(); render(); toast('Gespeichert');
   });
 }
 async function toggleTip(id) {
-  const t = tips.find(x => x.id === id); if (!t) return;
-  t.erledigt = !t.erledigt; t.erledigtAm = t.erledigt ? todayISO() : ''; await put('tips', t); await loadData(); render();
+  const t = allTips().find(x => x.id === id); if (!t) return;
+  const v = !t.erledigt; await saveTipState(t, { erledigt: v, erledigtAm: v ? todayISO() : '' }); await loadData(); render();
 }
 
 /* ---------- Mehr / Platzhalter ---------- */
@@ -2371,7 +2427,7 @@ function viewAnleitung() {
     <li>Beträge kannst du brutto oder netto eintippen (Auswahl neben dem Feld) – gespeichert wird immer brutto.</li></ul>
   <h3>Wünsche & Tipps</h3><ul>
     <li><b>Wünsche:</b> Extra-Wünsche sammeln (z. B. Wallbox, Wasseranschluss Vorgarten) mit Priorität, Ort und Umsetzung: noch offen → eingeplant → umgesetzt (oder teilweise / nicht umsetzbar, mit Grund). „Als Aufgabe anlegen“ macht daraus eine Aufgabe; der Wunsch steht dann auf „eingeplant“.</li>
-    <li><b>Checkliste:</b> Hinweise zu Reihenfolge, Förderung, Technik und Versicherung – zum Abhaken, wenn erledigt oder berücksichtigt. Antippen zeigt alles und eine eigene Notiz.</li>
+    <li><b>Checkliste:</b> in der App eingebaute Hinweise zu Reihenfolge, Förderung, Technik und Versicherung – zum Abhaken, wenn erledigt oder berücksichtigt. Sie wird mit App-Updates gepflegt, du musst nichts importieren. Antippen zeigt alles; dort kannst du eine eigene Notiz ergänzen oder einen Punkt ausblenden, der euch nicht betrifft. Eigene Punkte legst du über „+ Tipp“ an.</li>
     <li>Die Förder-Hinweise haben einen Stand (siehe Tipp). Fördersätze ändern sich oft – vor dem Antrag mit dem Energieberater oder auf kfw.de / bafa.de prüfen.</li></ul>
   <h3>Sicherung – wichtig!</h3>
   <p>Alle Daten liegen nur in diesem Browser auf diesem Gerät. Wird der Browserspeicher gelöscht, sind sie weg. Deshalb unter <b>Einstellungen</b> regelmäßig <b>„Daten sichern“</b> und die Datei z. B. in der Cloud oder auf dem PC ablegen. Die Startseite erinnert dich, wenn die letzte Sicherung zu lange her ist.</p>
