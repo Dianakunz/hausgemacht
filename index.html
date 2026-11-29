@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.10.1 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.10.2 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -45,6 +45,15 @@ a{color:var(--accent)}
 
 /* Layout */
 .app{display:flex;min-height:100%}
+.wco-bar{display:none}
+/* Laptop-App ohne doppelte Titelleiste: App reicht bis oben, nur die Fensterknöpfe bleiben */
+@media (display-mode: window-controls-overlay){
+  .wco-bar{display:block;position:fixed;top:0;left:0;right:0;height:env(titlebar-area-height,32px);z-index:50;-webkit-app-region:drag;app-region:drag;
+    background:linear-gradient(to right,#fff 239px,var(--line) 239px,var(--line) 240px,var(--bg) 240px)}
+  .app{padding-top:env(titlebar-area-height,32px)}
+  .sidebar{top:env(titlebar-area-height,32px)!important;height:calc(100vh - env(titlebar-area-height,32px))!important}
+}
+@media (display-mode: window-controls-overlay) and (max-width:899px){.wco-bar{background:var(--bg)}}
 .sidebar{display:none}
 .main{flex:1;min-width:0;padding:16px 16px calc(96px + env(safe-area-inset-bottom));max-width:1100px;margin:0 auto;width:100%}
 .topbar{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin:4px 0 14px}
@@ -261,6 +270,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 </style>
 </head>
 <body>
+<div class="wco-bar" aria-hidden="true"></div>
 <div class="app">
   <aside class="sidebar" aria-label="Navigation">
     <div class="side-brand">
@@ -302,7 +312,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.10.1';
+const APP_VERSION = '0.10.2';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1329,6 +1339,15 @@ function nearestRoom(f, x, y) {
   return best;
 }
 /* Maus/Touch: verschieben, zoomen, setzen, Symbole ziehen */
+// Nach Antippen auf dem Handy feuert der Browser noch einen „Klick“ an dieselbe Stelle –
+// der würde sonst im gerade geöffneten Formular landen (z. B. eine Auswahlliste öffnen).
+let ghostUntil = 0;
+document.addEventListener('click', e => { if (Date.now() < ghostUntil) { e.preventDefault(); e.stopPropagation(); } }, true);
+function guardGhost(e) {
+  if (e.pointerType === 'mouse') return;
+  ghostUntil = Date.now() + 500;
+  const bg = $('#sheetBg'); bg.style.pointerEvents = 'none'; setTimeout(() => { bg.style.pointerEvents = ''; }, 450);
+}
 function setupPlanInput() {
   const pointers = new Map(); let start = null, dragMark = null, dragRoom = null, moved = false, pinch = null;
   document.addEventListener('pointerdown', e => {
@@ -1369,13 +1388,13 @@ function setupPlanInput() {
     if (dragMark && moved) { dragMark.raum = nearestRoom(f, dragMark.x, dragMark.y) || dragMark.raum; await put('marks', dragMark); dragMark = null; return; }
     dragRoom = null; dragMark = null;
     if (moved) return;
-    if (st.mark) return markForm(st.mark);
-    if (st.room) return roomForm(st.room);
+    if (st.mark) { guardGhost(e); return markForm(st.mark); }
+    if (st.room) { guardGhost(e); return roomForm(st.room); }
     if (plan.tool === 'symbol') {
       const sy = symById(plan.symbol);
       const m = { id: uid(), floorId: f.id, type: sy.id, x: st.p.x, y: st.p.y, raum: nearestRoom(f, st.p.x, st.p.y), hoehe: sy.h, anzahl: sy.id === 'steckdose' ? (plan.lastAnzahl || 1) : 1, variante: '', notiz: '', ebene: sy.ebene || 'elektro', erstellt: new Date().toISOString() };
       await put('marks', m); marks.push(m); drawPlan(); $('.plan-hint').textContent = `${sy.name} gesetzt${m.raum ? ' · ' + m.raum : ''} – antippen zum Bearbeiten`;
-    } else if (plan.tool === 'room') roomForm(null, st.p);
+    } else if (plan.tool === 'room') { guardGhost(e); roomForm(null, st.p); }
   };
   document.addEventListener('pointerup', end); document.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); start = null; pinch = null; });
   document.addEventListener('wheel', e => { if (!e.target.closest || !e.target.closest('#planSvg')) return; e.preventDefault(); zoomPlan(e.deltaY > 0 ? 1.15 : 1 / 1.15, e); }, { passive: false });
