@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.11.11 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.12.0 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -260,6 +260,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .cfm-bg{position:fixed;inset:0;background:rgba(20,23,28,.4);z-index:70;display:flex;align-items:center;justify-content:center;padding:20px}
 .cfm{background:#fff;border-radius:16px;padding:20px;max-width:400px;width:100%;box-shadow:0 10px 40px rgba(20,23,28,.25)}
 .cfm-t{font-size:15px;line-height:1.5;margin-bottom:16px}.cfm-b{display:flex;justify-content:flex-end;gap:10px}
+.printonly{display:none}@media print{.printonly{display:block}.noprint{display:none!important}}
 .furn{pointer-events:none}
 @media (max-width:899px){body.sideopen .main{padding-bottom:60vh}}.furn.act{pointer-events:auto;cursor:move}
 .sheet h2{font-size:18px;margin:0 0 14px}
@@ -268,6 +269,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .field input,.field select,.field textarea{border:1px solid #D5D9E0;border-radius:10px;padding:10px 12px;min-height:44px;background:#fff;font-size:15px}
 .field textarea{min-height:80px;resize:vertical}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}.grid3>*{min-width:0}
 .inline{display:flex;align-items:center;gap:8px;font-size:14px;min-height:36px}
 .sheet-actions{display:flex;gap:10px;justify-content:space-between;margin-top:8px;flex-wrap:wrap}
 .optlist{display:flex;flex-direction:column;gap:8px}
@@ -327,7 +329,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.11.11';
+const APP_VERSION = '0.12.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1351,6 +1353,7 @@ async function viewGrundriss() {
         : `<button class="tool ${plan.tool === 'symbol' ? 'on' : ''}" data-tool="symbol">${symbolChip(plan.symbol, 20)} Setzen: ${esc(symById(plan.symbol).name)} ▾</button>`}
       <button class="tool ${plan.tool === 'room' ? 'on' : ''}" data-tool="room">Raum benennen</button>
       <button class="tool ${plan.tool === 'measure' || plan.tool === 'scale' ? 'on' : ''}" data-tool="measure">📏 Maßstab</button>
+      <button class="tool ${plan.tool === 'wall' ? 'on' : ''}" data-tool="wall">▯ Wandansicht</button>
       <label class="tool"><input type="checkbox" id="hideY" ${plan.hideYellow ? 'checked' : ''}> Gelb ausblenden</label>
       <label class="tool"><input type="checkbox" id="hideG" ${f.hideGrey ? 'checked' : ''}> Grau ausblenden</label>
       <button class="tool ${plan.tool === 'erase' ? 'on' : ''}" data-tool="erase" title="Bereiche im Plan wegradieren, z. B. eingezeichnete Möbel">⌫ Radieren</button>
@@ -1358,11 +1361,12 @@ async function viewGrundriss() {
       <button class="tool" data-zoom="1.4" aria-label="Vergrößern">＋</button><button class="tool" data-zoom="0.7" aria-label="Verkleinern">－</button><button class="tool" data-zoom="fit">Ganz</button>
       <button class="tool" data-action="edit-floor" aria-label="Etage bearbeiten">⋯</button>
     </div>
-    <div class="plan-hint">${plan.tool === 'erase' ? 'Radieren: einen Rahmen um eingezeichnete Möbel o. Ä. ziehen – der Bereich wird weiß. ↺ an einem Rahmen stellt ihn wieder her. · <button class="linkbtn" data-tool="pan">Fertig</button>' : plan.tool === 'scale' || plan.tool === 'measure' ? '' : plan.tool === 'symbol' && plan.layer === 'moebel' ? 'Tippe auf den Plan, um „' + esc(plan.furn) + '“ zu stellen. Möbel lassen sich ziehen; antippen zum Drehen, für Maße und Abstände.' : plan.tool === 'symbol' ? 'Tippe auf den Plan, um „' + esc(symById(plan.symbol).name) + '“ zu setzen. Symbole lassen sich ziehen; antippen zum Bearbeiten (Höhe, Löschen).' : plan.tool === 'room' ? 'Tippe in einen Raum, um ihn zu benennen. Raumnamen lassen sich ziehen; antippen zum Umbenennen. Symbole werden dem nächstgelegenen Raumnamen zugeordnet.' : 'Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen. Tippe auf ein Symbol, um Höhe, Raum oder Notiz zu ändern oder es zu löschen.'} · ${fm.length} ${fm.length === 1 ? 'Symbol' : 'Symbole'}</div>
+    <div class="plan-hint">${plan.tool === 'erase' ? 'Radieren: einen Rahmen um eingezeichnete Möbel o. Ä. ziehen – der Bereich wird weiß. ↺ an einem Rahmen stellt ihn wieder her. · <button class="linkbtn" data-tool="pan">Fertig</button>' : plan.tool === 'scale' || plan.tool === 'measure' || plan.tool === 'wall' ? '' : plan.tool === 'symbol' && plan.layer === 'moebel' ? 'Tippe auf den Plan, um „' + esc(plan.furn) + '“ zu stellen. Möbel lassen sich ziehen; antippen zum Drehen, für Maße und Abstände.' : plan.tool === 'symbol' ? 'Tippe auf den Plan, um „' + esc(symById(plan.symbol).name) + '“ zu setzen. Symbole lassen sich ziehen; antippen zum Bearbeiten (Höhe, Löschen).' : plan.tool === 'room' ? 'Tippe in einen Raum, um ihn zu benennen. Raumnamen lassen sich ziehen; antippen zum Umbenennen. Symbole werden dem nächstgelegenen Raumnamen zugeordnet.' : 'Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen. Tippe auf ein Symbol, um Höhe, Raum oder Notiz zu ändern oder es zu löschen.'} · ${fm.length} ${fm.length === 1 ? 'Symbol' : 'Symbole'}</div>
     <div class="plan-wrap" id="planWrap"><svg id="planSvg" xmlns="http://www.w3.org/2000/svg"></svg></div>`;
   $('#hideY').addEventListener('change', e => { plan.hideYellow = e.target.checked; drawPlan(); });
   $('#hideG').addEventListener('change', async e => { f.hideGrey = e.target.checked; await put('floors', f); drawPlan(); });
   if (plan.tool === 'scale' || plan.tool === 'measure') scaleHint();
+  if (plan.tool === 'wall') wallHint();
   await drawPlan(true);
 }
 async function drawPlan(fitIfNew) {
@@ -1417,7 +1421,7 @@ function setupPlanInput() {
     dragMark = mk && ((plan.tool === 'symbol' && !mk.dataset.furn) || (mk.dataset.furn && plan.layer === 'moebel') || (posItem && posItem.id === mid)) ? marks.find(m => m.id === mid) : null;
     const f = floors.find(x => x.id === plan.floorId);
     dragRoom = !mk && rl && plan.tool !== 'pan' && f ? (f.rooms || []).find(r => r.id === rl.dataset.room) : null;
-    if (plan.tool === 'measure' || plan.tool === 'scale') { dragMark = null; dragRoom = null; }
+    if (plan.tool === 'measure' || plan.tool === 'scale' || plan.tool === 'wall') { dragMark = null; dragRoom = null; }
     if (plan.tool === 'erase') { dragRoom = null; if (!(mk && mk.dataset.furn)) dragMark = null; }
     dragPt = null;
     if ((plan.tool === 'measure' || plan.tool === 'scale') && plan.mpts.length) {
@@ -1465,6 +1469,7 @@ function setupPlanInput() {
     dragRoom = null; dragMark = null;
     if (moved) return;
     if (plan.tool === 'measure' || plan.tool === 'scale') return measureTap(st.p);
+    if (plan.tool === 'wall') return wallTap(st.p);
     if (st.mark) { guardGhost(e); const mm = marks.find(x => x.id === st.mark); return mm && isFurn(mm) ? furnForm(st.mark) : markForm(st.mark); }
     if (st.room) { guardGhost(e); return roomForm(st.room); }
     if (plan.tool === 'symbol' && plan.layer === 'moebel') { if (!needScale()) await placeFurn(f, st.p); return; }
@@ -1638,6 +1643,7 @@ async function rotateFloor(deg) {
     p.x = nx; p.y = ny; };
   (f.rooms || []).forEach(turn);
   if (f.scaleRef) { turn(f.scaleRef.a); turn(f.scaleRef.b); }
+  (f.walls || []).forEach(w => { turn(w.a); turn(w.b); });
   (f.erase || []).forEach(r => { const p1 = { x: r.x, y: r.y }, p2 = { x: r.x + r.w, y: r.y + r.h }; turn(p1); turn(p2);
     r.x = Math.min(p1.x, p2.x); r.y = Math.min(p1.y, p2.y); r.w = Math.abs(p2.x - p1.x); r.h = Math.abs(p2.y - p1.y); });
   for (const m of marks.filter(m => m.floorId === f.id)) { turn(m); if (isFurn(m)) m.rot = (((Number(m.rot) || 0) + deg) % 360 + 360) % 360; await put('marks', m); }
@@ -1761,7 +1767,8 @@ function overlaySVG(f, k) {
     + (label ? `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 6 * k}" text-anchor="middle" font-size="${13 * k}" font-weight="700" font-family="Inter,sans-serif" fill="${col}" stroke="#fff" stroke-width="${3.5 * k}" paint-order="stroke">${label}</text>` : '');
   const pr = plan.view ? plan.view.w / Math.max(1, ($('#planWrap') || {}).clientWidth || 800) : k;   // Punkte immer gut sichtbar
   const dot = (p, col) => `<circle cx="${p.x}" cy="${p.y}" r="${7 * pr}" fill="${col}" stroke="#fff" stroke-width="${2 * pr}"/><circle cx="${p.x}" cy="${p.y}" r="${1.2 * pr}" fill="#fff"/>`;
-  const col = plan.tool === 'scale' ? '#B4541C' : '#C0392B';
+  const col = plan.tool === 'scale' ? '#B4541C' : plan.tool === 'wall' ? '#3A659A' : '#C0392B';
+  if (plan.tool === 'wall') (f.walls || []).forEach(w => { o += line(w.a, w.b, '#3A659A', esc(w.name), false); });
   if (plan.tool === 'measure' && f.scaleRef && ppm(f)) {          // gespeicherte Maßstab-Strecke zur Kontrolle
     const { a, b, m } = f.scaleRef;
     o += line(a, b, '#B4541C', 'Maßstab: ' + String(m).replace('.', ',') + ' m', true) + `<circle cx="${a.x}" cy="${a.y}" r="${4 * k}" fill="#B4541C"/><circle cx="${b.x}" cy="${b.y}" r="${4 * k}" fill="#B4541C"/>`;
@@ -1908,7 +1915,7 @@ function furnPicker() {
 }
 async function placeFurn(f, p) {
   const t = furnTpl(plan.furn) || ['Möbel', 100, 60];
-  const m = { id: uid(), floorId: f.id, ebene: 'moebel', type: 'moebel', name: plan.furn === 'Eigenes Maß' ? 'Möbel' : t[0], w: t[1], d: t[2], form: t[3] || 'rect', t: t[4] || 95, rot: plan.lastRot || 0, x: p.x, y: p.y, raum: nearestRoom(f, p.x, p.y), notiz: '', erstellt: new Date().toISOString() };
+  const m = { id: uid(), floorId: f.id, ebene: 'moebel', type: 'moebel', name: plan.furn === 'Eigenes Maß' ? 'Möbel' : t[0], w: t[1], d: t[2], form: t[3] || 'rect', t: t[4] || 95, h: furnH({ name: t[0] }), rot: plan.lastRot || 0, x: p.x, y: p.y, raum: nearestRoom(f, p.x, p.y), notiz: '', erstellt: new Date().toISOString() };
   await put('marks', m); marks.push(m); drawPlan();
   if (plan.furn === 'Eigenes Maß') return furnForm(m.id);
   const h = $('.plan-hint'); if (h) h.textContent = `${m.name} gesetzt – ziehen zum Verschieben, antippen zum Drehen und für Maße.`;
@@ -1917,8 +1924,9 @@ function furnForm(id) {
   const m = marks.find(x => x.id === id); if (!m) return; const f = floors.find(x => x.id === m.floorId);
   openSheet(`<h2>${esc(m.name || 'Möbel')}</h2><form id="furnForm">
     <div class="field"><label for="fu-name">Bezeichnung</label><input id="fu-name" name="name" value="${esc(m.name)}"></div>
-    <div class="grid2"><div class="field"><label for="fu-w">Breite (cm)</label><input id="fu-w" name="w" inputmode="numeric" value="${m.w}"></div>
-      <div class="field"><label for="fu-d">Tiefe (cm)</label><input id="fu-d" name="d" inputmode="numeric" value="${m.d}"></div></div>
+    <div class="grid3"><div class="field"><label for="fu-w">Breite (cm)</label><input id="fu-w" name="w" inputmode="numeric" value="${m.w}"></div>
+      <div class="field"><label for="fu-d">Tiefe (cm)</label><input id="fu-d" name="d" inputmode="numeric" value="${m.d}"></div>
+      <div class="field"><label for="fu-h">Höhe (cm)</label><input id="fu-h" name="h" inputmode="numeric" value="${furnH(m)}"></div></div>
     <div class="grid2"><div class="field"><label for="fu-form">Form</label><select id="fu-form">${[['rect', 'Rechteck'], ['round', 'Rund / oval'], ['L', 'L-Form (Ecksofa, Eckschrank)'], ['diag', 'Ecke schräg'], ['U', 'U-Form']].map(([v, l]) => `<option value="${v}" ${furnForm_(m) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field" id="fu-tf" style="${['rect', 'round'].includes(furnForm_(m)) ? 'visibility:hidden' : ''}"><label for="fu-t">Tiefe der Schenkel (cm)</label><input id="fu-t" inputmode="numeric" value="${Number(m.t) || 95}"></div></div>
     <div class="field"><span class="flabel">Drehen</span><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn sec small" data-frot="-90">↺ 90°</button><button type="button" class="btn sec small" data-frot="90">↻ 90°</button><button type="button" class="btn sec small" id="fu-flip" style="${['L', 'diag'].includes(furnForm_(m)) ? '' : 'display:none'}">⇋ Spiegeln</button>
@@ -1930,16 +1938,104 @@ function furnForm(id) {
   const apply = async () => {
     const w = Number($('#fu-w').value), d = Number($('#fu-d').value), r = Number($('#fu-rot').value);
     if (w > 0) m.w = w; if (d > 0) m.d = d; if (isFinite(r)) m.rot = ((r % 360) + 360) % 360;
+    const hh = Number($('#fu-h').value); if (hh > 0) m.h = hh;
     m.form = $('#fu-form').value; const t = Number($('#fu-t').value); if (t > 0) m.t = t;
     $('#fu-tf').style.visibility = ['rect', 'round'].includes(m.form) ? 'hidden' : ''; $('#fu-flip').style.display = ['L', 'diag'].includes(m.form) ? '' : 'none';
     m.name = $('#fu-name').value.trim(); m.notiz = $('#fu-notiz').value.trim(); plan.lastRot = m.rot;
     await put('marks', m); await showDistances(m); drawPlan();
   };
-  ['fu-w', 'fu-d', 'fu-rot', 'fu-name', 'fu-form', 'fu-t'].forEach(i => $('#' + i).addEventListener('change', apply));
+  ['fu-w', 'fu-d', 'fu-h', 'fu-rot', 'fu-name', 'fu-form', 'fu-t'].forEach(i => $('#' + i).addEventListener('change', apply));
   $('#fu-flip').addEventListener('click', () => { m.flip = !m.flip; apply(); });
   $('#furnForm').querySelectorAll('[data-frot]').forEach(b => b.addEventListener('click', () => { $('#fu-rot').value = (((Number($('#fu-rot').value) || 0) + Number(b.dataset.frot)) % 360 + 360) % 360; apply(); }));
   $('#furnForm').addEventListener('submit', async e => { e.preventDefault(); await apply(); closeSheet(); toast('Gespeichert'); });
   focusOnPlan(m); bindPosBox(m);
+}
+
+/* ---------- Wandansicht: eine Wand von vorne mit Höhen ---------- */
+const FURN_H = [[/barhocker|hochstuhl/i, 75], [/stehtisch|theke|tresen/i, 105], [/hocker|pouf/i, 45], [/ecksofa|u-sofa|sofa/i, 85], [/sessel/i, 90], [/couchtisch/i, 45],
+  [/tv-board/i, 50], [/highboard|wohnzimmerschrank/i, 140], [/vitrine|bücherregal|regal hwr|schwerlastregal/i, 185], [/wohnwand/i, 200], [/sideboard/i, 85], [/regal/i, 180],
+  [/kaminofen/i, 100], [/esstisch/i, 75], [/eckbank|stuhl/i, 90], [/sitzbank/i, 45], [/küchenzeile|unterschrank|kochinsel|spülmaschine/i, 90], [/hochschrank|vorratsschrank/i, 215],
+  [/kühlschrank/i, 180], [/kinderbett/i, 50], [/bett/i, 45], [/nachttisch/i, 50], [/kleiderschrank|garderobenschrank/i, 220], [/eckschrank/i, 200], [/kommode/i, 90],
+  [/schreibtisch/i, 75], [/bürostuhl/i, 100], [/schuhschrank/i, 100], [/garderobenpaneel/i, 180], [/konsole/i, 80], [/badewanne/i, 60], [/dusche/i, 10], [/wc/i, 40],
+  [/waschtisch/i, 85], [/badschrank/i, 170], [/waschmaschine|trockner/i, 85], [/wäscheständer|bügelbrett/i, 95], [/mülltrennung/i, 60], [/wärmepumpe/i, 180]];
+const furnH = m => Number(m.h) || ((FURN_H.find(([re]) => re.test(m.name || '')) || [])[1]) || 80;
+
+function wallGeom(f, w) {
+  const a = w.a, b = w.b, L = Math.hypot(b.x - a.x, b.y - a.y), u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }, n = { x: -u.y, y: u.x };
+  const s = w.side || 1, F = { x: -s * n.x, y: -s * n.y }, R = { x: -F.y, y: F.x };          // Blick zur Wand, rechts
+  const dot = (p, v) => (p.x - a.x) * v.x + (p.y - a.y) * v.y;
+  const x0 = Math.min(0, dot(b, R));
+  return { L, n, s, R, x0, X: p => dot(p, R) - x0, D: p => s * dot(p, n) };            // X entlang der Wand, D Abstand vor der Wand (Bildpunkte)
+}
+function wallSide(f, a, b) {                     // Seite, auf der der nächste Raumname liegt
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; let best = null, bd = Infinity;
+  (f.rooms || []).forEach(r => { const d = (r.x - mid.x) ** 2 + (r.y - mid.y) ** 2; if (d < bd) { bd = d; best = r; } });
+  if (!best) return { side: 1, raum: '' };
+  const L = Math.hypot(b.x - a.x, b.y - a.y), n = { x: -(b.y - a.y) / L, y: (b.x - a.x) / L };
+  return { side: ((best.x - a.x) * n.x + (best.y - a.y) * n.y) >= 0 ? 1 : -1, raum: best.name };
+}
+async function wallTap(p) {
+  const f = floors.find(x => x.id === plan.floorId);
+  if (plan.mpts.length >= 2) plan.mpts = [];
+  plan.mpts.push({ x: p.x, y: p.y }); drawPlan(); wallHint();
+  if (plan.mpts.length === 2) {
+    const [a, b] = plan.mpts;
+    if (Math.hypot(b.x - a.x, b.y - a.y) < 0.3 * ppm(f)) { toast('Die Wand ist zu kurz – bitte Anfang und Ende der Wand antippen.'); plan.mpts = []; drawPlan(); return wallHint(); }
+    const ws = wallSide(f, a, b); f.walls = f.walls || [];
+    const w = { id: uid(), name: `${ws.raum || 'Raum'} – Wand ${f.walls.filter(x => x.name.startsWith(ws.raum || 'Raum')).length + 1}`, a: { ...a }, b: { ...b }, side: ws.side };
+    f.walls.push(w); await put('floors', f); plan.mpts = []; drawPlan(); wallHint(); wallView(w.id);
+  }
+}
+function wallHint() {
+  const h = $('.plan-hint'); if (!h || plan.tool !== 'wall') return;
+  const f = floors.find(x => x.id === plan.floorId), ws = f.walls || [];
+  h.innerHTML = (plan.mpts.length ? 'Jetzt das <b>Ende der Wand</b> antippen.' : '<b>Wandansicht:</b> Anfang und Ende einer Wand antippen (an der Innenseite des Raums).')
+    + (ws.length ? ` · Gespeichert: ${ws.map(w => `<button class="linkbtn" data-wall="${w.id}">${esc(w.name)}</button>`).join(' · ')}` : '');
+}
+function wallView(id) {
+  const f = floors.find(x => x.id === plan.floorId), w = (f.walls || []).find(x => x.id === id); if (!w) return;
+  const P = ppm(f), cm = px => px / P * 100, H = Number(f.raumhoehe) || 250, g = wallGeom(f, w), Lcm = cm(g.L);
+  const syms = marks.filter(m => m.floorId === f.id && !isFurn(m)).map(m => ({ m, x: cm(g.X(m)), d: cm(g.D(m)) })).filter(o => o.d > -35 && o.d < 35 && o.x > -10 && o.x < Lcm + 10);
+  const furn = marks.filter(m => m.floorId === f.id && isFurn(m)).map(m => {
+    const W = m.w / 100 * P / 2, D = m.d / 100 * P / 2, r = (Number(m.rot) || 0) * Math.PI / 180, c = Math.cos(r), sn = Math.sin(r);
+    const cs = [[-W, -D], [W, -D], [W, D], [-W, D]].map(([x, y]) => ({ x: m.x + x * c - y * sn, y: m.y + x * sn + y * c }));
+    const xs = cs.map(p => cm(g.X(p))), ds = cs.map(p => cm(g.D(p)));
+    return { m, x1: Math.max(0, Math.min(...xs)), x2: Math.min(Lcm, Math.max(...xs)), d: Math.min(...ds) };
+  }).filter(o => o.d > -40 && o.d < 60 && o.x2 > o.x1 + 1).sort((p, q) => q.d - p.d);
+  const sk = Math.max(1, Math.max(Lcm, H) / 400), M = 30 * sk, VW = Lcm + M + 75 * sk, VH = H + 2 * M + 20 * sk, Y = h => M + H - h;
+  const sym = o => { const eb = EBENEN[o.m.ebene || 'elektro'] || EBENEN.elektro, hh = o.m.hoehe ?? H - 5, x = M + o.x;
+    return `<g class="wsym" data-wsym="${o.m.id}" transform="translate(${x} ${Y(hh)}) scale(${sk})" style="color:${eb.farbe};cursor:grab"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(o.m.type, o.m.anzahl || 1)}
+      <text x="14" y="-6" font-size="9" font-family="Inter,sans-serif" fill="#3B424C">${o.m.hoehe == null ? 'Decke' : Math.round(hh) + ' cm'}</text><text x="14" y="5" font-size="8" font-family="Inter,sans-serif" fill="#6B7380">↔ ${(o.x / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m</text></g>`; };
+  let ticks = ''; for (let t = 0; t <= Lcm + 0.1; t += 50) ticks += `<line x1="${M + t}" y1="${Y(0)}" x2="${M + t}" y2="${Y(0) + (t % 100 ? 4 : 8)}" stroke="#6B7380"/>${t % 100 ? '' : `<text x="${M + t}" y="${Y(0) + 18 * sk}" text-anchor="middle" font-size="${9 * sk}" font-family="Inter,sans-serif" fill="#6B7380">${t / 100} m</text>`}`;
+  const svg = `<svg id="wallSvg" viewBox="0 0 ${VW} ${VH}" style="width:100%;height:auto;max-height:62vh;background:#fff;border:1px solid var(--line);border-radius:10px;touch-action:none" xmlns="http://www.w3.org/2000/svg">
+    <rect x="${M}" y="${Y(H)}" width="${Lcm}" height="${H}" fill="#F7F8FA" stroke="#9AA6B4"/>
+    <line x1="${M - 10}" y1="${Y(0)}" x2="${M + Lcm + 10}" y2="${Y(0)}" stroke="#3B424C" stroke-width="2"/>${ticks}
+    <text x="${M - 4}" y="${Y(H) + 10}" text-anchor="end" font-size="9" font-family="Inter,sans-serif" fill="#6B7380">${H}</text>
+    ${furn.map(o => { const h = furnH(o.m); return `<g data-wfurn="${o.m.id}" style="cursor:pointer"><rect x="${M + o.x1}" y="${Y(h)}" width="${o.x2 - o.x1}" height="${h}" fill="rgba(90,100,114,${o.d > 25 ? .12 : .22})" stroke="#5A6472"/>
+      <text x="${M + (o.x1 + o.x2) / 2}" y="${Y(h) + 12 * sk}" text-anchor="middle" font-size="${9 * sk}" font-family="Inter,sans-serif" fill="#3B424C">${esc(o.m.name || '')} · ${h} cm</text></g>`; }).join('')}
+    ${syms.map(sym).join('')}</svg>`;
+  openSheet(`<div class="printarea"><div class="noprint" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><input id="wv-name" value="${esc(w.name)}" style="flex:1;min-width:160px;font-weight:600">
+      <label class="posin" style="flex:none"><span style="width:auto">Raumhöhe</span><input id="wv-h" inputmode="numeric" value="${H}" style="width:64px"><span>cm</span></label></div>
+    <h2 class="printonly">${esc(f.name)} – ${esc(w.name)}</h2>
+    ${svg}
+    <div class="ks" style="margin-top:6px">Wandlänge ${(Lcm / 100).toLocaleString('de-DE', { maximumFractionDigits: 2 })} m · ${syms.length} Symbole · ${furn.length} Möbel vor der Wand. Symbole ziehen: <b>hoch/runter = Höhe</b>, <b>seitlich = Position</b> an der Wand. Möbel antippen für Höhe und Maße.</div></div>
+    <div class="sheet-actions noprint"><div style="display:flex;gap:8px"><button class="btn danger" data-wall-del="${w.id}">Löschen</button><button class="btn sec" data-wall-flip="${w.id}">Andere Seite</button></div>
+      <div style="display:flex;gap:8px"><button class="btn sec" data-action="print">Drucken</button><button class="btn" data-action="close">Schließen</button></div></div>`);
+  $('#sheet').style.maxWidth = '1000px';
+  $('#wv-name').addEventListener('change', async e => { w.name = e.target.value.trim() || w.name; await put('floors', f); wallHint(); });
+  $('#wv-h').addEventListener('change', async e => { const v = Number(e.target.value); if (v > 150 && v < 600) { f.raumhoehe = v; await put('floors', f); wallView(id); } });
+  // Symbole ziehen
+  const el = $('#wallSvg'); let drag = null;
+  const pt = e => { const p = el.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(el.getScreenCTM().inverse()); };
+  el.addEventListener('pointerdown', e => { const gEl = e.target.closest('[data-wsym]'); if (!gEl) return; e.preventDefault(); el.setPointerCapture(e.pointerId);
+    const m = marks.find(x => x.id === gEl.dataset.wsym); drag = { m, gEl, d: g.D(m) }; });
+  el.addEventListener('pointermove', e => { if (!drag) return; const p = pt(e);
+    drag.x = Math.max(0, Math.min(Lcm, Math.round((p.x - M) / 5) * 5)); drag.h = Math.max(0, Math.min(H, Math.round((M + H - p.y) / 5) * 5));
+    drag.gEl.setAttribute('transform', `translate(${M + drag.x} ${Y(drag.h)}) scale(${sk})`); drag.gEl.querySelector('text').textContent = drag.h + ' cm'; });
+  el.addEventListener('pointerup', async () => { if (!drag) return; const o = drag; drag = null; if (o.x == null) return markForm(o.m.id);
+    const xr = o.x / 100 * P + g.x0, dd = o.d * g.s;                     // zurück in Plan-Koordinaten
+    o.m.x = w.a.x + g.R.x * xr + g.n.x * dd; o.m.y = w.a.y + g.R.y * xr + g.n.y * dd; o.m.hoehe = o.h;
+    o.m.raum = nearestRoom(f, o.m.x, o.m.y) || o.m.raum; await put('marks', o.m); drawPlan(); wallView(id); });
 }
 
 /* Liste pro Raum & Drucken */
@@ -2788,6 +2884,8 @@ function viewAnleitung() {
     <li><b>Eingezeichnete Möbel ausblenden:</b> „Grau ausblenden“ macht graue Flächen im Plan weiß (z. B. Tische, Sofas, Küchenzeilen der Architektin). Übrig gebliebene Umrisse entfernst du mit <b>⌫ Radieren</b>: Rahmen darum ziehen. Mit „Fertig“ verlässt du das Radieren; die Bereiche bleiben dann fest weiß. Nur im Radier-Modus erscheint an jedem Rahmen ein ↺ zum Wiederherstellen – am Original-Plan ändert sich nichts.</li>
     <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
     <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, runder Couch- oder Esstisch, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf rund/oval, L- oder U-Form umstellen (bei rund: Breite = Tiefe = Durchmesser). Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
+    <li><b>Wandansicht:</b> ▯ Wandansicht wählen und Anfang und Ende einer Wand antippen (an der Raum-Innenseite). Die App zeigt die Wand von vorne: Steckdosen, Schalter und Anschlüsse in ihrer Höhe, Möbel als Blöcke mit ihrer Höhe davor. Symbole lassen sich dort ziehen – hoch/runter ändert die Höhe, seitlich die Position an der Wand. „Andere Seite“ dreht die Blickrichtung um; Name und Raumhöhe sind oben änderbar; Drucken geht auch. Gespeicherte Wände erscheinen oben in der Hinweiszeile zum erneuten Öffnen.</li>
+    <li>Möbel haben eine <b>Höhe</b> (Vorlagen bringen typische Werte mit) – wichtig für die Wandansicht.</li>
     <li>Während ein Symbol oder Möbel bearbeitet wird, bleibt der Plan sichtbar: am Laptop rechts daneben, am Handy oben.</li></ul>
   <h3>Zeitplan</h3><ul>
     <li><b>Gantt:</b> jede Phase als Balken – oben hell der geplante Zeitraum, darunter kräftig der tatsächliche. Gestrichelt = Prognose. Die rote Linie ist heute, Rauten sind Meilensteine (ausgefüllt = erreicht). Am Handy seitlich wischen.</li>
@@ -2818,7 +2916,7 @@ function viewAnleitung() {
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer],[data-pick-furn],[data-nudge],[data-wview],[data-wfilter],[data-tfilter],[data-wish],[data-tip],[data-tip-toggle],[data-wish-task],[data-del-wish],[data-del-tip]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer],[data-wall],[data-wall-del],[data-wall-flip],[data-wfurn],[data-pick-furn],[data-nudge],[data-wview],[data-wfilter],[data-tfilter],[data-wish],[data-tip],[data-tip-toggle],[data-wish-task],[data-del-wish],[data-del-tip]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
@@ -2829,6 +2927,7 @@ document.addEventListener('click', async e => {
   if (el.dataset.tool) { plan.mpts = [];
     if (el.dataset.tool === 'symbol') return plan.layer === 'moebel' ? furnPicker() : symbolPicker();
     if (el.dataset.tool === 'measure') return startScale();
+    if (el.dataset.tool === 'wall' && needScale()) return;
     plan.tool = el.dataset.tool; return viewGrundriss(); }
   if (el.dataset.zoom) { if (el.dataset.zoom === 'fit') { plan.view = null; return drawPlan(); } return zoomPlan(1 / Number(el.dataset.zoom)); }
   if (el.dataset.syncChoice) return applySyncChoice(el.dataset.syncChoice);
@@ -2861,6 +2960,10 @@ document.addEventListener('click', async e => {
   if (el.dataset.rotate) return rotateFloor(Number(el.dataset.rotate));
   if (el.dataset.layer) { plan.layer = el.dataset.layer; if (plan.layer === 'moebel') { if (plan.tool === 'symbol' || plan.tool === 'room') plan.tool = 'pan'; return viewGrundriss(); }
     if (plan.layer !== 'alle' && symEbene(plan.symbol) !== plan.layer) plan.symbol = SYMBOLS.find(x => (x.ebene || 'elektro') === plan.layer).id; return viewGrundriss(); }
+  if (el.dataset.wall) return wallView(el.dataset.wall);
+  if (el.dataset.wfurn) return furnForm(el.dataset.wfurn);
+  if (el.dataset.wallFlip) { const f0 = floors.find(x => x.id === plan.floorId), w = f0.walls.find(x => x.id === el.dataset.wallFlip); w.side = -(w.side || 1); await put('floors', f0); return wallView(w.id); }
+  if (el.dataset.wallDel) { if (!await askConfirm('Diese Wandansicht löschen? Symbole und Möbel bleiben erhalten.')) return; const f0 = floors.find(x => x.id === plan.floorId); f0.walls = f0.walls.filter(x => x.id !== el.dataset.wallDel); await put('floors', f0); closeSheet(); drawPlan(); return wallHint(); }
   if (el.dataset.pickFurn) { plan.furn = el.dataset.pickFurn; plan.tool = 'symbol'; closeSheet(); await viewGrundriss(); needScale(); return; }
   if (el.dataset.nudge) { const [dx, dy] = el.dataset.nudge.split(',').map(Number); return nudge(dx, dy); }
   if (el.dataset.pickSymbol) { plan.symbol = el.dataset.pickSymbol; plan.tool = 'symbol'; closeSheet(); return viewGrundriss(); }
