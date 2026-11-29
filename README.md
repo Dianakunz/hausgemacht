@@ -6,11 +6,12 @@ Projektzentrale für Hausumbau und Eigenleistung – als Web-App für Handy und 
 - Aufgaben und Fragen mit Status, Priorität, Gewerk/Thema, Ort, Verantwortlich, Kontakt und Ziel – Status mit einem Tipp änderbar
 - Zeitplan als Gantt-Diagramm (geplant und tatsächlich, Prognosen, Meilensteine, heute-Linie) und als Liste
 - Kosten: Schätzung nach DIN 276, Angebote mit automatischem Vergleich, Rechnungen und Materialkäufe (mit Foto vom Beleg), Übersicht je Kostengruppe – alles brutto
+- Wünsche (mit Priorität und Umsetzungsstand, per Tipp zur Aufgabe) und eine Checkliste mit Tipps zu Reihenfolge, Förderung, Technik und Versicherung
 - Abgleich zwischen Geräten über ein privates GitHub-Repository
 - Kontakte mit Telefon, E-Mail, Adresse und allen verknüpften Aufgaben
 - Grundriss: Pläne als PDF oder Bild hinterlegen (Etagen ausschneiden, Gelb ausblenden), Räume benennen, Elektro- und Wasser-Symbole setzen, Liste je Raum zum Drucken
 - Dokumente und Fotos: Pläne, Angebote, Nachweise ablegen, Fotos direkt aufnehmen (werden automatisch verkleinert), an Aufgaben anhängen, teilen
-- Import aus einer Excel-Datei (.xlsx): Aufgaben, Kontakte, Zeitplan, Meilensteine, Kostenschätzung – die Datei wird nur auf dem Gerät gelesen
+- Import aus einer Excel-Datei (.xlsx): Aufgaben, Kontakte, Zeitplan, Meilensteine, Kostenschätzung, Wünsche, Tipps – Bereiche einzeln wählbar – die Datei wird nur auf dem Gerät gelesen
 - Sicherung und Wiederherstellung als Datei
 
 **Datenschutz:** Die App ist ein leeres Gerüst. Alle Daten bleiben im Browser auf dem eigenen Gerät. Nur wer den Abgleich einrichtet, speichert sie zusätzlich in einem eigenen privaten GitHub-Repository. Dieses Repository enthält keine Projektdaten.

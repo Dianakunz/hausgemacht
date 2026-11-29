@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.9.1 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.10.0 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -206,6 +206,8 @@ a.crow .cval{color:var(--accent)}
 .klinked{margin:4px 0 10px 14px;padding:0 10px;border-left:3px solid var(--accent-soft)}
 @media (max-width:600px){.kdet.k2{margin-left:8px}.kpos,.klinked{margin-left:4px;padding:0 8px}}
 @media (max-width:600px){.ktiles{grid-template-columns:1fr 1fr}.ktiles .ktile:first-child{grid-column:1/-1}.knum{font-size:20px}}
+.pdot{flex:none;width:24px;height:24px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:var(--line2);color:var(--muted)}
+.pdot.p1{background:var(--accent);color:#fff}.pdot.p2{background:var(--accent-soft);color:var(--accent-dark)}
 .bignum{font-size:34px;font-weight:700;color:var(--accent);line-height:1.1}
 .prog{display:flex;align-items:center;gap:10px;margin:6px 0}
 .prog .n{width:108px;font-size:13px}
@@ -300,7 +302,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.9.1';
+const APP_VERSION = '0.10.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -326,11 +328,11 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.displa
 
 /* ---------- Datenbank (IndexedDB, nur auf diesem Gerät) ---------- */
 const DB_NAME = 'hausgemacht';
-const STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'floors', 'marks', 'files', 'settings'];
+const STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'floors', 'marks', 'wishes', 'tips', 'files', 'settings'];
 let db;
 function openDB() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 2);
+    const req = indexedDB.open(DB_NAME, 3);
     req.onupgradeneeded = () => {
       const d = req.result;
       STORES.forEach(s => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: s === 'settings' ? 'key' : 'id' }); });
@@ -348,7 +350,7 @@ function tx(store, mode, fn) {
 const getAll = store => tx(store, 'readonly', s => s.getAll());
 const rawPut = (store, obj) => tx(store, 'readwrite', s => s.put(obj));
 const rawDel = (store, id) => tx(store, 'readwrite', s => s.delete(id));
-const SYNC_STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'floors', 'marks'];
+const SYNC_STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'floors', 'marks', 'wishes', 'tips'];
 // Jede Änderung bekommt einen Zeitstempel; Löschungen werden gemerkt – beides braucht der Abgleich zwischen Geräten
 async function put(store, obj) {
   if (SYNC_STORES.includes(store)) obj.geaendert = new Date().toISOString();
@@ -377,7 +379,7 @@ async function setSetting(key, value) { settings[key] = value; await rawPut('set
 
 /* Cache */
 let tasks = [], phases = [], contacts = [], docs = [];
-async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); contacts = await getAll('contacts'); docs = await getAll('docs'); milestones = await getAll('milestones'); estimates = await getAll('estimates'); offers = await getAll('offers'); expenses = await getAll('expenses'); }
+async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); contacts = await getAll('contacts'); docs = await getAll('docs'); milestones = await getAll('milestones'); estimates = await getAll('estimates'); offers = await getAll('offers'); expenses = await getAll('expenses'); wishes = await getAll('wishes'); tips = await getAll('tips'); }
 
 /* ---------- Vorschlagslisten ---------- */
 const ORTE = ['Haus allgemein', 'Keller', 'EG', 'DG', 'Anbau', 'Dach', 'Küche', 'Wohnzimmer', 'Bad oben', 'Bad unten', 'Außen am Haus', 'Garten', 'Vorgarten', 'Einfahrt', 'Werkstatt', 'Schuppen'];
@@ -389,6 +391,7 @@ const uniq = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCom
 
 /* ---------- Navigation ---------- */
 const ICONS = {
+  wuensche: '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
   start: '<path d="M4 11l8-6 8 6v9H4z"/><path d="M10 20v-5h4v5"/>',
   aufgaben: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
   kontakte: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>',
@@ -399,7 +402,7 @@ const ICONS = {
   einstellungen: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   anleitung: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><path d="M12 17h.01"/>'
 };
-const SIDE = [['start','Übersicht'],['aufgaben','Aufgaben'],['grundriss','Grundriss & Einrichtung'],['dokumente','Dokumente'],['kontakte','Kontakte'],['zeitplan','Zeitplan'],['kosten','Kosten'],['einstellungen','Einstellungen'],['anleitung','Anleitung']];
+const SIDE = [['start','Übersicht'],['aufgaben','Aufgaben'],['grundriss','Grundriss & Einrichtung'],['dokumente','Dokumente'],['kontakte','Kontakte'],['zeitplan','Zeitplan'],['kosten','Kosten'],['wuensche','Wünsche & Tipps'],['einstellungen','Einstellungen'],['anleitung','Anleitung']];
 const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
 
 let lastMainRoute = 'start';
@@ -421,7 +424,8 @@ function render() {
     kontakte: viewKontakte,
     grundriss: viewGrundriss,
     zeitplan: viewZeitplan,
-    kosten: viewKosten };
+    kosten: viewKosten,
+    wuensche: viewWuensche };
   (views[r] || viewStart)();
   window.scrollTo(0, 0);
 }
@@ -686,6 +690,7 @@ function plusMenu() {
     <button class="opt" data-action="new-task">${ico('aufgaben')}<div><div style="font-weight:600">Aufgabe oder Frage</div><div class="s">Mit Status, Priorität, Thema und Ziel</div></div></button>
     <button class="opt" data-action="new-doc">${ico('dokumente')}<div><div style="font-weight:600">Dokument oder Foto</div><div class="s">Datei hochladen oder Foto aufnehmen</div></div></button>
     <button class="opt" data-action="new-contact">${ico('kontakte')}<div><div style="font-weight:600">Kontakt</div><div class="s">Name oder Firma, Telefon, E-Mail</div></div></button>
+    <button class="opt" data-action="new-wish">${ico('wuensche')}<div><div style="font-weight:600">Wunsch</div><div class="s">Extra-Wunsch mit Priorität, z. B. Wallbox</div></div></button>
     <button class="opt" data-action="new-material">${ico('kosten')}<div><div style="font-weight:600">Materialkauf</div><div class="s">Was, Betrag, optional Foto vom Beleg</div></div></button>
     <button class="opt" data-action="new-offer">${ico('kosten')}<div><div style="font-weight:600">Angebot</div><div class="s">Firma, Leistung, Betrag – wird automatisch verglichen</div></div></button>
   </div><div class="sheet-actions"><span></span><button class="btn sec" data-action="close">Schließen</button></div>`);
@@ -856,7 +861,7 @@ function normStatus(v, warn) {
   if (s.startsWith('erledigt') || s === 'fertig' || s === 'abgeschlossen') return 'erledigt';
   warn.add(`Unbekannter Status „${str(v)}“ → als „offen“ übernommen`); return 'offen';
 }
-const IMPORT_AREAS = [['tasks', 'Aufgaben und Fragen'], ['contacts', 'Kontakte'], ['phases', 'Zeitplan (Phasen)'], ['milestones', 'Meilensteine'], ['estimates', 'Kostenschätzung']];
+const IMPORT_AREAS = [['tasks', 'Aufgaben und Fragen'], ['contacts', 'Kontakte'], ['phases', 'Zeitplan (Phasen)'], ['milestones', 'Meilensteine'], ['estimates', 'Kostenschätzung'], ['wishes', 'Wünsche'], ['tips', 'Tipps & Reihenfolge']];
 function buildImport(sheets) {
   const warn = new Set(), now = new Date().toISOString();
   const find = name => sheets[Object.keys(sheets).find(k => k.toLowerCase().includes(name))];
@@ -894,7 +899,14 @@ function buildImport(sheets) {
   // Feste IDs aus dem Inhalt: Wird dieselbe Datei auf zwei Geräten importiert, entstehen beim Abgleich keine Doppelten
   stableIds(newTasks, 'it', DUP_KEYS.tasks); stableIds(newContacts, 'ik', DUP_KEYS.contacts); stableIds(newPhases, 'ip', DUP_KEYS.phases);
   stableIds(newMilestones, 'im', DUP_KEYS.milestones); stableIds(newEstimates, 'ie', DUP_KEYS.estimates);
-  return { tasks: newTasks, contacts: newContacts, phases: newPhases, milestones: newMilestones, estimates: newEstimates, warn: [...warn] };
+  const umsMap = v => { v = low(v); return WSTATI.find(s => v.startsWith(s)) || (v.includes('umgesetzt') ? 'umgesetzt' : v.includes('nicht') ? 'nicht umsetzbar' : v.includes('teil') ? 'teilweise' : v.includes('eingeplant') ? 'eingeplant' : 'noch offen'); };
+  const newWishes = sheetObjects(find('wünsch')).filter(o => str(pick(o, 'Wunsch'))).map(o => ({ id: uid(), erstellt: now, titel: str(pick(o, 'Wunsch')),
+    prio: parseInt(str(pick(o, 'Priorität', 'Prio')), 10) || null, ort: str(pick(o, 'Ort', 'Bereich')), umsetzung: umsMap(pick(o, 'Umsetzung')), grund: str(pick(o, 'Grund', 'Grund (falls nicht/teilweise)')), notiz: str(pick(o, 'Notiz')) }));
+  const newTips = sheetObjects(find('tipp')).filter(o => str(pick(o, 'Tipp', 'Tipp / Reihenfolge'))).map((o, i) => ({ id: uid(), erstellt: now, nr: i + 1, titel: str(pick(o, 'Tipp', 'Tipp / Reihenfolge')),
+    kategorie: str(pick(o, 'Kategorie')), warum: str(pick(o, 'Warum wichtig', 'Warum')), betrifft: str(pick(o, 'Betrifft')), quelle: str(pick(o, 'Stand/Quelle', 'Quelle')),
+    erledigt: /^(ja|x|true|1|erledigt)$/i.test(str(pick(o, 'Erledigt'))) }));
+  stableIds(newWishes, 'iw', DUP_KEYS.wishes); stableIds(newTips, 'iq', DUP_KEYS.tips);
+  return { tasks: newTasks, contacts: newContacts, phases: newPhases, milestones: newMilestones, estimates: newEstimates, wishes: newWishes, tips: newTips, warn: [...warn] };
 }
 async function startImport(file) {
   let imp;
@@ -909,7 +921,7 @@ async function startImport(file) {
     <div style="font-size:14px;margin-bottom:8px">Gefunden in „${esc(file.name)}“:</div>
     <ul style="font-size:14px;line-height:1.7;margin:0 0 12px;padding-left:20px">
       ${line(imp.tasks.length, `Aufgaben und Fragen (davon ${done} erledigt)`)}${line(imp.contacts.length, 'Kontakte')}
-      ${line(imp.phases.length, 'Phasen (Zeitplan)')}${line(imp.milestones.length, 'Meilensteine')}${line(imp.estimates.length, 'Positionen Kostenschätzung')}</ul>
+      ${line(imp.phases.length, 'Phasen (Zeitplan)')}${line(imp.milestones.length, 'Meilensteine')}${line(imp.estimates.length, 'Positionen Kostenschätzung')}${line(imp.wishes.length, 'Wünsche')}${line(imp.tips.length, 'Tipps für die Checkliste')}</ul>
     ${imp.warn.length ? `<div class="card" style="background:var(--warn-bg);border-color:var(--warn-line);font-size:13px;line-height:1.5">${imp.warn.map(esc).join('<br>')}</div>` : ''}
     <div class="flabel" style="margin:8px 0">Was soll übernommen werden?</div>
     <div style="margin-bottom:8px">${IMPORT_AREAS.filter(([k]) => imp[k].length).map(([k, l]) => `<label class="inline"><input type="checkbox" name="impArea" value="${k}" checked> ${l} (${imp[k].length})</label>`).join('')}</div>
@@ -945,10 +957,12 @@ const DUP_KEYS = {
   contacts: c => low(cName(c)),
   phases: p => low(p.name),
   milestones: m => low(m.name) + '|' + (m.datum || ''),
+  wishes: w => low(w.titel),
+  tips: t => low(t.titel),
   estimates: e => low(e.kg) + '|' + low(e.unterpunkt) + '|' + low(e.bezeichnung) + '|' + (Number(e.netto) || 0)
 };
-const DUP_LABEL = { tasks: 'Aufgaben/Fragen', contacts: 'Kontakte', phases: 'Phasen', milestones: 'Meilensteine', estimates: 'Positionen Kostenschätzung' };
-const dupName = (s, r) => s === 'tasks' ? r.titel : s === 'contacts' ? cName(r) : s === 'estimates' ? r.bezeichnung : r.name;
+const DUP_LABEL = { tasks: 'Aufgaben/Fragen', contacts: 'Kontakte', phases: 'Phasen', milestones: 'Meilensteine', estimates: 'Positionen Kostenschätzung', wishes: 'Wünsche', tips: 'Tipps' };
+const dupName = (s, r) => ['tasks', 'wishes', 'tips'].includes(s) ? r.titel : s === 'contacts' ? cName(r) : s === 'estimates' ? r.bezeichnung : r.name;
 const hashId = (pre, str) => { let h = 2166136261; for (const ch of str) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return pre + '-' + (h >>> 0).toString(36); };
 function stableIds(list, pre, key) { const seen = {}; list.forEach(r => { let k = key(r); seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) k += '#' + seen[k]; r.id = hashId(pre, k); }); }
 function findDups(store, list) {
@@ -2112,9 +2126,97 @@ async function markPaid(id) {
   x.bezahlt = true; x.bezahltAm = todayISO(); await put('expenses', x); await loadData(); render(); toast('Als bezahlt markiert');
 }
 
+/* ---------- Wünsche & Tipps ---------- */
+let wishes = [], tips = [], wView = 'wuensche', wishFilter = 'offen', tipFilter = 'offen';
+const WSTATI = ['noch offen', 'eingeplant', 'umgesetzt', 'teilweise', 'nicht umsetzbar'];
+const wDone = w => ['umgesetzt', 'nicht umsetzbar'].includes(w.umsetzung);
+const wCls = s => s === 'umgesetzt' ? 'st-erledigt' : s === 'eingeplant' ? 'st-bearb' : s === 'nicht umsetzbar' ? 'st-offen' : s === 'teilweise' ? 'st-wartet' : 'st-offen';
+function viewWuensche() {
+  const seg = [['wuensche', 'Wünsche'], ['tipps', 'Checkliste']];
+  $('#view').innerHTML = `<div class="page-head"><div class="page-title">Wünsche & Tipps</div><button class="btn small" data-action="${wView === 'tipps' ? 'new-tip' : 'new-wish'}">+ ${wView === 'tipps' ? 'Tipp' : 'Wunsch'}</button></div>
+    <div class="chips"><span class="seg">${seg.map(([k, l]) => `<button class="${wView === k ? 'on' : ''}" data-wview="${k}">${l}</button>`).join('')}</span></div>
+    ${wView === 'tipps' ? tippsHTML() : wishesHTML()}`;
+}
+function wishesHTML() {
+  const nOpen = wishes.filter(w => !wDone(w)).length;
+  const chips = `<div class="chips">${[['offen', `Offen${nOpen ? ' (' + nOpen + ')' : ''}`], ['alle', 'Alle']].map(([k, l]) => `<button class="chip ${wishFilter === k ? 'on' : ''}" data-wfilter="${k}">${l}</button>`).join('')}</div>`;
+  const list = wishes.filter(w => wishFilter === 'alle' || !wDone(w)).sort((a, b) => wDone(a) - wDone(b) || (Number(a.prio) || 9) - (Number(b.prio) || 9) || (a.titel || '').localeCompare(b.titel || '', 'de'));
+  if (!list.length) return chips + `<div class="card"><div class="empty">${wishes.length ? 'Alle Wünsche sind entschieden – unter „Alle“ stehen sie noch.' : 'Hier sammelst du Extra-Wünsche (z. B. Wallbox, Außensteckdose), damit sie rechtzeitig eingeplant werden. Über „+ Wunsch“ legst du den ersten an.'}</div></div>`;
+  const prioDot = p => p ? `<span class="pdot p${p}" title="Priorität ${p}">${p}</span>` : '<span class="pdot">–</span>';
+  return chips + `<div class="list">${list.map(w => {
+    const t = w.taskId ? tasks.find(x => x.id === w.taskId) : null;
+    const meta = [w.ort, t ? 'Aufgabe: ' + (t.status === 'erledigt' ? 'erledigt' : t.status) : '', w.grund, w.notiz].filter(Boolean).join(' · ');
+    return `<div class="row" style="cursor:pointer;align-items:center;${wDone(w) ? 'opacity:.6' : ''}" data-wish="${w.id}">${prioDot(w.prio)}<div class="body"><div class="title">${esc(w.titel)}</div>${meta ? `<div class="meta">${esc(meta.slice(0, 160))}</div>` : ''}</div><span class="tag ${wCls(w.umsetzung)}">${esc(w.umsetzung || 'noch offen')}</span></div>`;
+  }).join('')}</div>
+  <div class="ks" style="margin-top:8px">Priorität: 1 = hoch, 3 = nice to have. Aus einem Wunsch kannst du mit einem Tipp eine Aufgabe machen.</div>`;
+}
+function tippsHTML() {
+  const done = tips.filter(t => t.erledigt).length;
+  const chips = `<div class="chips">${[['offen', 'Offen'], ['erledigt', 'Erledigt'], ['alle', 'Alle']].map(([k, l]) => `<button class="chip ${tipFilter === k ? 'on' : ''}" data-tfilter="${k}">${l}</button>`).join('')}</div>`;
+  const list = tips.filter(t => tipFilter === 'alle' || (tipFilter === 'erledigt' ? t.erledigt : !t.erledigt));
+  const head = tips.length ? `<div class="card"><div class="prog" style="margin:0"><div class="n" style="width:auto">${done} von ${tips.length} erledigt</div><div class="track"><div class="fill" style="width:${Math.round(100 * done / tips.length)}%"></div></div></div></div>` : '';
+  if (!list.length) return head + chips + `<div class="card"><div class="empty">${tips.length ? 'Hier ist nichts mehr offen.' : 'Die Checkliste sammelt Hinweise, die man bei Umbau und Förderung leicht vergisst. Importiere sie aus der Excel-Datei oder lege eigene an.'}</div></div>`;
+  const groups = {}; list.slice().sort((a, b) => (a.nr || 999) - (b.nr || 999) || (a.erstellt || '').localeCompare(b.erstellt || '')).forEach(t => { const k = t.kategorie || 'Sonstiges'; (groups[k] = groups[k] || []).push(t); });
+  const order = ['Förderung/Verwaltung', 'Reihenfolge', 'Technik', 'Versicherung/Recht'];
+  const keys = Object.keys(groups).sort((a, b) => ((order.indexOf(a) + 1) || 99) - ((order.indexOf(b) + 1) || 99) || a.localeCompare(b, 'de'));
+  const check = t => `<button class="check ${t.erledigt ? 'done' : ''}" data-tip-toggle="${t.id}" aria-label="${t.erledigt ? 'Wieder öffnen' : 'Erledigt'}: ${esc(t.titel)}">${t.erledigt ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>' : ''}</button>`;
+  return head + chips + keys.map(k => `<div class="group-label">${esc(k)}</div><div class="list">${groups[k].map(t => `<div class="row">${check(t)}<div class="body" data-tip="${t.id}"><div class="title ${t.erledigt ? 'done-title' : ''}">${esc(t.titel)}</div>
+    <div class="meta">${esc([t.warum && t.warum.length > 140 ? t.warum.slice(0, 137) + ' …' : t.warum, t.betrifft ? 'Betrifft: ' + t.betrifft : ''].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</div>`).join('');
+}
+function wishForm(id) {
+  const w = wishes.find(x => x.id === id) || { prio: 2, umsetzung: 'noch offen' };
+  const t = w.taskId ? tasks.find(x => x.id === w.taskId) : null;
+  openSheet(`<h2>${id ? 'Wunsch bearbeiten' : 'Neuer Wunsch'}</h2><form id="wishForm">
+    <div class="field"><label for="w-titel">Wunsch</label><input id="w-titel" name="titel" required value="${esc(w.titel)}" placeholder="z. B. Außensteckdose Terrasse"></div>
+    <div class="grid2"><div class="field"><label for="w-prio">Priorität</label><select id="w-prio" name="prio">${[[1, '1 – hoch'], [2, '2 – mittel'], [3, '3 – nice to have']].map(([v, l]) => `<option value="${v}" ${Number(w.prio) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="field"><label for="w-ort">Ort</label>${combo('w-ort', 'ort', w.ort || '', 'z. B. Garten')}</div></div>
+    <div class="field"><label for="w-ums">Umsetzung</label><select id="w-ums" name="umsetzung">${WSTATI.map(s => `<option ${s === (w.umsetzung || 'noch offen') ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+    <div class="field"><label for="w-grund">Grund <span class="hint">– falls nicht oder nur teilweise umsetzbar</span></label><input id="w-grund" name="grund" value="${esc(w.grund)}"></div>
+    <div class="field"><label for="w-notiz">Notiz</label><textarea id="w-notiz" name="notiz">${esc(w.notiz)}</textarea></div>
+    ${id ? (t ? `<button type="button" class="btn sec small" data-edit="${t.id}" style="margin-bottom:8px">Zur Aufgabe: ${esc(t.titel)}</button>` : `<button type="button" class="btn sec small" data-wish-task="${id}" style="margin-bottom:8px">Als Aufgabe anlegen</button>`) : ''}
+    ${formFoot('data-del-wish', id)}</form>`);
+  setupCombo('w-ort', uniq([...ORTE, ...tasks.flatMap(x => splitList(x.ort)), ...wishes.map(x => x.ort)]));
+  $('#wishForm').addEventListener('submit', async e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    await put('wishes', { ...w, id: w.id || uid(), erstellt: w.erstellt || new Date().toISOString(), titel: fval(f, 'titel'), prio: Number(f.get('prio')) || null, ort: fval(f, 'ort'), umsetzung: f.get('umsetzung'), grund: fval(f, 'grund'), notiz: fval(f, 'notiz') });
+    await loadData(); closeSheet(); render(); toast('Gespeichert');
+  });
+}
+async function wishToTask(id) {
+  const w = wishes.find(x => x.id === id); if (!w) return;
+  const now = new Date().toISOString();
+  const t = { id: uid(), erstellt: now, titel: w.titel, art: 'Aufgabe', status: 'offen', prio: w.prio || null, ort: w.ort || '', gewerk: '', verantwortlich: 'Wir', kontakt: '', ziel: '', festeFrist: false, notiz: ['Aus den Wünschen.', w.notiz].filter(Boolean).join(' '), antwort: '' };
+  await put('tasks', t);
+  w.taskId = t.id; if (w.umsetzung === 'noch offen') w.umsetzung = 'eingeplant';
+  await put('wishes', w); await loadData(); closeSheet(); render(); toast('Aufgabe angelegt – der Wunsch steht jetzt auf „eingeplant“');
+}
+function tipForm(id) {
+  const t = tips.find(x => x.id === id) || {};
+  openSheet(`<h2>${id ? 'Tipp' : 'Neuer Tipp'}</h2><form id="tipForm">
+    <div class="field"><label for="t-titel">Tipp / was ist zu beachten?</label><textarea id="t-titel" name="titel" required style="min-height:60px">${esc(t.titel)}</textarea></div>
+    <div class="field"><label for="t-warum">Warum wichtig</label><textarea id="t-warum" name="warum">${esc(t.warum)}</textarea></div>
+    <div class="grid2"><div class="field"><label for="t-kat">Kategorie</label>${combo('t-kat', 'kategorie', t.kategorie || '', 'z. B. Reihenfolge')}</div>
+      <div class="field"><label for="t-betrifft">Betrifft</label><input id="t-betrifft" name="betrifft" value="${esc(t.betrifft)}"></div></div>
+    ${t.quelle ? `<div class="ks" style="margin:-4px 0 10px">Stand/Quelle: ${esc(t.quelle)}</div>` : ''}
+    <div class="field"><label for="t-notiz">Eigene Notiz</label><textarea id="t-notiz" name="notiz">${esc(t.notiz)}</textarea></div>
+    <label class="inline" style="margin-bottom:10px"><input type="checkbox" name="erledigt" ${t.erledigt ? 'checked' : ''}> erledigt / berücksichtigt</label>
+    ${formFoot('data-del-tip', id)}</form>`);
+  setupCombo('t-kat', uniq(['Förderung/Verwaltung', 'Reihenfolge', 'Technik', 'Versicherung/Recht', ...tips.map(x => x.kategorie)]));
+  $('#tipForm').addEventListener('submit', async e => {
+    e.preventDefault(); const f = new FormData(e.target); const done = f.get('erledigt') === 'on';
+    await put('tips', { ...t, id: t.id || uid(), erstellt: t.erstellt || new Date().toISOString(), titel: fval(f, 'titel'), warum: fval(f, 'warum'), kategorie: fval(f, 'kategorie'), betrifft: fval(f, 'betrifft'), notiz: fval(f, 'notiz'),
+      erledigt: done, erledigtAm: done ? (t.erledigtAm || todayISO()) : '' });
+    await loadData(); closeSheet(); render(); toast('Gespeichert');
+  });
+}
+async function toggleTip(id) {
+  const t = tips.find(x => x.id === id); if (!t) return;
+  t.erledigt = !t.erledigt; t.erledigtAm = t.erledigt ? todayISO() : ''; await put('tips', t); await loadData(); render();
+}
+
 /* ---------- Mehr / Platzhalter ---------- */
 function viewMehr() {
-  const items = [['grundriss','Grundriss & Einrichtung',''],['kontakte','Kontakte',''],['zeitplan','Zeitplan',''],['kosten','Kosten','']];
+  const items = [['grundriss','Grundriss & Einrichtung',''],['kontakte','Kontakte',''],['zeitplan','Zeitplan',''],['kosten','Kosten',''],['wuensche','Wünsche & Tipps','']];
   $('#view').innerHTML = `<div class="page-title">Mehr</div><div class="card menu" style="padding:0">${items.map(([k, l, s]) => `<a href="#/${k}"><span style="display:flex;gap:12px;align-items:center">${ico(k).replace('<svg', '<svg width="20" height="20"')}${l}</span><span class="soon">${s ? 'kommt in ' + s : '›'}</span></a>`).join('')}</div>`;
 }
 function viewSoon(title, text) {
@@ -2267,6 +2369,10 @@ function viewAnleitung() {
     <li><b>Ausgaben:</b> Rechnungen, Abschläge und Materialkäufe. Ordnest du eine Rechnung einem beauftragten Angebot zu, siehst du dort, was schon abgerechnet ist und ob es Mehrkosten gibt. „offen ✓“ antippen = bezahlt. Mit „Zahlbar bis“ erscheint die Rechnung rechtzeitig unter Fristen.</li>
     <li><b>Materialkauf schnell:</b> ＋ → Materialkauf. Nur „Was?“ und Betrag sind nötig; er gilt automatisch als bezahlt und als Eigenleistung. Das Foto vom Kassenbon landet unter Dokumente.</li>
     <li>Beträge kannst du brutto oder netto eintippen (Auswahl neben dem Feld) – gespeichert wird immer brutto.</li></ul>
+  <h3>Wünsche & Tipps</h3><ul>
+    <li><b>Wünsche:</b> Extra-Wünsche sammeln (z. B. Wallbox, Wasseranschluss Vorgarten) mit Priorität, Ort und Umsetzung: noch offen → eingeplant → umgesetzt (oder teilweise / nicht umsetzbar, mit Grund). „Als Aufgabe anlegen“ macht daraus eine Aufgabe; der Wunsch steht dann auf „eingeplant“.</li>
+    <li><b>Checkliste:</b> Hinweise zu Reihenfolge, Förderung, Technik und Versicherung – zum Abhaken, wenn erledigt oder berücksichtigt. Antippen zeigt alles und eine eigene Notiz.</li>
+    <li>Die Förder-Hinweise haben einen Stand (siehe Tipp). Fördersätze ändern sich oft – vor dem Antrag mit dem Energieberater oder auf kfw.de / bafa.de prüfen.</li></ul>
   <h3>Sicherung – wichtig!</h3>
   <p>Alle Daten liegen nur in diesem Browser auf diesem Gerät. Wird der Browserspeicher gelöscht, sind sie weg. Deshalb unter <b>Einstellungen</b> regelmäßig <b>„Daten sichern“</b> und die Datei z. B. in der Cloud oder auf dem PC ablegen. Die Startseite erinnert dich, wenn die letzte Sicherung zu lange her ist.</p>
   <p>Mit <b>„Wiederherstellen“</b> lädst du eine Sicherung – auch auf einem anderen Gerät. Achtung: Die aktuellen Daten werden dabei ersetzt.</p>
@@ -2277,7 +2383,7 @@ function viewAnleitung() {
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer],[data-wview],[data-wfilter],[data-tfilter],[data-wish],[data-tip],[data-tip-toggle],[data-wish-task],[data-del-wish],[data-del-tip]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
@@ -2292,6 +2398,15 @@ document.addEventListener('click', async e => {
   if (el.dataset.ms) return msForm(el.dataset.ms);
   if (el.dataset.zview) { zeitView = el.dataset.zview; return viewZeitplan(); }
   if (el.dataset.kview) { kostenView = el.dataset.kview; if (route() !== 'kosten') { location.hash = '#/kosten'; return; } return viewKosten(); }
+  if (el.dataset.wview) { wView = el.dataset.wview; return viewWuensche(); }
+  if (el.dataset.wfilter) { wishFilter = el.dataset.wfilter; return viewWuensche(); }
+  if (el.dataset.tfilter) { tipFilter = el.dataset.tfilter; return viewWuensche(); }
+  if (el.dataset.wish) return wishForm(el.dataset.wish);
+  if (el.dataset.tipToggle) return toggleTip(el.dataset.tipToggle);
+  if (el.dataset.tip) return tipForm(el.dataset.tip);
+  if (el.dataset.wishTask) return wishToTask(el.dataset.wishTask);
+  if (el.dataset.delWish) { if (!confirm('Diesen Wunsch löschen?')) return; await del('wishes', el.dataset.delWish); await loadData(); closeSheet(); render(); return; }
+  if (el.dataset.delTip) { if (!confirm('Diesen Tipp löschen?')) return; await del('tips', el.dataset.delTip); await loadData(); closeSheet(); render(); return; }
   if (el.dataset.ofilter) { offerFilter = el.dataset.ofilter; return viewKosten(); }
   if (el.dataset.efilter) { expFilter = el.dataset.efilter; return viewKosten(); }
   if (el.dataset.offer) return offerForm(el.dataset.offer);
@@ -2351,6 +2466,8 @@ document.addEventListener('click', async e => {
     case 'new-expense': return expenseForm(null);
     case 'new-offer': return offerForm(null);
     case 'new-est': return estForm(null);
+    case 'new-wish': return wishForm(null);
+    case 'new-tip': return tipForm(null);
     case 'new-contact': return contactForm(null);
     case 'new-doc': return uploadChoice({});
     case 'new-floor': return pickPlanFile();
