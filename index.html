@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.13.0 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.13.1 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.13.0';
+const APP_VERSION = '0.13.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1548,7 +1548,7 @@ function roomForm(id, p) {
   openSheet(`<h2>${r ? 'Raum umbenennen' : 'Raum benennen'}</h2><form id="roomForm">
     <div class="field"><label for="r-name">Name</label>${combo('r-name', 'name', r ? r.name : '', 'z. B. Küche')}</div>
     <div class="field"><label for="r-art">Raumart <span class="hint">– für die Steckdosen-Empfehlung</span></label><select id="r-art">${RAUMARTEN.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
-    <div class="grid2"><label class="inline" id="r-grossL" style="align-self:end;margin-bottom:12px"><input type="checkbox" id="r-gross" ${r && r.gross ? 'checked' : ''}> <span id="r-grossT"></span></label>
+    <div class="grid2"><div class="field" id="r-grossL"><label for="r-groesse" id="r-grossT">Fläche (m²)</label><input id="r-groesse" inputmode="decimal" placeholder="z. B. 18,5" value="${r && r.groesse ? String(r.groesse).replace('.', ',') : ''}"></div>
       <div class="field" id="r-arbeitF"><label for="r-arbeit">Arbeitsfläche (m)</label><input id="r-arbeit" inputmode="decimal" placeholder="z. B. 3,60" value="${r && r.arbeit ? String(r.arbeit).replace('.', ',') : ''}"></div></div>
     <div id="r-empf" class="ks" style="margin:-4px 0 12px"></div>
     <div class="sheet-actions"><div>${r ? `<button type="button" class="btn danger" data-del-room="${r.id}">Entfernen</button>` : ''}</div>
@@ -1557,22 +1557,22 @@ function roomForm(id, p) {
   setTimeout(() => $('#r-name').focus(), 50);
   let artTouched = !!(r && r.art !== undefined);
   $('#r-art').value = r ? raumArt(r) : '';
-  const tmp = () => ({ name: $('#r-name').value.trim(), art: $('#r-art').value, gross: $('#r-gross').checked, arbeit: parseEuro($('#r-arbeit').value) || 0 });
+  const tmp = () => ({ name: $('#r-name').value.trim(), art: $('#r-art').value, groesse: parseEuro($('#r-groesse').value) || 0, gross: !!(r && r.gross), arbeit: parseEuro($('#r-arbeit').value) || 0 });
   const upd = () => {
     if (!artTouched) $('#r-art').value = guessArt($('#r-name').value);
     const t = tmp(), parts = t.art.split('+'), g = parts.find(x => GROSS_TXT[x]);
-    $('#r-grossL').style.visibility = g ? '' : 'hidden'; $('#r-grossT').textContent = g ? (parts.length > 1 ? 'Wohnbereich ' : '') + GROSS_TXT[g] : '';
+    $('#r-grossL').style.visibility = g ? '' : 'hidden'; $('#r-grossT').textContent = g ? GRENZE[g][0] + (GRENZE[g][1] ? ` – Grenze ${GRENZE[g][1]}` : '') : '';
     $('#r-arbeitF').style.visibility = parts.some(x => PRO_120[x]) ? '' : 'hidden';
     const e = empfehlung(t, STUFE());
     $('#r-empf').innerHTML = e ? `Empfehlung ${STERNE(STUFE())} (RAL-RG 678): <b>${e.soll}${e.offen ? ' + Steckdosen je 1,20 m Arbeitsfläche' : ''}</b> allgemeine Steckdosen${r ? ` – gesetzt: ${steckplaetze(f, r.name)}` : ''}.` : '';
   };
   $('#r-art').addEventListener('change', () => { artTouched = true; upd(); });
-  ['r-gross', 'r-arbeit'].forEach(i => $('#' + i).addEventListener('input', upd)); $('#r-gross').addEventListener('change', upd);
+  ['r-groesse', 'r-arbeit'].forEach(i => $('#' + i).addEventListener('input', upd));
   $('#r-name').addEventListener('input', upd); $('#r-name').addEventListener('change', upd); upd();
   $('#roomForm').addEventListener('submit', async e => {
     e.preventDefault(); const name = $('#r-name').value.trim(); if (!name) return;
     f.rooms = f.rooms || []; const t = tmp();
-    const extra = { art: t.art, gross: t.gross, arbeit: t.arbeit || 0 };
+    const extra = { art: t.art, groesse: t.groesse || 0, arbeit: t.arbeit || 0 };
     if (r) { marks.filter(m => m.floorId === f.id && m.raum === r.name).forEach(m => { m.raum = name; put('marks', m); }); r.name = name; Object.assign(r, extra); }
     else f.rooms.push({ id: uid(), name, x: p.x, y: p.y, ...extra });
     await put('floors', f); closeSheet(); drawPlan(); toast('Raum gespeichert');
@@ -2091,6 +2091,8 @@ const EMPF = { wohnen: [[4, 8, 10], [5, 11, 13]], essen: [[3, 5, 7]], kueche: [[
   flur: [[1, 2, 3], [2, 3, 4]], hwr: [[2, 6, 8]], keller: [[1, 2, 2]], aussen: [[1, 2, 3]] };
 const PRO_120 = { kueche: [2, 3, 3], hwr: [1, 1, 1] };                    // zusätzlich je 1,20 m Arbeitsfläche
 const GROSS_TXT = { wohnen: 'über 20 m²', schlafen: 'über 16 m²', flur: 'länger als 4 m' };
+const GRENZE = { wohnen: ['Fläche (m²)', 20], schlafen: ['Fläche (m²)', 16], flur: ['Länge (m)', 4] };
+const istGross = (r, t) => r.groesse ? Number(r.groesse) > GRENZE[t][1] : !!r.gross;
 function guessArt(name) {
   const n = (name || '').toLowerCase();
   if (/küche|kueche/.test(n) && /ess/.test(n) && /wohn/.test(n)) return 'kueche+wohnen+essen';
@@ -2115,7 +2117,7 @@ function empfehlung(r, stufe) {
   const art = raumArt(r); if (!art) return null;
   const teile = art.split('+'), i = stufe - 1; let soll = 0, offen = false;
   teile.forEach(t => {
-    const rows = EMPF[t]; soll += (r.gross && rows[1] ? rows[1] : rows[0])[i];
+    const rows = EMPF[t]; soll += (rows[1] && istGross(r, t) ? rows[1] : rows[0])[i];
     if (PRO_120[t]) { const len = Number(r.arbeit) || 0; if (len > 0) soll += Math.ceil(len / 1.2 - 0.001) * PRO_120[t][i]; else offen = true; }
   });
   if (teile.length > 1) soll -= teile.length;                                // zusammengelegte Bereiche: je Bereich eine weniger
@@ -3016,7 +3018,7 @@ function viewAnleitung() {
     <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
     <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, runder Couch- oder Esstisch, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf rund/oval, L- oder U-Form umstellen (bei rund: Breite = Tiefe = Durchmesser). Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
     <li><b>Wandansicht:</b> ▯ Wandansicht wählen und Anfang und Ende einer Wand antippen (an der Raum-Innenseite). Die App zeigt die Wand von vorne: Steckdosen, Schalter und Anschlüsse in ihrer Höhe, Möbel als Blöcke mit ihrer Höhe davor. Symbole lassen sich dort ziehen – hoch/runter ändert die Höhe, seitlich die Position an der Wand. „Andere Seite“ dreht die Blickrichtung um; Name und Raumhöhe sind oben änderbar; Drucken geht auch. Gespeicherte Wände erscheinen oben in der Hinweiszeile zum erneuten Öffnen.</li>
-    <li><b>Steckdosen-Empfehlung:</b> Gib beim Raum (Raum antippen) die <b>Raumart</b> an – die App schlägt sie aus dem Namen vor –, bei Wohn-/Schlafzimmer und Flur die Größe und bei Küche/Hausarbeitsraum die Länge der Arbeitsfläche. Dann zeigt der Plan in der Ebene Elektro unter dem Raumnamen z. B. „! 6/11 Steckdosen“ (orange = noch zu wenig, grün ✓ = erreicht). Grundlage ist die Richtlinie RAL-RG 678 (2023): ★ Minimum nach DIN 18015-2, ★★ Standard, ★★★ Komfort – umschaltbar in der Liste. Gezählt werden Steckplätze allgemeiner Steckdosen (eine 2-fach zählt 2); Geräte mit eigenem Anschluss (Herd, Kühlschrank …) und Steckdosen direkt an TV-/Netzwerkanschlüssen kommen laut Richtlinie noch dazu. Bei zusammengelegten Bereichen (z. B. Wohnen + Essen) zieht die Richtlinie je Bereich eine Steckdose ab.</li>
+    <li><b>Steckdosen-Empfehlung:</b> Gib beim Raum (Raum antippen) die <b>Raumart</b> an – die App schlägt sie aus dem Namen vor –, bei Wohn-/Schlafzimmer die Fläche in m² (Grenze 20 bzw. 16 m²), beim Flur die Länge (Grenze 4 m) und bei Küche/Hausarbeitsraum die Länge der Arbeitsfläche. Für andere Räume (Bad, WC, Essen, Arbeitszimmer …) nennt die Richtlinie eine feste Zahl unabhängig von der Größe. Dann zeigt der Plan in der Ebene Elektro unter dem Raumnamen z. B. „! 6/11 Steckdosen“ (orange = noch zu wenig, grün ✓ = erreicht). Grundlage ist die Richtlinie RAL-RG 678 (2023): ★ Minimum nach DIN 18015-2, ★★ Standard, ★★★ Komfort – umschaltbar in der Liste. Gezählt werden Steckplätze allgemeiner Steckdosen (eine 2-fach zählt 2); Geräte mit eigenem Anschluss (Herd, Kühlschrank …) und Steckdosen direkt an TV-/Netzwerkanschlüssen kommen laut Richtlinie noch dazu. Bei zusammengelegten Bereichen (z. B. Wohnen + Essen) zieht die Richtlinie je Bereich eine Steckdose ab.</li>
     <li><b>Liste:</b> Am Ende jeder Ebene steht eine <b>Zusammenfassung</b> je Etage und gesamt – z. B. Steckplätze, Anzahl Steckdosen-Stellen, Geräte-Steckdosen, eigene Stromkreise, Schalter, LAN. Geräte wie Kühlschrank oder Mikrowelle zählen dort als Steckdose mit; in der Raumliste steht dazu „braucht 1 Steckdose“.</li>
     <li><b>Mehrfachsteckdose:</b> Steckdose antippen und bei „Anzahl / Fach“ 2- bis 6-fach wählen – im Plan steht die Zahl am Symbol, in der Liste z. B. „(4-fach)“. Gleiches geht bei Außensteckdose, LAN, TV und Schaltern.</li>
     <li><b>Ebene Wasser:</b> Setze das <b>Gerät</b> (Waschbecken, WC, Dusche, Spüle, Waschmaschine …) – die nötigen Anschlüsse gehören automatisch dazu und stehen in der Liste (z. B. WC: Kaltwasser + Abfluss). Einzelne Symbole Kaltwasser/Warmwasser/Abfluss brauchst du nur, wo kein Gerät steht (z. B. vorbereiteter Anschluss für später) oder wenn ein Anschluss bewusst woanders sitzen soll. Die genauen Anschlusshöhen legt der Installateur passend zu Vorwand und Gerät fest.</li>
