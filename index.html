@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.11.1 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.11.3 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -324,7 +324,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.11.1';
+const APP_VERSION = '0.11.3';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1667,7 +1667,8 @@ const FURN = [
 const furnTpl = n => { for (const [, l] of FURN) { const t = l.find(x => x[0] === n); if (t) return t; } return null; };
 plan.furn = plan.furn || 'Sofa 3-Sitzer'; plan.mpts = []; plan.rays = null;
 const isFurn = m => m.ebene === 'moebel';
-const ppm = f => Number(f && f.pxPerM) || 0;
+// Maßstab in Bildpunkten pro Meter; ein unplausibler Wert (Plan breiter als 300 m) gilt als nicht gesetzt
+const ppm = f => { const v = Number(f && f.pxPerM) || 0; return v && f.width / v <= 300 ? v : 0; };
 const fmtLen = (px, f) => { const cm = px / ppm(f) * 100; return cm < 100 ? Math.round(cm) + ' cm' : (cm / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m'; };
 
 /* Bildpunkte der Etage für die Wanderkennung */
@@ -1740,6 +1741,10 @@ function overlaySVG(f, k) {
   const pr = plan.view ? plan.view.w / Math.max(1, ($('#planWrap') || {}).clientWidth || 800) : k;   // Punkte immer gut sichtbar
   const dot = (p, col) => `<circle cx="${p.x}" cy="${p.y}" r="${7 * pr}" fill="${col}" stroke="#fff" stroke-width="${2 * pr}"/><circle cx="${p.x}" cy="${p.y}" r="${1.2 * pr}" fill="#fff"/>`;
   const col = plan.tool === 'scale' ? '#B4541C' : '#C0392B';
+  if (plan.tool === 'measure' && f.scaleRef && ppm(f)) {          // gespeicherte Maßstab-Strecke zur Kontrolle
+    const { a, b, m } = f.scaleRef;
+    o += line(a, b, '#B4541C', 'Maßstab: ' + String(m).replace('.', ',') + ' m', true) + `<circle cx="${a.x}" cy="${a.y}" r="${4 * k}" fill="#B4541C"/><circle cx="${b.x}" cy="${b.y}" r="${4 * k}" fill="#B4541C"/>`;
+  }
   if (plan.mpts.length) {
     const [a, b] = plan.mpts; o += dot(a, col);
     const lbl = plan.tool === 'measure' && ppm(f) ? fmtLen(Math.hypot(b.x - a.x, b.y - a.y), f)
@@ -1766,8 +1771,10 @@ function scaleHint() {
   const h = $('.plan-hint'); if (!h) return;
   const f = floors.find(x => x.id === plan.floorId), n = plan.mpts.length;
   if (plan.tool === 'measure') {
-    h.innerHTML = n < 2 ? (n ? 'Zweiten Punkt antippen.' : 'Messen: zwei Punkte antippen. Die Punkte lassen sich danach ziehen.')
-      : `Abstand: <b>${fmtLen(Math.hypot(plan.mpts[1].x - plan.mpts[0].x, plan.mpts[1].y - plan.mpts[0].y), f)}</b> · Punkte ziehen zum Anpassen, woanders tippen für eine neue Messung. <button class="linkbtn" data-action="start-scale">Maßstab ansehen/ändern</button>`;
+    const ref = f.scaleRef ? ` Orange gestrichelt: deine Maßstab-Strecke (${String(f.scaleRef.m).replace('.', ',')} m) – <button class="linkbtn" data-action="start-scale">ändern</button>` : '';
+    h.innerHTML = n < 2 ? (n ? 'Zweiten Punkt antippen.' : 'Messen: zwei Punkte antippen. Die Punkte lassen sich danach ziehen.') + ref
+      : `Abstand: <b>${fmtLen(Math.hypot(plan.mpts[1].x - plan.mpts[0].x, plan.mpts[1].y - plan.mpts[0].y), f)}</b> · Punkte ziehen zum Anpassen, woanders tippen für eine neue Messung.
+        Stimmt der Wert nicht? <button class="btn small" data-action="measure-to-scale">Richtige Länge eintragen</button>`;
     return;
   }
   h.innerHTML = n < 2 ? `<b>Maßstab setzen:</b> ${n ? 'jetzt das Ende der Strecke antippen.' : 'Anfang einer Strecke antippen, deren Länge du kennst – am besten eine lange, bemaßte Wand. Vorher hineinzoomen hilft.'}`
@@ -2872,6 +2879,7 @@ document.addEventListener('click', async e => {
     case 'edit-floor': return floorMenu();
     case 'start-scale': { closeSheet(); return startScale(); }
     case 'scale-enter': return scaleEnter();
+    case 'measure-to-scale': { plan.tool = 'scale'; await viewGrundriss(); return scaleEnter(); }
     case 'scale-reset': { plan.mpts = []; drawPlan(); return scaleHint(); }
     case 'scale-done': { plan.mpts = []; plan.tool = 'pan'; return viewGrundriss(); }
     case 'del-floor': return deleteFloor();
