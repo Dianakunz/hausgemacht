@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.11.4 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.11.5 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -324,7 +324,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.11.4';
+const APP_VERSION = '0.11.5';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1343,7 +1343,7 @@ async function viewGrundriss() {
       <button class="tool" data-zoom="1.4" aria-label="Vergrößern">＋</button><button class="tool" data-zoom="0.7" aria-label="Verkleinern">－</button><button class="tool" data-zoom="fit">Ganz</button>
       <button class="tool" data-action="edit-floor" aria-label="Etage bearbeiten">⋯</button>
     </div>
-    <div class="plan-hint">${plan.tool === 'erase' ? 'Radieren: einen Rahmen um eingezeichnete Möbel o. Ä. ziehen – der Bereich wird weiß. Einen Rahmen antippen stellt ihn wieder her. Zum Verschieben „Ansehen“ wählen.' : plan.tool === 'scale' || plan.tool === 'measure' ? '' : plan.tool === 'symbol' && plan.layer === 'moebel' ? 'Tippe auf den Plan, um „' + esc(plan.furn) + '“ zu stellen. Möbel lassen sich ziehen; antippen zum Drehen, für Maße und Abstände.' : plan.tool === 'symbol' ? 'Tippe auf den Plan, um „' + esc(symById(plan.symbol).name) + '“ zu setzen. Symbole lassen sich ziehen; antippen zum Bearbeiten (Höhe, Löschen).' : plan.tool === 'room' ? 'Tippe in einen Raum, um ihn zu benennen. Raumnamen lassen sich ziehen; antippen zum Umbenennen. Symbole werden dem nächstgelegenen Raumnamen zugeordnet.' : 'Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen. Tippe auf ein Symbol, um Höhe, Raum oder Notiz zu ändern oder es zu löschen.'} · ${fm.length} ${fm.length === 1 ? 'Symbol' : 'Symbole'}</div>
+    <div class="plan-hint">${plan.tool === 'erase' ? 'Radieren: einen Rahmen um eingezeichnete Möbel o. Ä. ziehen – der Bereich wird weiß. Einen Rahmen antippen fragt, ob er wiederhergestellt werden soll. <button class="btn small" data-tool="pan">Fertig</button>' : plan.tool === 'scale' || plan.tool === 'measure' ? '' : plan.tool === 'symbol' && plan.layer === 'moebel' ? 'Tippe auf den Plan, um „' + esc(plan.furn) + '“ zu stellen. Möbel lassen sich ziehen; antippen zum Drehen, für Maße und Abstände.' : plan.tool === 'symbol' ? 'Tippe auf den Plan, um „' + esc(symById(plan.symbol).name) + '“ zu setzen. Symbole lassen sich ziehen; antippen zum Bearbeiten (Höhe, Löschen).' : plan.tool === 'room' ? 'Tippe in einen Raum, um ihn zu benennen. Raumnamen lassen sich ziehen; antippen zum Umbenennen. Symbole werden dem nächstgelegenen Raumnamen zugeordnet.' : 'Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen. Tippe auf ein Symbol, um Höhe, Raum oder Notiz zu ändern oder es zu löschen.'} · ${fm.length} ${fm.length === 1 ? 'Symbol' : 'Symbole'}</div>
     <div class="plan-wrap" id="planWrap"><svg id="planSvg" xmlns="http://www.w3.org/2000/svg"></svg></div>`;
   $('#hideY').addEventListener('change', e => { plan.hideYellow = e.target.checked; drawPlan(); });
   $('#hideG').addEventListener('change', async e => { f.hideGrey = e.target.checked; await put('floors', f); drawPlan(); });
@@ -1369,7 +1369,7 @@ async function drawPlan(fitIfNew) {
     + (f.rooms || []).map(r => `<g class="roomlbl" data-room="${r.id}" transform="translate(${r.x} ${r.y})"><text text-anchor="middle" font-size="${16 * k}" font-weight="700" font-family="Inter,sans-serif" fill="#2E5280" stroke="#fff" stroke-width="${4 * k}" paint-order="stroke">${esc(r.name)}</text></g>`).join('')
     + fm.map(m => { const eb = EBENEN[m.ebene || 'elektro'] || EBENEN.elektro; const dim = plan.layer === 'moebel' || (plan.layer !== 'alle' && (m.ebene || 'elektro') !== plan.layer);
       return `<g class="mark${dim ? ' dim' : ''}" data-mark="${m.id}" transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe};cursor:pointer;opacity:${dim ? 0.22 : 1}${plan.layer === 'moebel' ? ';pointer-events:none' : ''}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}</g>`; }).join('')
-    + overlaySVG(f, k);
+    + `<g pointer-events="none">${overlaySVG(f, k)}</g>`;
 }
 function svgPoint(evt) {
   const svg = $('#planSvg'); const pt = svg.createSVGPoint(); pt.x = evt.clientX; pt.y = evt.clientY;
@@ -1402,7 +1402,8 @@ function setupPlanInput() {
     dragMark = mk && (plan.tool === 'symbol' || mk.dataset.furn || (posItem && posItem.id === mid)) ? marks.find(m => m.id === mid) : null;
     const f = floors.find(x => x.id === plan.floorId);
     dragRoom = !mk && rl && plan.tool !== 'pan' && f ? (f.rooms || []).find(r => r.id === rl.dataset.room) : null;
-    if (plan.tool === 'measure' || plan.tool === 'scale' || plan.tool === 'erase') { dragMark = null; dragRoom = null; }
+    if (plan.tool === 'measure' || plan.tool === 'scale') { dragMark = null; dragRoom = null; }
+    if (plan.tool === 'erase') { dragRoom = null; if (!(mk && mk.dataset.furn)) dragMark = null; }
     dragPt = null;
     if ((plan.tool === 'measure' || plan.tool === 'scale') && plan.mpts.length) {
       const sc = plan.view.w / svg.clientWidth, p0 = svgPoint(e);
@@ -1422,7 +1423,7 @@ function setupPlanInput() {
     if (Math.hypot(e.clientX - start.cx, e.clientY - start.cy) > 5) moved = true;
     if (!moved) return;
     if (dragPt !== null) { const p = svgPoint(e); plan.mpts[dragPt] = { x: p.x, y: p.y }; drawPlan(); return; }
-    if (plan.tool === 'erase') { const p = svgPoint(e), a = start.p; plan.eraseTmp = { x: Math.min(a.x, p.x), y: Math.min(a.y, p.y), w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) }; drawPlan(); return; }
+    if (plan.tool === 'erase' && !dragMark && !start.mark) { const p = svgPoint(e), a = start.p; plan.eraseTmp = { x: Math.min(a.x, p.x), y: Math.min(a.y, p.y), w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) }; drawPlan(); return; }
     if (dragRoom) { const p = svgPoint(e); dragRoom.x = p.x; dragRoom.y = p.y; const g = svg.querySelector(`[data-room="${dragRoom.id}"]`); if (g) g.setAttribute('transform', `translate(${p.x} ${p.y})`); return; }
     if (dragMark) { const p = svgPoint(e); dragMark.x = p.x; dragMark.y = p.y; const g = svg.querySelector(`[data-mark="${dragMark.id}"],[data-furn="${dragMark.id}"]`); if (g) g.setAttribute('transform', g.getAttribute('transform').replace(/translate\([^)]*\)/, `translate(${p.x} ${p.y})`)); return; }
     const scale = plan.view.w / svg.clientWidth;
@@ -1436,11 +1437,11 @@ function setupPlanInput() {
     if (!start) return;
     const f = floors.find(x => x.id === plan.floorId); const st = start; start = null;
     if (dragPt !== null) { dragPt = null; if (moved) { scaleHint(); return; } }
-    if (plan.tool === 'erase') {
+    if (plan.tool === 'erase' && !st.mark && !(dragMark && moved)) {
       const r = plan.eraseTmp; plan.eraseTmp = null;
       if (moved && r && r.w > 3 && r.h > 3) { f.erase = [...(f.erase || []), r]; await put('floors', f); return drawPlan(); }
       if (!moved) { const i = (f.erase || []).findIndex(q => st.p.x >= q.x && st.p.x <= q.x + q.w && st.p.y >= q.y && st.p.y <= q.y + q.h);
-        if (i >= 0) { f.erase.splice(i, 1); await put('floors', f); toast('Bereich wiederhergestellt'); } }
+        if (i >= 0 && confirm('Diesen radierten Bereich wiederherstellen?')) { f.erase.splice(i, 1); await put('floors', f); toast('Bereich wiederhergestellt'); } }
       return drawPlan();
     }
     if (dragRoom && moved) { await put('floors', f); dragRoom = null; return; }
@@ -2757,7 +2758,7 @@ function viewAnleitung() {
     <li><b>Liste:</b> alle Symbole je Etage und Raum mit Anzahl, Höhe und Notiz – getrennt nach Ebene, z. B. für Elektriker und Installateur.</li>
     <li><b>Maßstab setzen</b> (einmal je Etage, nötig für Möbel, Messen und Abstände): 📏 antippen, Anfang und Ende einer Strecke antippen, deren Länge du kennst – am besten eine lange bemaßte Wand, vorher hineinzoomen. Die roten Punkte lassen sich noch genau hinziehen. Dann „Länge eingeben“ und die Länge in <b>Metern</b> eintragen (z. B. 4,30). Die Referenzstrecke bleibt gespeichert: unter ⋯ → Maßstab „Ansehen / ändern“ siehst du sie wieder und kannst Punkte oder Länge korrigieren.</li>
     <li><b>Messen:</b> 📏 Messen, zwei Punkte antippen – der Abstand steht oben. Die Punkte lassen sich ziehen; woanders tippen startet eine neue Messung.</li>
-    <li><b>Eingezeichnete Möbel ausblenden:</b> „Grau ausblenden“ macht graue Flächen im Plan weiß (z. B. Tische, Sofas, Küchenzeilen der Architektin). Übrig gebliebene Umrisse entfernst du mit <b>⌫ Radieren</b>: Rahmen darum ziehen. Einen Radier-Rahmen antippen stellt den Bereich wieder her – am Original-Plan ändert sich nichts.</li>
+    <li><b>Eingezeichnete Möbel ausblenden:</b> „Grau ausblenden“ macht graue Flächen im Plan weiß (z. B. Tische, Sofas, Küchenzeilen der Architektin). Übrig gebliebene Umrisse entfernst du mit <b>⌫ Radieren</b>: Rahmen darum ziehen. Mit „Fertig“ verlässt du das Radieren; die Bereiche bleiben dann fest weiß. Nur im Radier-Modus kannst du einen Rahmen antippen und (nach Rückfrage) wiederherstellen – am Original-Plan ändert sich nichts.</li>
     <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
     <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf L- oder U-Form umstellen. Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
     <li>Während ein Symbol oder Möbel bearbeitet wird, bleibt der Plan sichtbar: am Laptop rechts daneben, am Handy oben.</li></ul>
