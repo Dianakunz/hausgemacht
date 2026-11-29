@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.12.8 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.13.0 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -261,6 +261,8 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .cfm{background:#fff;border-radius:16px;padding:20px;max-width:400px;width:100%;box-shadow:0 10px 40px rgba(20,23,28,.25)}
 .cfm-t{font-size:15px;line-height:1.5;margin-bottom:16px}.cfm-b{display:flex;justify-content:flex-end;gap:10px}
 .printonly{display:none}@media print{.printonly{display:block}.noprint{display:none!important}}
+.empf{display:inline-block;font-size:11px;font-weight:600;border-radius:10px;padding:1px 8px;margin-left:8px;vertical-align:middle}
+.empf.ok{background:#E3F1E8;color:#1E6B42}.empf.low{background:#FBEBDD;color:#8A3E12}
 .furn{pointer-events:none}
 @media (max-width:899px){body.sideopen .main{padding-bottom:60vh}}.furn.act{pointer-events:auto;cursor:move}
 .sheet h2{font-size:18px;margin:0 0 14px}
@@ -329,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.12.8';
+const APP_VERSION = '0.13.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1301,7 +1303,7 @@ function symbolSVG(id, n) {          // Symbol in einem 24er-Raster, zentriert a
 const symbolChip = (id, size) => `<svg width="${size}" height="${size}" viewBox="-12 -12 24 24" aria-hidden="true" style="color:${EBENEN[symEbene(id)].farbe}">${symbolSVG(id, 1)}</svg>`;
 
 let floors = [], marks = [];
-let plan = { floorId: null, tool: 'pan', symbol: 'steckdose', layer: 'elektro', hideYellow: true, view: null, imgURL: {}, cleanURL: {} };
+let plan = { showEmpf: true, floorId: null, tool: 'pan', symbol: 'steckdose', layer: 'elektro', hideYellow: true, view: null, imgURL: {}, cleanURL: {} };
 
 async function loadPlanData() { floors = (await getAll('floors')).sort((a, b) => (a.nr || 0) - (b.nr || 0)); marks = await getAll('marks'); }
 
@@ -1400,7 +1402,7 @@ async function drawPlan(fitIfNew) {
   const furn = ppm(f) ? marks.filter(m => m.floorId === f.id && isFurn(m)) : [];
   svg.innerHTML = `<image href="${url}" x="0" y="0" width="${f.width}" height="${f.height}"/>`
     + `<g opacity="${plan.layer === 'moebel' || plan.layer === 'alle' ? 1 : 0.5}">${furn.map(m => furnSVG(m, f, true)).join('')}</g>`
-    + (f.rooms || []).map(r => `<g class="roomlbl" data-room="${r.id}" transform="translate(${r.x} ${r.y})"><text text-anchor="middle" font-size="${16 * k}" font-weight="700" font-family="Inter,sans-serif" fill="#2E5280" stroke="#fff" stroke-width="${4 * k}" paint-order="stroke">${esc(r.name)}</text></g>`).join('')
+    + (f.rooms || []).map(r => `<g class="roomlbl" data-room="${r.id}" transform="translate(${r.x} ${r.y})"><text text-anchor="middle" font-size="${16 * k}" font-weight="700" font-family="Inter,sans-serif" fill="#2E5280" stroke="#fff" stroke-width="${4 * k}" paint-order="stroke">${esc(r.name)}</text>${roomCountSVG(f, r, k)}</g>`).join('')
     + fm.map(m => { const eb = EBENEN[m.ebene || 'elektro'] || EBENEN.elektro; const dim = plan.layer === 'moebel' || (plan.layer !== 'alle' && (m.ebene || 'elektro') !== plan.layer);
       return `<g class="mark${dim ? ' dim' : ''}" data-mark="${m.id}" transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe};cursor:pointer;opacity:${dim ? 0.22 : 1}${plan.layer === 'moebel' ? ';pointer-events:none' : ''}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}${isEigen(m) ? EIGEN_BADGE : ''}</g>`; }).join('')
     + `<g pointer-events="none">${overlaySVG(f, k)}</g>`;
@@ -1545,15 +1547,34 @@ function roomForm(id, p) {
   const f = floors.find(x => x.id === plan.floorId); const r = id ? (f.rooms || []).find(x => x.id === id) : null;
   openSheet(`<h2>${r ? 'Raum umbenennen' : 'Raum benennen'}</h2><form id="roomForm">
     <div class="field"><label for="r-name">Name</label>${combo('r-name', 'name', r ? r.name : '', 'z. B. Küche')}</div>
+    <div class="field"><label for="r-art">Raumart <span class="hint">– für die Steckdosen-Empfehlung</span></label><select id="r-art">${RAUMARTEN.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
+    <div class="grid2"><label class="inline" id="r-grossL" style="align-self:end;margin-bottom:12px"><input type="checkbox" id="r-gross" ${r && r.gross ? 'checked' : ''}> <span id="r-grossT"></span></label>
+      <div class="field" id="r-arbeitF"><label for="r-arbeit">Arbeitsfläche (m)</label><input id="r-arbeit" inputmode="decimal" placeholder="z. B. 3,60" value="${r && r.arbeit ? String(r.arbeit).replace('.', ',') : ''}"></div></div>
+    <div id="r-empf" class="ks" style="margin:-4px 0 12px"></div>
     <div class="sheet-actions"><div>${r ? `<button type="button" class="btn danger" data-del-room="${r.id}">Entfernen</button>` : ''}</div>
       <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="close">Abbrechen</button><button class="btn" type="submit">Speichern</button></div></div></form>`);
   setupCombo('r-name', uniq([...ORTE.filter(o => !['Haus allgemein', 'Außen am Haus', 'Garten', 'Vorgarten', 'Einfahrt', 'EG', 'DG', 'Keller', 'Dach'].includes(o)), 'Flur', 'Treppe', 'Schlafzimmer', 'Kinderzimmer', 'Arbeitszimmer', 'Gäste-WC', 'Abstellraum', 'Hauswirtschaftsraum', 'Technik', 'Esszimmer', 'Terrasse']));
   setTimeout(() => $('#r-name').focus(), 50);
+  let artTouched = !!(r && r.art !== undefined);
+  $('#r-art').value = r ? raumArt(r) : '';
+  const tmp = () => ({ name: $('#r-name').value.trim(), art: $('#r-art').value, gross: $('#r-gross').checked, arbeit: parseEuro($('#r-arbeit').value) || 0 });
+  const upd = () => {
+    if (!artTouched) $('#r-art').value = guessArt($('#r-name').value);
+    const t = tmp(), parts = t.art.split('+'), g = parts.find(x => GROSS_TXT[x]);
+    $('#r-grossL').style.visibility = g ? '' : 'hidden'; $('#r-grossT').textContent = g ? (parts.length > 1 ? 'Wohnbereich ' : '') + GROSS_TXT[g] : '';
+    $('#r-arbeitF').style.visibility = parts.some(x => PRO_120[x]) ? '' : 'hidden';
+    const e = empfehlung(t, STUFE());
+    $('#r-empf').innerHTML = e ? `Empfehlung ${STERNE(STUFE())} (RAL-RG 678): <b>${e.soll}${e.offen ? ' + Steckdosen je 1,20 m Arbeitsfläche' : ''}</b> allgemeine Steckdosen${r ? ` – gesetzt: ${steckplaetze(f, r.name)}` : ''}.` : '';
+  };
+  $('#r-art').addEventListener('change', () => { artTouched = true; upd(); });
+  ['r-gross', 'r-arbeit'].forEach(i => $('#' + i).addEventListener('input', upd)); $('#r-gross').addEventListener('change', upd);
+  $('#r-name').addEventListener('input', upd); $('#r-name').addEventListener('change', upd); upd();
   $('#roomForm').addEventListener('submit', async e => {
     e.preventDefault(); const name = $('#r-name').value.trim(); if (!name) return;
-    f.rooms = f.rooms || [];
-    if (r) { marks.filter(m => m.floorId === f.id && m.raum === r.name).forEach(m => { m.raum = name; put('marks', m); }); r.name = name; }
-    else f.rooms.push({ id: uid(), name, x: p.x, y: p.y });
+    f.rooms = f.rooms || []; const t = tmp();
+    const extra = { art: t.art, gross: t.gross, arbeit: t.arbeit || 0 };
+    if (r) { marks.filter(m => m.floorId === f.id && m.raum === r.name).forEach(m => { m.raum = name; put('marks', m); }); r.name = name; Object.assign(r, extra); }
+    else f.rooms.push({ id: uid(), name, x: p.x, y: p.y, ...extra });
     await put('floors', f); closeSheet(); drawPlan(); toast('Raum gespeichert');
   });
 }
@@ -2056,6 +2077,67 @@ function wallView(id) {
     o.m.raum = nearestRoom(f, o.m.x, o.m.y) || o.m.raum; await put('marks', o.m); drawPlan(); wallView(id); });
 }
 
+/* ---------- Steckdosen-Empfehlung (DIN 18015-2 / RAL-RG 678, Ausgabe 2023) ---------- */
+// Allgemeine Steckdosen je Nutzungsbereich für Ausstattungswert 1/2/3; je Steckplatz gezählt
+// (Geräte mit eigenem Anschluss und Steckdosen an TV-/Datenanschlüssen sind nicht enthalten)
+const RAUMARTEN = [
+  ['', 'keine Empfehlung'],
+  ['wohnen', 'Wohnzimmer'], ['essen', 'Esszimmer / Essbereich'], ['kueche', 'Küche'],
+  ['wohnen+essen', 'Wohn- und Essbereich (kombiniert)'], ['kueche+essen', 'Küche mit Essbereich'], ['kueche+wohnen+essen', 'Küche, Wohnen und Essen offen'],
+  ['schlafen', 'Schlaf-, Kinder- oder Gästezimmer'], ['arbeit', 'Arbeitszimmer / Büro'], ['bad', 'Bad'], ['wc', 'WC'], ['flur', 'Flur / Diele / Eingang'],
+  ['hwr', 'Hausarbeitsraum'], ['keller', 'Keller, Dachboden, Abstellraum, Garage'], ['aussen', 'Terrasse, Balkon, Loggia']
+];
+const EMPF = { wohnen: [[4, 8, 10], [5, 11, 13]], essen: [[3, 5, 7]], kueche: [[3, 3, 5]], schlafen: [[6, 8, 10], [8, 11, 13]], arbeit: [[4, 8, 12]], bad: [[2, 4, 5]], wc: [[1, 2, 2]],
+  flur: [[1, 2, 3], [2, 3, 4]], hwr: [[2, 6, 8]], keller: [[1, 2, 2]], aussen: [[1, 2, 3]] };
+const PRO_120 = { kueche: [2, 3, 3], hwr: [1, 1, 1] };                    // zusätzlich je 1,20 m Arbeitsfläche
+const GROSS_TXT = { wohnen: 'über 20 m²', schlafen: 'über 16 m²', flur: 'länger als 4 m' };
+function guessArt(name) {
+  const n = (name || '').toLowerCase();
+  if (/küche|kueche/.test(n) && /ess/.test(n) && /wohn/.test(n)) return 'kueche+wohnen+essen';
+  if (/küche|kueche/.test(n) && /ess/.test(n)) return 'kueche+essen';
+  if (/wohn/.test(n) && /ess/.test(n)) return 'wohnen+essen';
+  if (/küche|kueche/.test(n)) return 'kueche';
+  if (/wohn/.test(n)) return 'wohnen';
+  if (/ess/.test(n)) return 'essen';
+  if (/wc/.test(n)) return 'wc';
+  if (/bad|dusch/.test(n)) return 'bad';
+  if (/schlaf|kind|gäste|gaeste|eltern/.test(n)) return 'schlafen';
+  if (/arbeit|büro|buero|office/.test(n)) return 'arbeit';
+  if (/hwr|hausarbeit|hauswirt|wasch/.test(n)) return 'hwr';
+  if (/flur|diele|garderobe|eingang|treppe|galerie/.test(n)) return 'flur';
+  if (/keller|abstell|garage|dachboden|technik|speis|vorrat/.test(n)) return 'keller';
+  if (/terrasse|balkon|loggia/.test(n)) return 'aussen';
+  return '';
+}
+const raumArt = r => r.art !== undefined ? r.art : guessArt(r.name);
+// Empfehlung für einen Raum; null = keine Empfehlung
+function empfehlung(r, stufe) {
+  const art = raumArt(r); if (!art) return null;
+  const teile = art.split('+'), i = stufe - 1; let soll = 0, offen = false;
+  teile.forEach(t => {
+    const rows = EMPF[t]; soll += (r.gross && rows[1] ? rows[1] : rows[0])[i];
+    if (PRO_120[t]) { const len = Number(r.arbeit) || 0; if (len > 0) soll += Math.ceil(len / 1.2 - 0.001) * PRO_120[t][i]; else offen = true; }
+  });
+  if (teile.length > 1) soll -= teile.length;                                // zusammengelegte Bereiche: je Bereich eine weniger
+  return { soll: Math.max(1, soll), offen, art };
+}
+function steckplaetze(f, name) {
+  return marks.filter(m => m.floorId === f.id && m.raum === name && ['steckdose', 'aussen'].includes(m.type)).reduce((n, m) => n + (m.anzahl || 1), 0);
+}
+const STUFE = () => Number(settings.ausstattung) || 2;
+const STERNE = s => '★'.repeat(s);
+function roomCountSVG(f, r, k) {
+  if (plan.layer !== 'elektro' || !plan.showEmpf) return '';
+  const e = empfehlung(r, STUFE()); if (!e) return '';
+  const ist = steckplaetze(f, r.name), ok = ist >= e.soll;
+  return `<text y="${16 * k}" text-anchor="middle" font-size="${11 * k}" font-weight="600" font-family="Inter,sans-serif" fill="${ok ? '#1E6B42' : '#B4541C'}" stroke="#fff" stroke-width="${3 * k}" paint-order="stroke">${ok ? '✓' : '!'} ${ist}/${e.soll}${e.offen ? '+' : ''} Steckdosen</text>`;
+}
+function empfBadge(f, r) {
+  const e = empfehlung(r, STUFE()); if (!e) return '';
+  const ist = steckplaetze(f, r.name), ok = ist >= e.soll;
+  return `<span class="empf ${ok ? 'ok' : 'low'}" title="Steckplätze: ${ist} von ${e.soll} empfohlen">${ok ? '✓' : '!'} ${ist} / ${e.soll}${e.offen ? '+' : ''} Steckdosen</span>`;
+}
+
 /* Liste pro Raum & Drucken */
 // Zusammenfassung je Ebene: Stellen, Steckplätze, eigene Stromkreise – je Etage und gesamt
 function summaryHTML(L) {
@@ -2076,6 +2158,11 @@ function summaryHTML(L) {
   } else {
     SYMBOLS.filter(sy => sy.ebene === 'wasser').forEach(sy => { body += row(esc(sy.name), m => m.type === sy.id); });
   }
+  if (L === 'elektro') {
+    let soll = 0, ist = 0, offen = false, n = 0, low = [];
+    floors.forEach(f => (f.rooms || []).forEach(r => { const e = empfehlung(r, STUFE()); if (!e) return; n++; const i = steckplaetze(f, r.name); soll += e.soll; ist += i; offen = offen || e.offen; if (i < e.soll) low.push(`${esc(r.name)} (${i}/${e.soll})`); }));
+    if (n) body += `<tr><td><b>Empfehlung ${STERNE(STUFE())}</b> für ${n} Räume (allgemeine Steckdosen)</td><td colspan="${cols.length}" style="text-align:right"><b>${ist} von ${soll}${offen ? '+' : ''}</b>${low.length ? `<div class="ks" style="text-align:right">noch zu wenig: ${low.join(', ')}</div>` : ' ✓'}</td></tr>`;
+  }
   const wasserGer = marks.filter(m => ['gsm', 'wm', 'trockner'].includes(m.type)).length;
   const hint = L === 'elektro' && wasserGer ? `<div class="ks" style="margin-top:4px">Hinweis: In der Ebene Wasser stehen ${wasserGer} Gerät(e) wie Spül- oder Waschmaschine – die brauchen jeweils eine Steckdose, die hier als Steckdose gesetzt sein sollte.</div>` : '';
   return `<h3 style="margin:20px 0 6px">Zusammenfassung ${EBENEN[L].name}</h3><table class="ptable"><thead><tr><th></th>${cols.map(f => `<th style="text-align:right">${f ? esc(f.name) : 'Gesamt'}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>${hint}`;
@@ -2090,14 +2177,17 @@ function planList() {
       rows.push(`<h3 style="margin:16px 0 6px">${esc(f.name)}</h3>`);
       Object.keys(byRoom).sort((a, b) => a === 'Ohne Raum' ? 1 : b === 'Ohne Raum' ? -1 : a.localeCompare(b, 'de')).forEach(r => {
         const grp = {}; byRoom[r].forEach(m => { const key = m.type + '|' + (m.anzahl || 1) + '|' + (m.hoehe ?? '') + '|' + [ELEK[m.type] ? ELEK[m.type].txt : '', isEigen(m) ? 'eigener Stromkreis' : '', ANSCHL[m.type] ? 'Anschlüsse: ' + ANSCHL[m.type] : '', m.notiz || ''].filter(Boolean).join(' · '); grp[key] = (grp[key] || 0) + 1; });
-        rows.push(`<table class="ptable"><colgroup><col style="width:40px"><col style="width:44%"><col style="width:80px"><col></colgroup><thead><tr><th colspan="4">${esc(r)}</th></tr></thead><tbody>${Object.entries(grp).sort().map(([key, cnt]) => { const [t, a, h, n] = key.split('|'); const sy = symById(t);
+        const rObj = (f.rooms || []).find(x => x.name === r);
+        rows.push(`<table class="ptable"><colgroup><col style="width:40px"><col style="width:44%"><col style="width:80px"><col></colgroup><thead><tr><th colspan="4">${esc(r)}${L === 'elektro' && rObj ? ' ' + empfBadge(f, rObj) : ''}</th></tr></thead><tbody>${Object.entries(grp).sort().map(([key, cnt]) => { const [t, a, h, n] = key.split('|'); const sy = symById(t);
           return `<tr><td>${symbolChip(t, 22)}</td><td>${cnt} × ${esc(sy.name)}${Number(a) > 1 ? ` (${a}-fach)` : ''}</td><td style="white-space:nowrap">${h ? h + ' cm' : ''}</td><td>${esc(n)}</td></tr>`; }).join('')}</tbody></table>`);
       });
     });
     return `<div style="${L !== layers[0] ? 'page-break-before:always;margin-top:24px' : ''}"><h2>${EBENEN[L].titel}</h2><div style="font-size:13px;color:var(--muted)">Stand ${new Date().toLocaleDateString('de-DE')} · Höhen über Fertigfußboden</div>
       ${rows.join('') || '<div class="empty">Noch keine Symbole gesetzt.</div>'}${rows.length ? summaryHTML(L) : ''}</div>`;
   });
-  openSheet(`<div class="printarea">${parts.join('')}</div>
+  const stufeSel = plan.layer === 'wasser' ? '' : `<div class="noprint" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span class="ks" style="margin:0">Steckdosen-Empfehlung nach RAL-RG 678:</span>
+    <span class="seg">${[[1, '★ Minimum'], [2, '★★ Standard'], [3, '★★★ Komfort']].map(([v, l]) => `<button class="${STUFE() === v ? 'on' : ''}" data-stufe="${v}">${l}</button>`).join('')}</span></div>`;
+  openSheet(`${stufeSel}<div class="printarea">${parts.join('')}</div>
     <div class="sheet-actions noprint"><span style="font-size:12px;color:var(--muted)">${plan.layer === 'alle' ? '' : 'Zeigt die gewählte Ebene. „Alle“ oben zeigt beide Listen.'}</span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Schließen</button><button class="btn" data-action="print">Drucken</button></div></div>`);
 }
 
@@ -2926,6 +3016,7 @@ function viewAnleitung() {
     <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
     <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, runder Couch- oder Esstisch, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf rund/oval, L- oder U-Form umstellen (bei rund: Breite = Tiefe = Durchmesser). Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
     <li><b>Wandansicht:</b> ▯ Wandansicht wählen und Anfang und Ende einer Wand antippen (an der Raum-Innenseite). Die App zeigt die Wand von vorne: Steckdosen, Schalter und Anschlüsse in ihrer Höhe, Möbel als Blöcke mit ihrer Höhe davor. Symbole lassen sich dort ziehen – hoch/runter ändert die Höhe, seitlich die Position an der Wand. „Andere Seite“ dreht die Blickrichtung um; Name und Raumhöhe sind oben änderbar; Drucken geht auch. Gespeicherte Wände erscheinen oben in der Hinweiszeile zum erneuten Öffnen.</li>
+    <li><b>Steckdosen-Empfehlung:</b> Gib beim Raum (Raum antippen) die <b>Raumart</b> an – die App schlägt sie aus dem Namen vor –, bei Wohn-/Schlafzimmer und Flur die Größe und bei Küche/Hausarbeitsraum die Länge der Arbeitsfläche. Dann zeigt der Plan in der Ebene Elektro unter dem Raumnamen z. B. „! 6/11 Steckdosen“ (orange = noch zu wenig, grün ✓ = erreicht). Grundlage ist die Richtlinie RAL-RG 678 (2023): ★ Minimum nach DIN 18015-2, ★★ Standard, ★★★ Komfort – umschaltbar in der Liste. Gezählt werden Steckplätze allgemeiner Steckdosen (eine 2-fach zählt 2); Geräte mit eigenem Anschluss (Herd, Kühlschrank …) und Steckdosen direkt an TV-/Netzwerkanschlüssen kommen laut Richtlinie noch dazu. Bei zusammengelegten Bereichen (z. B. Wohnen + Essen) zieht die Richtlinie je Bereich eine Steckdose ab.</li>
     <li><b>Liste:</b> Am Ende jeder Ebene steht eine <b>Zusammenfassung</b> je Etage und gesamt – z. B. Steckplätze, Anzahl Steckdosen-Stellen, Geräte-Steckdosen, eigene Stromkreise, Schalter, LAN. Geräte wie Kühlschrank oder Mikrowelle zählen dort als Steckdose mit; in der Raumliste steht dazu „braucht 1 Steckdose“.</li>
     <li><b>Mehrfachsteckdose:</b> Steckdose antippen und bei „Anzahl / Fach“ 2- bis 6-fach wählen – im Plan steht die Zahl am Symbol, in der Liste z. B. „(4-fach)“. Gleiches geht bei Außensteckdose, LAN, TV und Schaltern.</li>
     <li><b>Ebene Wasser:</b> Setze das <b>Gerät</b> (Waschbecken, WC, Dusche, Spüle, Waschmaschine …) – die nötigen Anschlüsse gehören automatisch dazu und stehen in der Liste (z. B. WC: Kaltwasser + Abfluss). Einzelne Symbole Kaltwasser/Warmwasser/Abfluss brauchst du nur, wo kein Gerät steht (z. B. vorbereiteter Anschluss für später) oder wenn ein Anschluss bewusst woanders sitzen soll. Die genauen Anschlusshöhen legt der Installateur passend zu Vorwand und Gerät fest.</li>
@@ -2961,7 +3052,7 @@ function viewAnleitung() {
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer],[data-wall],[data-wall-del],[data-wall-flip],[data-wfurn],[data-pick-furn],[data-nudge],[data-wview],[data-wfilter],[data-tfilter],[data-wish],[data-tip],[data-tip-toggle],[data-wish-task],[data-del-wish],[data-del-tip]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer],[data-stufe],[data-wall],[data-wall-del],[data-wall-flip],[data-wfurn],[data-pick-furn],[data-nudge],[data-wview],[data-wfilter],[data-tfilter],[data-wish],[data-tip],[data-tip-toggle],[data-wish-task],[data-del-wish],[data-del-tip]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
@@ -3005,6 +3096,7 @@ document.addEventListener('click', async e => {
   if (el.dataset.rotate) return rotateFloor(Number(el.dataset.rotate));
   if (el.dataset.layer) { plan.layer = el.dataset.layer; if (plan.layer === 'moebel') { if (plan.tool === 'symbol' || plan.tool === 'room') plan.tool = 'pan'; return viewGrundriss(); }
     if (plan.layer !== 'alle' && symEbene(plan.symbol) !== plan.layer) plan.symbol = SYMBOLS.find(x => (x.ebene || 'elektro') === plan.layer).id; return viewGrundriss(); }
+  if (el.dataset.stufe) { await setSetting('ausstattung', Number(el.dataset.stufe)); drawPlan(); return planList(); }
   if (el.dataset.wall) return wallView(el.dataset.wall);
   if (el.dataset.wfurn) return furnForm(el.dataset.wfurn);
   if (el.dataset.wallFlip) { const f0 = floors.find(x => x.id === plan.floorId), w = f0.walls.find(x => x.id === el.dataset.wallFlip); w.side = -(w.side || 1); await put('floors', f0); return wallView(w.id); }
