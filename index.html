@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.11.6 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.11.7 (29.11.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -257,6 +257,9 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .nudge{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .nudge button{width:38px;height:38px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:17px;cursor:pointer}
 .nudge select{width:auto;padding:6px 8px}
+.cfm-bg{position:fixed;inset:0;background:rgba(20,23,28,.4);z-index:70;display:flex;align-items:center;justify-content:center;padding:20px}
+.cfm{background:#fff;border-radius:16px;padding:20px;max-width:400px;width:100%;box-shadow:0 10px 40px rgba(20,23,28,.25)}
+.cfm-t{font-size:15px;line-height:1.5;margin-bottom:16px}.cfm-b{display:flex;justify-content:flex-end;gap:10px}
 .furn{pointer-events:none}
 @media (max-width:899px){body.sideopen .main{padding-bottom:60vh}}.furn.act{pointer-events:auto;cursor:move}
 .sheet h2{font-size:18px;margin:0 0 14px}
@@ -324,7 +327,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.11.6';
+const APP_VERSION = '0.11.7';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -607,6 +610,18 @@ async function toggleTask(id) {
 }
 
 /* ---------- Formular Aufgabe ---------- */
+// Rückfrage im App-Stil statt Browser-Fenster
+function askConfirm(text, ok) {
+  ok = ok || (/löschen/i.test(text) ? 'Löschen' : 'OK');
+  return new Promise(res => {
+    const d = document.createElement('div'); d.className = 'cfm-bg';
+    d.innerHTML = `<div class="cfm" role="alertdialog" aria-modal="true"><div class="cfm-t">${esc(text).replace(/\n/g, '<br>')}</div>
+      <div class="cfm-b"><button class="btn sec" data-c="0">Abbrechen</button><button class="btn${ok === 'Löschen' ? ' danger' : ''}" data-c="1">${esc(ok)}</button></div></div>`;
+    document.body.appendChild(d);
+    d.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('[data-c]'); if (!b && e.target !== d) return; d.remove(); res(!!b && b.dataset.c === '1'); });
+    d.querySelector('[data-c="1"]').focus();
+  });
+}
 function openSheet(html, side) { $('#sheet').innerHTML = html; $('#sheetBg').classList.toggle('side', !!side); document.body.classList.toggle('sideopen', !!side); $('#sheetBg').classList.add('open'); document.body.style.overflow = side ? '' : 'hidden'; }
 function closeSheet() { $('#sheet').style.maxWidth = ''; $('#sheetBg').classList.remove('open', 'side'); document.body.classList.remove('sideopen'); document.body.style.overflow = '';
   if (typeof plan !== 'undefined' && (plan.rays || posItem)) { plan.rays = null; posItem = null; if ($('#planSvg')) drawPlan(); } }
@@ -1202,7 +1217,7 @@ function docForm(id) {
 }
 async function deleteDoc(id) {
   const d = docs.find(x => x.id === id); if (!d) return;
-  if (!confirm(`„${docLabel(d)}“ wirklich löschen? Die Datei ist danach weg (außer in einer Komplett-Sicherung).`)) return;
+  if (!await askConfirm(`„${docLabel(d)}“ wirklich löschen? Die Datei ist danach weg (außer in einer Komplett-Sicherung).`)) return;
   if (d.fileId) await del('files', d.fileId);
   await del('docs', id); await loadData(); closeSheet(); render(); toast('Gelöscht');
 }
@@ -1343,7 +1358,7 @@ async function viewGrundriss() {
       <button class="tool" data-zoom="1.4" aria-label="Vergrößern">＋</button><button class="tool" data-zoom="0.7" aria-label="Verkleinern">－</button><button class="tool" data-zoom="fit">Ganz</button>
       <button class="tool" data-action="edit-floor" aria-label="Etage bearbeiten">⋯</button>
     </div>
-    <div class="plan-hint">${plan.tool === 'erase' ? 'Radieren: einen Rahmen um eingezeichnete Möbel o. Ä. ziehen – der Bereich wird weiß. Einen Rahmen antippen fragt, ob er wiederhergestellt werden soll. <button class="btn small" data-tool="pan">Fertig</button>' : plan.tool === 'scale' || plan.tool === 'measure' ? '' : plan.tool === 'symbol' && plan.layer === 'moebel' ? 'Tippe auf den Plan, um „' + esc(plan.furn) + '“ zu stellen. Möbel lassen sich ziehen; antippen zum Drehen, für Maße und Abstände.' : plan.tool === 'symbol' ? 'Tippe auf den Plan, um „' + esc(symById(plan.symbol).name) + '“ zu setzen. Symbole lassen sich ziehen; antippen zum Bearbeiten (Höhe, Löschen).' : plan.tool === 'room' ? 'Tippe in einen Raum, um ihn zu benennen. Raumnamen lassen sich ziehen; antippen zum Umbenennen. Symbole werden dem nächstgelegenen Raumnamen zugeordnet.' : 'Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen. Tippe auf ein Symbol, um Höhe, Raum oder Notiz zu ändern oder es zu löschen.'} · ${fm.length} ${fm.length === 1 ? 'Symbol' : 'Symbole'}</div>
+    <div class="plan-hint">${plan.tool === 'erase' ? 'Radieren: einen Rahmen um eingezeichnete Möbel o. Ä. ziehen – der Bereich wird weiß. ↺ an einem Rahmen stellt ihn wieder her. · <button class="linkbtn" data-tool="pan">Fertig</button>' : plan.tool === 'scale' || plan.tool === 'measure' ? '' : plan.tool === 'symbol' && plan.layer === 'moebel' ? 'Tippe auf den Plan, um „' + esc(plan.furn) + '“ zu stellen. Möbel lassen sich ziehen; antippen zum Drehen, für Maße und Abstände.' : plan.tool === 'symbol' ? 'Tippe auf den Plan, um „' + esc(symById(plan.symbol).name) + '“ zu setzen. Symbole lassen sich ziehen; antippen zum Bearbeiten (Höhe, Löschen).' : plan.tool === 'room' ? 'Tippe in einen Raum, um ihn zu benennen. Raumnamen lassen sich ziehen; antippen zum Umbenennen. Symbole werden dem nächstgelegenen Raumnamen zugeordnet.' : 'Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen. Tippe auf ein Symbol, um Höhe, Raum oder Notiz zu ändern oder es zu löschen.'} · ${fm.length} ${fm.length === 1 ? 'Symbol' : 'Symbole'}</div>
     <div class="plan-wrap" id="planWrap"><svg id="planSvg" xmlns="http://www.w3.org/2000/svg"></svg></div>`;
   $('#hideY').addEventListener('change', e => { plan.hideYellow = e.target.checked; drawPlan(); });
   $('#hideG').addEventListener('change', async e => { f.hideGrey = e.target.checked; await put('floors', f); drawPlan(); });
@@ -1365,7 +1380,7 @@ async function drawPlan(fitIfNew) {
   const fm = marks.filter(m => m.floorId === f.id && !isFurn(m)).sort((a, b) => (plan.layer === 'alle' || (a.ebene || 'elektro') === plan.layer) - (plan.layer === 'alle' || (b.ebene || 'elektro') === plan.layer));
   const furn = ppm(f) ? marks.filter(m => m.floorId === f.id && isFurn(m)) : [];
   svg.innerHTML = `<image href="${url}" x="0" y="0" width="${f.width}" height="${f.height}"/>`
-    + `<g opacity="${plan.layer === 'moebel' || plan.layer === 'alle' ? 1 : 0.5}">${furn.map(m => furnSVG(m, f, plan.layer === 'moebel')).join('')}</g>`
+    + `<g opacity="${plan.layer === 'moebel' || plan.layer === 'alle' ? 1 : 0.5}">${furn.map(m => furnSVG(m, f, true)).join('')}</g>`
     + (f.rooms || []).map(r => `<g class="roomlbl" data-room="${r.id}" transform="translate(${r.x} ${r.y})"><text text-anchor="middle" font-size="${16 * k}" font-weight="700" font-family="Inter,sans-serif" fill="#2E5280" stroke="#fff" stroke-width="${4 * k}" paint-order="stroke">${esc(r.name)}</text></g>`).join('')
     + fm.map(m => { const eb = EBENEN[m.ebene || 'elektro'] || EBENEN.elektro; const dim = plan.layer === 'moebel' || (plan.layer !== 'alle' && (m.ebene || 'elektro') !== plan.layer);
       return `<g class="mark${dim ? ' dim' : ''}" data-mark="${m.id}" transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe};cursor:pointer;opacity:${dim ? 0.22 : 1}${plan.layer === 'moebel' ? ';pointer-events:none' : ''}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}</g>`; }).join('')
@@ -1399,7 +1414,7 @@ function setupPlanInput() {
     if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), w: plan.view.w }; start = null; dragMark = null; return; }
     const mk = e.target.closest('.mark') || e.target.closest('.furn.act'), rl = e.target.closest('.roomlbl');
     const mid = mk ? (mk.dataset.mark || mk.dataset.furn) : null;
-    dragMark = mk && (plan.tool === 'symbol' || mk.dataset.furn || (posItem && posItem.id === mid)) ? marks.find(m => m.id === mid) : null;
+    dragMark = mk && ((plan.tool === 'symbol' && !mk.dataset.furn) || (mk.dataset.furn && plan.layer === 'moebel') || (posItem && posItem.id === mid)) ? marks.find(m => m.id === mid) : null;
     const f = floors.find(x => x.id === plan.floorId);
     dragRoom = !mk && rl && plan.tool !== 'pan' && f ? (f.rooms || []).find(r => r.id === rl.dataset.room) : null;
     if (plan.tool === 'measure' || plan.tool === 'scale') { dragMark = null; dragRoom = null; }
@@ -1440,8 +1455,9 @@ function setupPlanInput() {
     if (plan.tool === 'erase' && !st.mark && !(dragMark && moved)) {
       const r = plan.eraseTmp; plan.eraseTmp = null;
       if (moved && r && r.w > 3 && r.h > 3) { f.erase = [...(f.erase || []), r]; await put('floors', f); return drawPlan(); }
-      if (!moved) { const i = (f.erase || []).findIndex(q => st.p.x >= q.x && st.p.x <= q.x + q.w && st.p.y >= q.y && st.p.y <= q.y + q.h);
-        if (i >= 0 && confirm('Diesen radierten Bereich wiederherstellen?')) { f.erase.splice(i, 1); await put('floors', f); toast('Bereich wiederhergestellt'); } }
+      if (!moved) { const sc = plan.view.w / ($('#planSvg').clientWidth || 1);
+        const i = (f.erase || []).findIndex(q => Math.hypot(st.p.x - (q.x + q.w), st.p.y - q.y) / sc < 22);       // ↺-Knopf oben rechts
+        if (i >= 0) { f.erase.splice(i, 1); await put('floors', f); toast('Bereich wiederhergestellt'); } }
       return drawPlan();
     }
     if (dragRoom && moved) { await put('floors', f); dragRoom = null; return; }
@@ -1632,7 +1648,7 @@ async function rotateFloor(deg) {
 async function deleteFloor() {
   const f = floors.find(x => x.id === plan.floorId); if (!f) return;
   const n = marks.filter(m => m.floorId === f.id).length;
-  if (!confirm(`Etage „${f.name}“ mit ${n} Symbolen wirklich löschen?`)) return;
+  if (!await askConfirm(`Etage „${f.name}“ mit ${n} Symbolen wirklich löschen?`)) return;
   for (const m of marks.filter(m => m.floorId === f.id)) await del('marks', m.id);
   await del('files', f.fileId); await del('floors', f.id); plan.floorId = null; plan.view = null; closeSheet(); viewGrundriss(); toast('Etage gelöscht');
 }
@@ -1753,7 +1769,8 @@ function overlaySVG(f, k) {
       : plan.tool === 'scale' && f.scaleRef && Math.hypot(f.scaleRef.a.x - a.x, f.scaleRef.a.y - a.y) < 1 && b && Math.hypot(f.scaleRef.b.x - b.x, f.scaleRef.b.y - b.y) < 1 ? String(f.scaleRef.m).replace('.', ',') + ' m (Maßstab)' : '';
     if (b) o += line(a, b, col, lbl) + dot(b, col);
   }
-  if (plan.tool === 'erase') { (f.erase || []).forEach(r => { o += `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="rgba(58,101,154,.06)" stroke="#3A659A" stroke-width="${1.5 * k}" stroke-dasharray="${5 * k} ${4 * k}"/>`; });
+  if (plan.tool === 'erase') { (f.erase || []).forEach(r => { o += `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="rgba(58,101,154,.06)" stroke="#3A659A" stroke-width="${1.5 * k}" stroke-dasharray="${5 * k} ${4 * k}"/>`
+      + `<g transform="translate(${r.x + r.w} ${r.y}) scale(${pr})"><circle r="11" fill="#fff" stroke="#3A659A" stroke-width="1.5"/><text y="4.5" text-anchor="middle" font-size="14" font-family="Inter,sans-serif" fill="#3A659A">↺</text></g>`; });
     if (plan.eraseTmp) { const r = plan.eraseTmp; o += `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="rgba(255,255,255,.7)" stroke="#C0392B" stroke-width="${1.5 * k}"/>`; } }
   if (plan.rays) for (const r of Object.values(plan.rays.d)) if (r && r.px > 0.5) o += line(r.from, r.wall, '#C0392B', fmtLen(r.px, f), true);
   return o;
@@ -1811,7 +1828,7 @@ function scaleEnter(keep) {
   $('#scaleForm').addEventListener('submit', async e => {
     e.preventDefault(); const m = parseEuro($('#sc-len').value);
     if (!m || m <= 0) { toast('Bitte eine Länge in Metern eingeben'); return; }
-    if (m > 60 && !confirm(`${m} m ist sehr lang für eine Strecke im Grundriss. Wirklich speichern? (Zentimeter bitte als Meter eingeben, z. B. 4,30)`)) return;
+    if (m > 60 && !await askConfirm(`${m} m ist sehr lang für eine Strecke im Grundriss. Wirklich speichern? (Zentimeter bitte als Meter eingeben, z. B. 4,30)`)) return;
     f.pxPerM = dpx / m; f.scaleRef = { a: { ...a }, b: { ...b }, m }; await put('floors', f);
     plan.mpts = []; plan.tool = plan.layer === 'moebel' ? 'symbol' : 'pan'; closeSheet(); await viewGrundriss();
     toast(`Maßstab gespeichert – Strecke ${String(m).replace('.', ',')} m. Ansehen/ändern unter 📏 oder ⋯`);
@@ -2406,7 +2423,7 @@ function offerForm(id, preset) {
     await put('offers', n);
     // Beauftragt: andere offene Angebote derselben Leistung als „abgelehnt“ vorschlagen
     const others = n.status === 'beauftragt' && n.leistung ? offers.filter(x => x.id !== n.id && x.leistung === n.leistung && ['angefragt', 'erhalten'].includes(x.status)) : [];
-    if (others.length && confirm(`${others.length} weitere${others.length === 1 ? 's' : ''} Angebot${others.length === 1 ? '' : 'e'} für „${n.leistung}“ auf „abgelehnt“ setzen?`)) for (const x of others) { x.status = 'abgelehnt'; await put('offers', x); }
+    if (others.length && await askConfirm(`${others.length} weitere${others.length === 1 ? 's' : ''} Angebot${others.length === 1 ? '' : 'e'} für „${n.leistung}“ auf „abgelehnt“ setzen?`)) for (const x of others) { x.status = 'abgelehnt'; await put('offers', x); }
     await loadData(); closeSheet(); render(); toast('Gespeichert');
   });
 }
@@ -2654,7 +2671,7 @@ async function restore(file) {
   try { payload = JSON.parse(await file.text()); } catch { toast('Die Datei konnte nicht gelesen werden.'); return; }
   if (!payload || payload.app !== 'hausgemacht' || !payload.data) { toast('Das ist keine Hausgemacht-Sicherung.'); return; }
   const n = (payload.data.tasks || []).length;
-  if (!confirm(`Sicherung vom ${fmtDate(payload.exportiert)} wiederherstellen?\n\n${n} Aufgaben. Alle aktuellen Daten in der App werden dabei ersetzt.`)) return;
+  if (!await askConfirm(`Sicherung vom ${fmtDate(payload.exportiert)} wiederherstellen?\n\n${n} Aufgaben. Alle aktuellen Daten in der App werden dabei ersetzt.`)) return;
   for (const s of STORES) {
     if (s === 'files' && !payload.data.files) continue;          // Daten-Sicherung: Dateien bleiben erhalten
     if (!payload.data[s]) continue;
@@ -2763,7 +2780,7 @@ function viewAnleitung() {
     <li><b>Liste:</b> alle Symbole je Etage und Raum mit Anzahl, Höhe und Notiz – getrennt nach Ebene, z. B. für Elektriker und Installateur.</li>
     <li><b>Maßstab setzen</b> (einmal je Etage, nötig für Möbel, Messen und Abstände): 📏 Maßstab antippen, dann Anfang und Ende einer Strecke antippen, deren Länge du kennst – am besten eine lange Maßlinie, vorher hineinzoomen. Danach öffnet sich das Feld für die Länge in <b>Metern</b> (z. B. 7,41). Ist der Maßstab gesetzt, zeigt 📏 Maßstab die gespeicherte Strecke mit ihrer Länge; Punkte ziehen oder „Länge ändern“ korrigiert sie.</li>
 
-    <li><b>Eingezeichnete Möbel ausblenden:</b> „Grau ausblenden“ macht graue Flächen im Plan weiß (z. B. Tische, Sofas, Küchenzeilen der Architektin). Übrig gebliebene Umrisse entfernst du mit <b>⌫ Radieren</b>: Rahmen darum ziehen. Mit „Fertig“ verlässt du das Radieren; die Bereiche bleiben dann fest weiß. Nur im Radier-Modus kannst du einen Rahmen antippen und (nach Rückfrage) wiederherstellen – am Original-Plan ändert sich nichts.</li>
+    <li><b>Eingezeichnete Möbel ausblenden:</b> „Grau ausblenden“ macht graue Flächen im Plan weiß (z. B. Tische, Sofas, Küchenzeilen der Architektin). Übrig gebliebene Umrisse entfernst du mit <b>⌫ Radieren</b>: Rahmen darum ziehen. Mit „Fertig“ verlässt du das Radieren; die Bereiche bleiben dann fest weiß. Nur im Radier-Modus erscheint an jedem Rahmen ein ↺ zum Wiederherstellen – am Original-Plan ändert sich nichts.</li>
     <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
     <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf L- oder U-Form umstellen. Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
     <li>Während ein Symbol oder Möbel bearbeitet wird, bleibt der Plan sichtbar: am Laptop rechts daneben, am Handy oben.</li></ul>
@@ -2821,8 +2838,8 @@ document.addEventListener('click', async e => {
   if (el.dataset.tipToggle) return toggleTip(el.dataset.tipToggle);
   if (el.dataset.tip) return tipForm(el.dataset.tip);
   if (el.dataset.wishTask) return wishToTask(el.dataset.wishTask);
-  if (el.dataset.delWish) { if (!confirm('Diesen Wunsch löschen?')) return; await del('wishes', el.dataset.delWish); await loadData(); closeSheet(); render(); return; }
-  if (el.dataset.delTip) { if (!confirm('Diesen Tipp löschen?')) return; await del('tips', el.dataset.delTip); await loadData(); closeSheet(); render(); return; }
+  if (el.dataset.delWish) { if (!await askConfirm('Diesen Wunsch löschen?')) return; await del('wishes', el.dataset.delWish); await loadData(); closeSheet(); render(); return; }
+  if (el.dataset.delTip) { if (!await askConfirm('Diesen Tipp löschen?')) return; await del('tips', el.dataset.delTip); await loadData(); closeSheet(); render(); return; }
   if (el.dataset.ofilter) { offerFilter = el.dataset.ofilter; return viewKosten(); }
   if (el.dataset.efilter) { expFilter = el.dataset.efilter; return viewKosten(); }
   if (el.dataset.offer) return offerForm(el.dataset.offer);
@@ -2831,11 +2848,11 @@ document.addEventListener('click', async e => {
   if (el.dataset.paid) return markPaid(el.dataset.paid);
   if (el.dataset.kfile) return pickKostenFile(el.dataset.kfile === 'camera');
   if (el.dataset.newExpOffer) { const o = offers.find(x => x.id === el.dataset.newExpOffer); return expenseForm(null, { art: 'Rechnung', offerId: o.id, firma: o.firma, kg: o.kg, leistung: o.leistung, titel: 'Rechnung ' + offerLabel(o) }); }
-  if (el.dataset.delOffer) { if (!confirm('Dieses Angebot löschen?')) return; await del('offers', el.dataset.delOffer); for (const x of expenses.filter(y => y.offerId === el.dataset.delOffer)) { x.offerId = ''; await put('expenses', x); } await loadData(); closeSheet(); render(); return; }
-  if (el.dataset.delExpense) { if (!confirm('Diese Ausgabe löschen? Ein angehängter Beleg bleibt unter Dokumente erhalten.')) return; await del('expenses', el.dataset.delExpense); await loadData(); closeSheet(); render(); return; }
-  if (el.dataset.delEst) { if (!confirm('Diese Position löschen?')) return; await del('estimates', el.dataset.delEst); await loadData(); closeSheet(); render(); return; }
-  if (el.dataset.delPhase) { if (!confirm('Diese Phase löschen?')) return; await del('phases', el.dataset.delPhase); await loadData(); closeSheet(); render(); return; }
-  if (el.dataset.delMs) { if (!confirm('Diesen Meilenstein löschen?')) return; await del('milestones', el.dataset.delMs); await loadData(); closeSheet(); render(); return; }
+  if (el.dataset.delOffer) { if (!await askConfirm('Dieses Angebot löschen?')) return; await del('offers', el.dataset.delOffer); for (const x of expenses.filter(y => y.offerId === el.dataset.delOffer)) { x.offerId = ''; await put('expenses', x); } await loadData(); closeSheet(); render(); return; }
+  if (el.dataset.delExpense) { if (!await askConfirm('Diese Ausgabe löschen? Ein angehängter Beleg bleibt unter Dokumente erhalten.')) return; await del('expenses', el.dataset.delExpense); await loadData(); closeSheet(); render(); return; }
+  if (el.dataset.delEst) { if (!await askConfirm('Diese Position löschen?')) return; await del('estimates', el.dataset.delEst); await loadData(); closeSheet(); render(); return; }
+  if (el.dataset.delPhase) { if (!await askConfirm('Diese Phase löschen?')) return; await del('phases', el.dataset.delPhase); await loadData(); closeSheet(); render(); return; }
+  if (el.dataset.delMs) { if (!await askConfirm('Diesen Meilenstein löschen?')) return; await del('milestones', el.dataset.delMs); await loadData(); closeSheet(); render(); return; }
   if (el.dataset.rotate) return rotateFloor(Number(el.dataset.rotate));
   if (el.dataset.layer) { plan.layer = el.dataset.layer; if (plan.layer === 'moebel') { if (plan.tool === 'symbol' || plan.tool === 'room') plan.tool = 'pan'; return viewGrundriss(); }
     if (plan.layer !== 'alle' && symEbene(plan.symbol) !== plan.layer) plan.symbol = SYMBOLS.find(x => (x.ebene || 'elektro') === plan.layer).id; return viewGrundriss(); }
@@ -2867,7 +2884,7 @@ document.addEventListener('click', async e => {
   if (el.dataset.delContact) {
     const c = contacts.find(x => x.id === el.dataset.delContact);
     const n = c ? contactTasks(c).length : 0;
-    if (!confirm(`Diesen Kontakt löschen?${n ? `\n\nEr ist mit ${n} Aufgaben verknüpft – dort bleibt der Name als Text stehen.` : ''}`)) return;
+    if (!await askConfirm(`Diesen Kontakt löschen?${n ? `\n\nEr ist mit ${n} Aufgaben verknüpft – dort bleibt der Name als Text stehen.` : ''}`)) return;
     await del('contacts', el.dataset.delContact); await loadData(); closeSheet(); render(); toast('Kontakt gelöscht'); return;
   }
   if (el.dataset.setstatus) { const [i, st] = el.dataset.setstatus.split('|'); return setStatus(i, st); }
@@ -2875,7 +2892,7 @@ document.addEventListener('click', async e => {
   if (el.dataset.filter) { filter = el.dataset.filter; return viewAufgaben(); }
   if (el.dataset.goto) { location.hash = '#/' + el.dataset.goto; return; }
   if (el.dataset.del) {
-    if (!confirm('Diese Aufgabe wirklich löschen?')) return;
+    if (!await askConfirm('Diese Aufgabe wirklich löschen?')) return;
     await del('tasks', el.dataset.del); await loadData(); closeSheet(); render(); toast('Gelöscht'); return;
   }
   switch (el.dataset.action) {
@@ -2906,7 +2923,7 @@ document.addEventListener('click', async e => {
     case 'new-ms': return msForm(null);
     case 'sync-save': return saveSyncSettings();
     case 'sync-now': return syncNow(true);
-    case 'sync-off': if (!confirm('Abgleich auf diesem Gerät trennen? Die Daten bleiben hier und auf GitHub erhalten.')) return;
+    case 'sync-off': if (!await askConfirm('Abgleich auf diesem Gerät trennen? Die Daten bleiben hier und auf GitHub erhalten.')) return;
       await setSetting('syncToken', ''); await setSetting('syncRepo', ''); await setSetting('syncError', ''); await setSetting('lastSync', null); render(); toast('Abgleich getrennt'); return;
     case 'print': return window.print();
     case 'pick-files': return pickFiles(false, window._uploadPreset);
@@ -2924,7 +2941,7 @@ document.addEventListener('click', async e => {
     case 'backup-full': return backup(true);
     case 'restore': return $('#restoreInput').click();
     case 'wipe':
-      if (!confirm('Wirklich ALLE Daten löschen? Das lässt sich nur mit einer Sicherung rückgängig machen.')) return;
+      if (!await askConfirm('Wirklich ALLE Daten löschen? Das lässt sich nur mit einer Sicherung rückgängig machen.')) return;
       for (const s of STORES) await clearStore(s);
       settings = { ...DEFAULTS }; await loadData(); render(); toast('Alle Daten gelöscht'); return;
   }
