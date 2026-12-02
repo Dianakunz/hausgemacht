@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.14.1 (02.12.2026) -->
+<!-- Hausgemacht – Version 0.14.2 (02.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.14.1';
+const APP_VERSION = '0.14.2';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -482,7 +482,7 @@ function viewStart() {
     ...tasks.filter(t => isOpen(t) && t.festeFrist && zielDate(t.ziel)).map(t => ({ attr: `data-edit="${t.id}"`, titel: t.titel, sub: `Ziel ${fmtZiel(t.ziel)} · feste Frist`, d: daysBetween(now, zielDate(t.ziel)) })),
     ...offers.filter(o => offerDue(o) !== null).map(o => ({ attr: `data-offer="${o.id}"`, titel: 'Angebot ' + offerLabel(o), sub: `gültig bis ${fmtDate(o.gueltigBis)}`, d: offerDue(o) })),
     ...expenses.filter(x => expenseDue(x) !== null).map(x => ({ attr: `data-expense="${x.id}"`, titel: (x.titel || x.art) + ' bezahlen', sub: `${eur(x.brutto)} · zahlbar bis ${fmtDate(x.faellig)}`, d: expenseDue(x) })),
-    ...grants.map(g => ({ g, n: grantDue(g) })).filter(x => x.n).map(({ g, n }) => ({ attr: `data-grant="${g.id}"`, titel: n.was + ': ' + g.programm, sub: `Förderung · bis ${fmtDate(n.datum)}`, d: n.d }))
+    ...grants.map(g => ({ g, n: grantDue(g) })).filter(x => x.n).map(({ g, n }) => ({ attr: `data-grant="${g.id}"`, titel: n.was + ': ' + grantName(g), sub: `Förderung · bis ${fmtDate(n.datum)}`, d: n.d }))
   ].filter(x => x.d <= 30).sort((a, b) => a.d - b.d);
   const dringend = tasks.filter(t => isOpen(t) && t.art !== 'Frage' && Number(t.prio) === 1)
     .sort((a, b) => (zielDate(a.ziel) || 8e15) - (zielDate(b.ziel) || 8e15));
@@ -2684,7 +2684,7 @@ function offerForm(id, preset) {
     <div class="field"><label for="o-kg">Kostengruppe <span class="hint">– möglichst genau, z. B. KG 334 für Fenster</span></label>${kgSelect('o-kg', o.kg)}</div>
     <div class="grid2"><div class="field"><label for="o-status">Status</label><select id="o-status" name="status">${OSTATI.map(s => `<option ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
       <div class="field"><label for="o-datum">Datum</label><input id="o-datum" name="datum" type="date" value="${esc(o.datum || '')}"></div></div>
-    ${grants.length ? `<div class="field"><label for="o-grant">Gefördert durch <span class="hint">– dann warnt die App vor dem Beauftragen</span></label><select id="o-grant" name="grantId"><option value="">– keine Förderung –</option>${grants.map(g => `<option value="${g.id}" ${grantOf(o.id) === g ? 'selected' : ''}>${esc(g.programm)} (${esc(g.status)})</option>`).join('')}</select></div>` : ''}
+    ${grants.length ? `<div class="field"><label for="o-grant">Gefördert durch <span class="hint">– dann warnt die App vor dem Beauftragen</span></label><select id="o-grant" name="grantId"><option value="">– keine Förderung –</option>${grants.map(g => `<option value="${g.id}" ${grantOf(o.id) === g ? 'selected' : ''}>${esc(grantName(g))} (${esc(g.status)})</option>`).join('')}</select></div>` : ''}
     <details ${o.gueltigBis || o.notiz || o.docId ? 'open' : ''} style="margin-bottom:8px"><summary style="cursor:pointer;font-weight:600;font-size:14px;padding:6px 0">Weitere Angaben (optional)</summary>
       <div class="field" style="margin-top:8px"><label for="o-gueltig">Gültig bis</label><input id="o-gueltig" name="gueltigBis" type="date" value="${esc(o.gueltigBis || '')}"></div>
       ${belegField(o.docId, 'Angebot als Dokument')}
@@ -2700,7 +2700,7 @@ function offerForm(id, preset) {
     if (!n.leistung && !n.firma) { toast('Bitte Leistung oder Firma angeben'); return; }
     const gSel = f.has('grantId') ? grants.find(g => g.id === f.get('grantId')) || null : grantOf(n.id);
     if (n.status === 'beauftragt' && o.status !== 'beauftragt' && gSel && gSel.status === 'geplant'
-      && !await askConfirm(`Die Förderung „${gSel.programm}“ ist noch nicht beantragt.\n\nWer vor dem Antrag beauftragt, verliert meist die Förderung. Erlaubt ist nur ein Vertrag mit Bedingung („gilt nur, wenn die Förderung bewilligt wird“) – frag im Zweifel deinen Energieberater.\n\nTrotzdem als beauftragt speichern?`, 'Trotzdem beauftragt')) return;
+      && !await askConfirm(`Die Förderung „${grantName(gSel)}“ ist noch nicht beantragt.\n\nWer vor dem Antrag beauftragt, verliert meist die Förderung. Erlaubt ist nur ein Vertrag mit Bedingung („gilt nur, wenn die Förderung bewilligt wird“) – frag im Zweifel deinen Energieberater.\n\nTrotzdem als beauftragt speichern?`, 'Trotzdem beauftragt')) return;
     const fid = await storeKostenFile('Angebot ' + offerLabel(n), n.firma, ''); if (fid) n.docId = fid;
     await put('offers', n);
     if (f.has('grantId')) await linkOfferGrant(n.id, f.get('grantId'));
@@ -2785,9 +2785,9 @@ const gCls = s => s === 'ausgezahlt' ? 'st-erledigt' : s === 'bewilligt' || s ==
 const FOERD_LIB = [
   { programm: 'KfW 458 – Heizungsförderung', stelle: 'KfW', satz: 30, max: 28000, antragBis: '2026-12-31',
     info: 'Grundförderung 30 %. Dazu für Selbstnutzer: Klimageschwindigkeitsbonus 16 % bei Anträgen bis 31.01.2027 (ab 01.02.2027 nur 12 %, ab 01.08.2027 8 %) – wenn eine funktionierende Öl-, Kohle-, Gasetagen- oder Nachtspeicherheizung oder eine mind. 20 Jahre alte Gas-/Biomasseheizung ersetzt wird. Einkommensbonus 10–40 % je nach zu versteuerndem Einkommen. Höchstens 70 % (80 % bei niedrigem Einkommen). Förderfähige Kosten max. 28.000 € (ab 01.02.2027: 27.250 €) – eine Fußbodenheizung, die zusammen mit der Wärmepumpe eingebaut wird, zählt mit hinein. Für Wärmepumpen ist im 1. Quartal 2027 eine Änderung angekündigt (15 % + 15 % nur bei EU-Herkunft), Stichtag noch offen – sicher sind die alten Sätze nur bei Antrag bis 31.12.2026. Antrag stellst du selbst in „Meine KfW“ – vorher Vertrag mit Bedingung abschließen und hochladen. Umsetzung innerhalb von 36 Monaten nach Zusage.' },
-  { programm: 'BAFA BEG EM – Gebäudehülle', stelle: 'BAFA', satz: 15, max: 30000,
+  { programm: 'BAFA BEG EM – Gebäudehülle', stelle: 'BAFA', satz: 15, max: 30000, isfpOpt: true,
     info: 'Dämmung von Dach, Wänden, Kellerdecke und Boden, Fenster und Außentüren: 15 %. +5 % iSFP-Bonus, wenn die Maßnahme im Sanierungsfahrplan steht – seit 21.07.2026 erst ab 30.000 € förderfähigen Kosten und nur auf den Betrag darüber. Förderfähig max. 30.000 € pro Wohnung und Kalenderjahr, mit iSFP 60.000 €. Gilt auch für einen beheizten Anbau an das Haus. Energieeffizienz-Experte ist Pflicht. Antrag vor Beginn; ein Vertrag mit Bedingung ist erlaubt. Achtung: Wer Einzelmaßnahmen nutzt, kann 3 Jahre lang keine Effizienzhaus-Sanierung (KfW 261) fördern lassen – und umgekehrt.' },
-  { programm: 'BAFA BEG EM – Anlagentechnik', stelle: 'BAFA', satz: 15, max: 30000,
+  { programm: 'BAFA BEG EM – Anlagentechnik', stelle: 'BAFA', satz: 15, max: 30000, isfpOpt: true,
     info: 'z. B. Lüftungsanlage: 15 %, +5 % iSFP-Bonus. Gleiche Höchstgrenze wie Gebäudehülle (beide zusammen). Energieeffizienz-Experte ist Pflicht.' },
   { programm: 'BAFA – Fachplanung & Baubegleitung', stelle: 'BAFA', satz: 50, max: 5000,
     info: 'Kosten des Energieeffizienz-Experten für Planung und Baubegleitung: 50 %. Im Ein- und Zweifamilienhaus max. 5.000 € förderfähig.' },
@@ -2799,6 +2799,8 @@ const FOERD_LIB = [
     info: 'Zinsgünstiger Kredit zusätzlich zu einem Zuschuss (Heizung oder BAFA-Einzelmaßnahme). Kein Zuschuss – Betrag hier nur zur Übersicht.' },
   { programm: 'Steuerbonus § 35c', stelle: 'Finanzamt', satz: 20, max: 200000,
     info: '20 % der Kosten über 3 Jahre von der Steuer, max. 40.000 €. Nur für selbst bewohntes Haus, älter als 10 Jahre. Nicht zusammen mit KfW/BAFA für dieselbe Maßnahme. Kein Antrag vorab – Rechnung mit Bescheinigung des Fachbetriebs, dann über die Steuererklärung.' },
+  { programm: 'NRW.BANK.Gebäudesanierung', stelle: 'NRW.BANK', satz: 0, kredit: true,
+    info: 'Zinsgünstiger Kredit des Landes NRW für energetische Sanierung des selbst bewohnten Hauses, bis 150.000 €, ohne Einkommensgrenze, über die Hausbank. Kein Zuschuss. Einen Landeszuschuss für Wärmepumpe, Dämmung oder Speicher im Einfamilienhaus gibt es in NRW 2026 nicht (progres.nrw fördert nur noch Mehrfamilienhäuser) – aber manche Städte fördern selbst.' },
   { programm: 'Land / Gemeinde', stelle: '',
     info: 'Viele Länder, Kreise, Gemeinden und Stadtwerke fördern zusätzlich. Frag deinen Energieberater oder schau unter foerderdatenbank.de.' }
 ];
@@ -2806,7 +2808,9 @@ const grantLib = name => FOERD_LIB.find(x => x.programm === name);
 const grantOf = offerId => offerId ? grants.find(g => (g.offerIds || []).includes(offerId)) : null;
 const grantDone = g => ['ausgezahlt', 'abgelehnt'].includes(g.status);
 const grantKosten = g => g.kosten != null && g.kosten !== '' ? Number(g.kosten) : (g.offerIds || []).map(id => offers.find(o => o.id === id)).filter(Boolean).reduce((s, o) => s + (Number(o.brutto) || 0), 0);
-function grantCalc(g) { const k = grantKosten(g), basis = g.max ? Math.min(k, Number(g.max)) : k; return Math.round(basis * (Number(g.satz) || 0)) / 100; }
+// iSFP-Bonus (seit 21.07.2026): +5 % nur auf den Teil über 30.000 €
+function grantCalc(g) { const k = grantKosten(g), basis = g.max ? Math.min(k, Number(g.max)) : k; return Math.round(basis * (Number(g.satz) || 0) + (g.isfp ? Math.max(0, basis - 30000) * 5 : 0)) / 100; }
+const grantName = g => g.programm + (g.zusatz ? ' – ' + g.zusatz : '');
 const grantBetrag = g => g.kredit ? 0 : (g.zuschuss != null && g.zuschuss !== '' ? Number(g.zuschuss) : grantCalc(g));
 // nächste offene Frist einer Förderung (für Startseite)
 function grantDue(g) {
@@ -2850,7 +2854,7 @@ function foerderHTML() {
     if (due) meta.push(`<span style="color:${due.d < 0 ? 'var(--danger)' : 'var(--warn)'};font-weight:600">${esc(due.was)} bis ${fmtDate(due.datum)}</span>`);
     else if (g.status === 'geplant' && g.antragBis) meta.push('Antrag bis ' + fmtDate(g.antragBis));
     const b = grantBetrag(g);
-    return `<div class="row" style="cursor:pointer;align-items:center;${g.status === 'abgelehnt' ? 'opacity:.55' : ''}" data-grant="${g.id}"><div class="body"><div class="title">${esc(g.programm)}</div><div class="meta">${meta.join(' · ')}</div></div>
+    return `<div class="row" style="cursor:pointer;align-items:center;${g.status === 'abgelehnt' ? 'opacity:.55' : ''}" data-grant="${g.id}"><div class="body"><div class="title">${esc(grantName(g))}</div><div class="meta">${meta.join(' · ')}</div></div>
       <div style="text-align:right"><div class="amt">${g.kredit ? (g.zuschuss ? eur(g.zuschuss, 0) : '–') : b ? eur(b, 0) : '–'}</div><span class="tag ${gCls(g.status)}">${esc(g.status)}</span></div></div>`;
   }).join('');
   const sum = list.filter(g => g.status !== 'abgelehnt').reduce((s, g) => s + grantBetrag(g), 0);
@@ -2865,9 +2869,11 @@ function grantForm(id) {
   openSheet(`<h2>${id ? 'Förderung' : 'Neue Förderung'}</h2><form id="grantForm">
     <div class="field"><label for="g-prog">Programm <span class="hint">– Vorlage wählen oder eintippen</span></label>${combo('g-prog', 'programm', g.programm || '', 'z. B. KfW 458 – Heizungsförderung')}</div>
     <div id="g-info" class="ks" style="margin:-4px 0 12px;line-height:1.5;${lib ? '' : 'display:none'}">${lib ? esc(lib.info) : ''}</div>
+    <div class="field"><label for="g-zusatz">Bezeichnung <span class="hint">– optional, z. B. „Dach & Fenster 2026“</span></label><input id="g-zusatz" name="zusatz" value="${esc(g.zusatz || '')}" placeholder="hilft bei mehreren Anträgen"></div>
+    <label class="inline" id="g-isfp-row" style="margin:-4px 0 12px;${lib && lib.isfpOpt ? '' : 'display:none'}"><input type="checkbox" id="g-isfp" name="isfp" ${g.isfp ? 'checked' : ''}> Mit Sanierungsfahrplan (iSFP): bis 60.000 € förderfähig, +5 % auf den Teil über 30.000 €</label>
     <div class="grid2"><div class="field"><label for="g-status">Status</label><select id="g-status" name="status">${GSTATI.map(s => `<option ${s === g.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
       <div class="field"><label for="g-stelle">Förderstelle</label><input id="g-stelle" name="stelle" value="${esc(g.stelle || '')}" placeholder="z. B. KfW, BAFA"></div></div>
-    ${offOpts.length ? `<div class="field"><label>Für welche Angebote? <span class="hint">– deren Summe zählt als förderfähige Kosten</span></label><div style="display:flex;flex-direction:column;gap:6px">${offOpts.map(o => { const other = grantOf(o.id); return `<label class="inline" style="margin:0;min-height:0;padding:3px 0;font-weight:500;color:var(--text,#1A1D21)"><input type="checkbox" style="min-height:0;width:18px;height:18px;padding:0;flex:none" name="offerIds" value="${o.id}" ${(g.offerIds || []).includes(o.id) ? 'checked' : ''}> ${esc(offerLabel(o))} <span class="ks">${o.brutto ? eur(o.brutto, 0) : ''} · ${esc(o.status)}${other && other.id !== g.id ? ' · bei ' + esc(other.programm) : ''}</span></label>`; }).join('')}</div></div>` : ''}
+    ${offOpts.length ? `<div class="field"><label>Für welche Angebote? <span class="hint">– deren Summe zählt als förderfähige Kosten</span></label><div style="display:flex;flex-direction:column;gap:6px">${offOpts.map(o => { const other = grantOf(o.id); return `<label class="inline" style="margin:0;min-height:0;padding:3px 0;font-weight:500;color:var(--text,#1A1D21)"><input type="checkbox" style="min-height:0;width:18px;height:18px;padding:0;flex:none" name="offerIds" value="${o.id}" ${(g.offerIds || []).includes(o.id) ? 'checked' : ''}> ${esc(offerLabel(o))} <span class="ks">${o.brutto ? eur(o.brutto, 0) : ''} · ${esc(o.status)}${other && other.id !== g.id ? ' · bei ' + esc(grantName(other)) : ''}</span></label>`; }).join('')}</div></div>` : ''}
     <div class="grid2"><div class="field"><label for="g-satz">Fördersatz (%)</label><input id="g-satz" name="satz" inputmode="decimal" value="${num(g.satz)}" placeholder="z. B. 15"></div>
       <div class="field"><label for="g-max">Höchstens förderfähig (€)</label><input id="g-max" name="max" inputmode="decimal" value="${num(g.max)}" placeholder="optional"></div></div>
     <div class="grid2"><div class="field"><label for="g-kosten">Förderfähige Kosten (€)</label><input id="g-kosten" name="kosten" inputmode="decimal" value="${num(g.kosten)}" placeholder="aus Angeboten"></div>
@@ -2888,10 +2894,12 @@ function grantForm(id) {
   setupCombo('g-prog', uniq([...FOERD_LIB.map(x => x.programm), ...grants.map(x => x.programm)]));
   setupCombo('g-kontakt', firmaOptions());
   const form = $('#grantForm'), info = $('#g-info');
-  const cur = () => { const f = new FormData(form); return { satz: parseEuro(f.get('satz')), max: parseEuro(f.get('max')), kosten: parseEuro(f.get('kosten')), offerIds: f.getAll('offerIds'), kredit: !!(grantLib(fval(f, 'programm')) || {}).kredit }; };
+  const cur = () => { const f = new FormData(form); return { satz: parseEuro(f.get('satz')), max: parseEuro(f.get('max')), kosten: parseEuro(f.get('kosten')), offerIds: f.getAll('offerIds'), isfp: f.has('isfp') && $('#g-isfp-row').style.display !== 'none', kredit: !!(grantLib(fval(f, 'programm')) || {}).kredit }; };
   const upd = () => { const c = cur(), k = grantKosten(c), z = grantCalc(c);
-    $('#g-calc').textContent = c.kredit ? '' : k ? `Berechnet: ${eur(c.max ? Math.min(k, c.max) : k, 0)} × ${String(c.satz || 0).replace('.', ',')} % = ${eur(z, 0)}${c.max && k > c.max ? ' (Höchstgrenze erreicht)' : ''}` : 'Angebot ankreuzen oder Kosten eintragen, dann rechnet die App den Zuschuss aus.'; };
-  const applyLib = () => { const l = grantLib($('#g-prog').value.trim()); info.style.display = l ? '' : 'none'; info.textContent = l ? l.info : '';
+    const basis = c.max ? Math.min(k, c.max) : k;
+    $('#g-calc').textContent = c.kredit ? '' : k ? `Berechnet: ${eur(basis, 0)} × ${String(c.satz || 0).replace('.', ',')} %${c.isfp && basis > 30000 ? ` + 5 % auf ${eur(basis - 30000, 0)}` : ''} = ${eur(z, 0)}${c.max && k > c.max ? ' (Höchstgrenze erreicht)' : ''}` : 'Angebot ankreuzen oder Kosten eintragen, dann rechnet die App den Zuschuss aus.'; };
+  $('#g-isfp').addEventListener('change', e => { const m = $('#g-max'); if (e.target.checked && (!m.value || parseEuro(m.value) === 30000)) m.value = '60000'; if (!e.target.checked && parseEuro(m.value) === 60000) m.value = '30000'; upd(); });
+  const applyLib = () => { const l = grantLib($('#g-prog').value.trim()); info.style.display = l ? '' : 'none'; info.textContent = l ? l.info : ''; $('#g-isfp-row').style.display = l && l.isfpOpt ? '' : 'none';
     if (!l || id) return upd();
     if (l.stelle !== undefined) $('#g-stelle').value = l.stelle;
     $('#g-satz').value = l.satz ? String(l.satz) : ''; $('#g-max').value = l.max ? String(l.max) : '';
@@ -2908,7 +2916,7 @@ function grantForm(id) {
     e.preventDefault(); const f = new FormData(form);
     const programm = fval(f, 'programm'); if (!programm) { toast('Bitte ein Programm angeben'); $('#g-prog').focus(); return; }
     const lib2 = grantLib(programm);
-    const n = { ...g, id: g.id || uid(), erstellt: g.erstellt || new Date().toISOString(), programm, stelle: fval(f, 'stelle'), status: f.get('status'), offerIds: f.getAll('offerIds'),
+    const n = { ...g, id: g.id || uid(), erstellt: g.erstellt || new Date().toISOString(), programm, zusatz: fval(f, 'zusatz'), isfp: f.has('isfp') && !!(lib2 && lib2.isfpOpt), stelle: fval(f, 'stelle'), status: f.get('status'), offerIds: f.getAll('offerIds'),
       satz: parseEuro(f.get('satz')), max: parseEuro(f.get('max')), kosten: parseEuro(f.get('kosten')), zuschuss: parseEuro(f.get('zuschuss')), kredit: !!(lib2 && lib2.kredit),
       antragBis: f.get('antragBis') || '', antragAm: f.get('antragAm') || '', bewilligtAm: f.get('bewilligtAm') || '', umsetzenBis: f.get('umsetzenBis') || '', nachweisBis: f.get('nachweisBis') || '',
       kontakt: fval(f, 'kontakt'), docId: f.get('docId') || '', notiz: (f.get('notiz') || '').trim() };
@@ -2946,14 +2954,15 @@ function wishesHTML() {
   <div class="ks" style="margin-top:8px">Priorität: 1 = hoch, 3 = nice to have. Aus einem Wunsch kannst du mit einem Tipp eine Aufgabe machen.</div>`;
 }
 /* Eingebaute Checkliste – allgemeine Hinweise, wird mit App-Updates gepflegt (keine persönlichen Daten) */
-const TIP_STAND = 'geprüft 29.11.2026';
+const TIP_STAND = 'geprüft 02.12.2026';
 const TIP_LIB = [
   ['f-vorbehalt', 'Förderung/Verwaltung', 'Förderanträge vor Beginn der Arbeiten stellen – Verträge nur mit Förder-Vorbehalt unterschreiben', 'Bei BAFA und KfW gilt: Antrag vor Vorhabenbeginn. Seit 2024 muss der Liefer-/Leistungsvertrag bei Antragstellung schon vorliegen – aber mit aufschiebender oder auflösender Bedingung („gilt nur bei Förderzusage“). Ein Vertrag ohne diese Klausel schließt die Förderung aus. Klausel vor der Unterschrift mit Energieberater/Firma abstimmen.', 'Wärmepumpe, Fenster, Dämmung', TIP_STAND],
-  ['f-kfw458', 'Förderung/Verwaltung', 'Wärmepumpe: KfW-Zuschuss 458 möglichst bis 31.01.2027 beantragen', 'Grundförderung 30 % auf max. 28.000 € förderfähige Kosten (erste Wohneinheit), Boni nur für Selbstnutzer. Der Klimageschwindigkeitsbonus (16 %) sinkt ab 01.02.2027 auf 12 %, die förderfähigen Kosten sinken ab dann halbjährlich um 750 €. Nach der Zusage bleiben 36 Monate für den Einbau.', 'Wärmepumpe', TIP_STAND],
+  ['f-kfw458', 'Förderung/Verwaltung', 'Wärmepumpe: KfW-Zuschuss 458 möglichst bis 31.12.2026 beantragen', 'Grundförderung 30 % auf max. 28.000 € förderfähige Kosten (erste Wohneinheit), Boni nur für Selbstnutzer. Für Wärmepumpen ist im 1. Quartal 2027 eine Kürzung angekündigt (15 % + 15 % nur bei EU-Herkunft, Stichtag noch offen) – sicher sind die alten Sätze nur bei Antrag bis 31.12.2026. Ab 01.02.2027 sinken außerdem der Klimageschwindigkeitsbonus (16 → 12 %) und die förderfähigen Kosten (halbjährlich −750 €). Nach der Zusage bleiben 36 Monate für den Einbau.', 'Wärmepumpe', TIP_STAND],
   ['f-kgb', 'Förderung/Verwaltung', 'Klären, ob der Klimageschwindigkeitsbonus greift', 'Er gilt für den Tausch alter Öl-, Kohle-, Gasetagen- oder Nachtspeicherheizungen sowie mindestens 20 Jahre alter Gas- oder Biomasseheizungen. Ist die alte Heizung schon ausgebaut, mit dem Energieberater klären, ob er noch möglich ist.', 'Wärmepumpe, Energieberater', TIP_STAND],
   ['f-eu', 'Förderung/Verwaltung', 'Bei Wärmepumpen-Angeboten nach EU-Fertigung fragen', 'Ab dem 1. Quartal 2027 soll die Grundförderung für außerhalb der EU gefertigte Wärmepumpen auf 15 % sinken; EU-gefertigte erhalten 15 % Wertschöpfungsbonus und bleiben damit bei 30 %. Genauer Starttermin noch offen.', 'Wärmepumpe', TIP_STAND],
-  ['f-bafa', 'Förderung/Verwaltung', 'Dämmung & Fenster: BAFA-Zuschuss (BEG Einzelmaßnahmen) beantragen', '15 % Zuschuss, +5 % mit individuellem Sanierungsfahrplan (iSFP). Förderfähig sind max. 30.000 € pro Wohneinheit und Jahr, mit iSFP 60.000 €. Ein Energieeffizienz-Experte muss eingebunden sein.', 'Fenster, Dach, Fassade', TIP_STAND],
-  ['f-isfp', 'Förderung/Verwaltung', 'Individuellen Sanierungsfahrplan (iSFP) prüfen', 'Erhöht den BAFA-Satz von 15 auf 20 % und verdoppelt die förderfähigen Kosten auf 60.000 € pro Jahr – lohnt sich vor allem, wenn Fenster und Dämmung zusammen mehr als 30.000 € kosten. Die Energieberatung selbst wird mit 50 % bezuschusst.', 'Dämmung, Fenster', TIP_STAND],
+  ['f-bafa', 'Förderung/Verwaltung', 'Dämmung & Fenster: BAFA-Zuschuss (BEG Einzelmaßnahmen) beantragen', '15 % Zuschuss. Mit individuellem Sanierungsfahrplan (iSFP) sind 60.000 € statt 30.000 € pro Wohneinheit und Kalenderjahr förderfähig, dazu +5 % – seit 21.07.2026 aber nur auf den Teil über 30.000 €. Ein Energieeffizienz-Experte muss eingebunden sein.', 'Fenster, Dach, Fassade', TIP_STAND],
+  ['f-isfp', 'Förderung/Verwaltung', 'Individuellen Sanierungsfahrplan (iSFP) prüfen', 'Verdoppelt die förderfähigen Kosten bei der BAFA auf 60.000 € pro Jahr und gibt +5 % auf den Teil über 30.000 € (seit 21.07.2026). Lohnt sich vor allem, wenn Fenster und Dämmung zusammen mehr als 30.000 € kosten. Die Energieberatung selbst wird mit 50 % bezuschusst.', 'Dämmung, Fenster', TIP_STAND],
+  ['f-jahre', 'Förderung/Verwaltung', 'Große Sanierung: BAFA-Anträge auf mehrere Jahre verteilen', 'Die Höchstgrenze (30.000 €, mit iSFP 60.000 €) gilt pro Kalenderjahr – entscheidend ist das Datum des Antrags. Wer z. B. im Dezember einen Antrag für Dach und Fenster und im Januar einen für Kellerdecke und Boden stellt, kann die Grenze zweimal nutzen. Jede Maßnahme darf nur in einem Antrag stehen. Mit dem Energieberater planen.', 'Dach, Fenster, Dämmung', TIP_STAND],
   ['f-eee', 'Förderung/Verwaltung', 'Energieberater (Energieeffizienz-Experte) frühzeitig einbinden', 'Für BAFA-Maßnahmen an der Gebäudehülle ist er Pflicht; er erstellt die Bestätigungen für den Antrag und die Nachweise danach.', 'Gesamtvorhaben', TIP_STAND],
   ['f-ummeldung', 'Förderung/Verwaltung', 'Ummeldung (Hauptwohnsitz) möglichst vor den Förderanträgen erledigen', 'Die Boni der Heizungsförderung gibt es nur für selbstnutzende Eigentümer – eine spätere Ummeldung kann zu Rückfragen führen.', 'Ummeldung, Förderanträge', TIP_STAND],
   ['f-pv', 'Förderung/Verwaltung', 'Photovoltaik: Förderung über Kredit statt Zuschuss prüfen', 'PV wird in der Regel nicht per Zuschuss gefördert, sondern über einen zinsgünstigen KfW-Kredit und die Einspeisevergütung. Konditionen vor Auftrag prüfen.', 'Photovoltaik', 'Stand 08/2026, nicht erneut geprüft'],
@@ -3236,6 +3245,7 @@ function viewAnleitung() {
     <li>Beträge kannst du brutto oder netto eintippen (Auswahl neben dem Feld) – gespeichert wird immer brutto.</li></ul>
   <h3>Förderung</h3><ul>
     <li>Unter Kosten → <b>Förderung</b> (oder über „+ Neu“). „+ Förderung“ und ein Programm wählen (z. B. KfW 458 oder BAFA Gebäudehülle). Fördersatz, Höchstgrenze und eine kurze Erklärung werden vorausgefüllt (Stand 12/2026). Was wirklich gilt, steht im Bescheid – Werte kannst du jederzeit ändern.</li>
+    <li><b>Über mehrere Jahre verteilt?</b> Leg für jeden Antrag eine eigene Förderung an – gleiches Programm, aber mit Bezeichnung (z. B. „Dach & Fenster 2026“ und „Kellerdecke & Boden 2027“) und jeweils den passenden Angeboten. Bei BAFA-Einzelmaßnahmen kannst du „Mit Sanierungsfahrplan (iSFP)“ ankreuzen, dann rechnet die App mit 60.000 € und dem Bonus.</li>
     <li><b>Angebote ankreuzen:</b> Ihre Summe zählt als förderfähige Kosten, die App rechnet den Zuschuss aus. Steht im Bescheid ein anderer Betrag, trag ihn unter „Zuschuss“ ein.</li>
     <li><b>Status:</b> geplant → beantragt → bewilligt → Nachweis eingereicht → ausgezahlt (oder abgelehnt).</li>
     <li><b>Warnung vor dem Beauftragen:</b> Setzt du ein Angebot auf „beauftragt“, dessen Förderung noch „geplant“ ist, fragt die App nach. Förderung muss vor dem Auftrag beantragt sein; erlaubt ist vorher nur ein Vertrag mit Bedingung.</li>
