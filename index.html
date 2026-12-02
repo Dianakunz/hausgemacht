@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.13.5 (02.12.2026) -->
+<!-- Hausgemacht – Version 0.13.6 (02.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.13.5';
+const APP_VERSION = '0.13.6';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -485,6 +485,8 @@ function viewStart() {
   ].filter(x => x.d <= 30).sort((a, b) => a.d - b.d);
   const dringend = tasks.filter(t => isOpen(t) && t.art !== 'Frage' && Number(t.prio) === 1)
     .sort((a, b) => (zielDate(a.ziel) || 8e15) - (zielDate(b.ziel) || 8e15));
+  const inFristen = new Set(fristen.map(x => x.attr));
+  const dringendZeig = dringend.filter(t => !inFristen.has(`data-edit="${t.id}"`));
   const wartet = tasks.filter(t => t.status === 'wartet');
   const fragen = tasks.filter(t => isOpen(t) && t.art === 'Frage');
   const themen = uniq(tasks.flatMap(t => splitList(t.gewerk)));
@@ -501,7 +503,8 @@ function viewStart() {
       <div style="flex:1"><div style="font-weight:600">${esc(titel)}</div><div class="meta" style="font-size:13px;color:var(--muted)">${esc(sub)}</div></div>
       <div class="days">${d < 0 ? 'überfällig' : d === 0 ? 'heute' : d + (d === 1 ? ' Tag' : ' Tage')}</div></div>`).join('')
     : '<div class="empty">Keine festen Fristen in den nächsten 30 Tagen.</div>';
-  const dringendHTML = dringend.length ? dringend.slice(0, 5).map(taskRow).join('') : '<div class="empty">Keine offenen Aufgaben mit Priorität 1.</div>';
+  const dringendHTML = dringendZeig.length ? dringendZeig.slice(0, 5).map(taskRow).join('')
+    : dringend.length ? '<div class="empty">Alle dringenden Aufgaben stehen schon oben unter Fristen.</div>' : '<div class="empty">Keine offenen Aufgaben mit Priorität 1.</div>';
   const wartetHTML = wartet.length ? wartet.slice(0, 3).map(t => {
       const d = t.wartetSeit ? daysBetween(new Date(t.wartetSeit), now) : null;
       const late = d !== null && d >= settings.nachhakTage;
@@ -3002,7 +3005,7 @@ function viewAnleitung() {
   <p><b>Hausgemacht</b> ist die Projektzentrale für euren Umbau: Aufgaben, Fristen, Fragen und Fortschritt an einem Ort. Version ${APP_VERSION}.</p>
   <h3>Startseite</h3><ul>
     <li><b>Fristen:</b> Aufgaben mit Häkchen „feste Frist“, deren Ziel in den nächsten 30 Tagen liegt. Überfällige werden rot.</li>
-    <li><b>Dringend:</b> offene Aufgaben mit Priorität 1, die mit dem nächsten Ziel zuerst.</li>
+    <li><b>Dringend:</b> offene Aufgaben mit Priorität 1, die mit dem nächsten Ziel zuerst. Was schon oben unter Fristen steht, wird hier nicht noch einmal gezeigt.</li>
     <li><b>Wartet auf:</b> Aufgaben mit Status „wartet“. Nach der eingestellten Zeit (Standard 14 Tage) erscheint „nachhaken!“.</li>
     <li><b>Offene Fragen:</b> alles mit der Art „Frage“, das noch nicht erledigt ist.</li>
     <li><b>Fortschritt nach Thema:</b> erledigte Aufgaben je Gewerk/Thema (die sechs größten offenen Themen).</li></ul>
