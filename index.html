@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.14.0 (02.12.2026) -->
+<!-- Hausgemacht – Version 0.14.1 (02.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.14.0';
+const APP_VERSION = '0.14.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -739,6 +739,8 @@ function plusMenu() {
     <button class="opt" data-action="new-wish">${ico('wuensche')}<div><div style="font-weight:600">Wunsch</div><div class="s">Extra-Wunsch mit Priorität, z. B. Wallbox</div></div></button>
     <button class="opt" data-action="new-material">${ico('kosten')}<div><div style="font-weight:600">Materialkauf</div><div class="s">Was, Betrag, optional Foto vom Beleg</div></div></button>
     <button class="opt" data-action="new-offer">${ico('kosten')}<div><div style="font-weight:600">Angebot</div><div class="s">Firma, Leistung, Betrag – wird automatisch verglichen</div></div></button>
+    <button class="opt" data-action="new-expense">${ico('kosten')}<div><div style="font-weight:600">Rechnung</div><div class="s">Rechnung oder Abschlag, mit Zahlungsziel</div></div></button>
+    <button class="opt" data-action="new-grant">${ico('kosten')}<div><div style="font-weight:600">Förderung</div><div class="s">Programm wählen, Zuschuss und Fristen</div></div></button>
   </div><div class="sheet-actions"><span></span><button class="btn sec" data-action="close">Schließen</button></div>`);
 }
 
@@ -2551,7 +2553,8 @@ function expenseDue(x) { return !x.bezahlt && x.faellig ? daysBetween(new Date()
 function viewKosten() {
   const seg = [['uebersicht', 'Übersicht'], ['angebote', 'Angebote'], ['ausgaben', 'Ausgaben'], ['foerderung', 'Förderung']];
   $('#view').innerHTML = `<div class="page-head"><div class="page-title">Kosten</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
-      ${kostenView === 'foerderung' ? '<button class="btn small" data-action="new-grant">+ Förderung</button>' : '<button class="btn sec small" data-action="new-offer">+ Angebot</button><button class="btn small" data-action="new-expense">+ Ausgabe</button>'}</div></div>
+      ${{ angebote: '<button class="btn small" data-action="new-offer">+ Angebot</button>', ausgaben: '<button class="btn small" data-action="new-expense">+ Ausgabe</button>', foerderung: '<button class="btn small" data-action="new-grant">+ Förderung</button>' }[kostenView]
+        || ''}</div></div>
     <div class="chips"><span class="seg">${seg.map(([k, l]) => `<button class="${kostenView === k ? 'on' : ''}" data-kview="${k}">${l}</button>`).join('')}</span></div>
     ${kostenView === 'angebote' ? angeboteHTML() : kostenView === 'ausgaben' ? ausgabenHTML() : kostenView === 'foerderung' ? foerderHTML() : kostenUebersichtHTML()}`;
 }
@@ -2780,14 +2783,18 @@ const GSTATI = ['geplant', 'beantragt', 'bewilligt', 'Nachweis eingereicht', 'au
 const gCls = s => s === 'ausgezahlt' ? 'st-erledigt' : s === 'bewilligt' || s === 'Nachweis eingereicht' ? 'st-bearb' : s === 'beantragt' ? 'st-wartet' : 'st-offen';
 // Vorlagen – Stand 12/2026 (BEG-Richtlinie seit 21.07.2026). Werte sind Startwerte, verbindlich ist der Bescheid.
 const FOERD_LIB = [
-  { programm: 'KfW 458 – Heizungsförderung', stelle: 'KfW', satz: 30, max: 28000, antragBis: '2027-01-31',
-    info: 'Grundförderung 30 %. Dazu für Selbstnutzer: Klimageschwindigkeitsbonus 16 % bei Anträgen bis 31.01.2027 (ab 01.02.2027 nur 12 %, ab 01.08.2027 8 %) – wenn eine funktionierende Öl-, Kohle-, Gasetagen- oder Nachtspeicherheizung oder eine mind. 20 Jahre alte Gas-/Biomasseheizung ersetzt wird. Einkommensbonus je nach zu versteuerndem Einkommen. Höchstens 70 %. Förderfähige Kosten max. 28.000 € (ab 01.02.2027: 27.250 €). Für Wärmepumpen ist ab dem 1. Quartal 2027 eine Änderung angekündigt (15 % + 15 % bei EU-Herkunft). Antrag stellst du selbst in „Meine KfW“ – vorher Vertrag mit Bedingung abschließen und hochladen. Umsetzung innerhalb von 36 Monaten nach Zusage.' },
+  { programm: 'KfW 458 – Heizungsförderung', stelle: 'KfW', satz: 30, max: 28000, antragBis: '2026-12-31',
+    info: 'Grundförderung 30 %. Dazu für Selbstnutzer: Klimageschwindigkeitsbonus 16 % bei Anträgen bis 31.01.2027 (ab 01.02.2027 nur 12 %, ab 01.08.2027 8 %) – wenn eine funktionierende Öl-, Kohle-, Gasetagen- oder Nachtspeicherheizung oder eine mind. 20 Jahre alte Gas-/Biomasseheizung ersetzt wird. Einkommensbonus 10–40 % je nach zu versteuerndem Einkommen. Höchstens 70 % (80 % bei niedrigem Einkommen). Förderfähige Kosten max. 28.000 € (ab 01.02.2027: 27.250 €) – eine Fußbodenheizung, die zusammen mit der Wärmepumpe eingebaut wird, zählt mit hinein. Für Wärmepumpen ist im 1. Quartal 2027 eine Änderung angekündigt (15 % + 15 % nur bei EU-Herkunft), Stichtag noch offen – sicher sind die alten Sätze nur bei Antrag bis 31.12.2026. Antrag stellst du selbst in „Meine KfW“ – vorher Vertrag mit Bedingung abschließen und hochladen. Umsetzung innerhalb von 36 Monaten nach Zusage.' },
   { programm: 'BAFA BEG EM – Gebäudehülle', stelle: 'BAFA', satz: 15, max: 30000,
-    info: 'Dämmung von Dach, Wänden, Decken, Fenster und Außentüren: 15 %. +5 % iSFP-Bonus, wenn die Maßnahme im Sanierungsfahrplan steht (seit 21.07.2026 erst ab 30.000 € förderfähigen Kosten). Förderfähig max. 30.000 € pro Wohnung und Jahr, mit iSFP 60.000 €. Energieeffizienz-Experte ist Pflicht. Antrag vor Beginn; ein Vertrag mit Bedingung ist erlaubt.' },
+    info: 'Dämmung von Dach, Wänden, Kellerdecke und Boden, Fenster und Außentüren: 15 %. +5 % iSFP-Bonus, wenn die Maßnahme im Sanierungsfahrplan steht – seit 21.07.2026 erst ab 30.000 € förderfähigen Kosten und nur auf den Betrag darüber. Förderfähig max. 30.000 € pro Wohnung und Kalenderjahr, mit iSFP 60.000 €. Gilt auch für einen beheizten Anbau an das Haus. Energieeffizienz-Experte ist Pflicht. Antrag vor Beginn; ein Vertrag mit Bedingung ist erlaubt. Achtung: Wer Einzelmaßnahmen nutzt, kann 3 Jahre lang keine Effizienzhaus-Sanierung (KfW 261) fördern lassen – und umgekehrt.' },
   { programm: 'BAFA BEG EM – Anlagentechnik', stelle: 'BAFA', satz: 15, max: 30000,
     info: 'z. B. Lüftungsanlage: 15 %, +5 % iSFP-Bonus. Gleiche Höchstgrenze wie Gebäudehülle (beide zusammen). Energieeffizienz-Experte ist Pflicht.' },
   { programm: 'BAFA – Fachplanung & Baubegleitung', stelle: 'BAFA', satz: 50, max: 5000,
     info: 'Kosten des Energieeffizienz-Experten für Planung und Baubegleitung: 50 %. Im Ein- und Zweifamilienhaus max. 5.000 € förderfähig.' },
+  { programm: 'KfW 261 – Effizienzhaus-Sanierung', stelle: 'KfW', satz: 5, max: 150000,
+    info: 'Statt Einzelmaßnahmen: das ganze Haus (inkl. Anbau) wird zum Effizienzhaus saniert. Kredit bis 150.000 € je Wohnung, seit 21.07.2026 mit Tilgungszuschuss von nur noch 0–15 % (z. B. EH 55 EE 5 %, EH 40 EE 10 %, +10 % für besonders schlechte Ausgangsgebäude). Baubegleitung 50 % (max. 10.000 € förderfähig). Nicht zusammen mit Einzelmaßnahmen oder KfW 458 – Sperrfrist 3 Jahre. Lohnt sich vor allem, wenn ihr den Kredit braucht; mit dem Energieberater durchrechnen.' },
+  { programm: 'KfW 270 – Photovoltaik & Speicher', stelle: 'KfW', satz: 0, kredit: true,
+    info: 'Für PV gibt es keinen Bundeszuschuss. Du sparst automatisch die Mehrwertsteuer (0 % auf Anlage und Speicher) und bekommst eine Einspeisevergütung. KfW 270 ist nur ein günstiger Kredit über die Hausbank – vor dem Kaufvertrag beantragen. Ob die feste Einspeisevergütung für neue Anlagen ab 2027 bleibt, ist noch nicht beschlossen (Stand 12/2026). Manche Länder und Gemeinden zahlen Zuschüsse, oft für Speicher.' },
   { programm: 'KfW 358/359 – Ergänzungskredit', stelle: 'KfW', satz: 0, kredit: true,
     info: 'Zinsgünstiger Kredit zusätzlich zu einem Zuschuss (Heizung oder BAFA-Einzelmaßnahme). Kein Zuschuss – Betrag hier nur zur Übersicht.' },
   { programm: 'Steuerbonus § 35c', stelle: 'Finanzamt', satz: 20, max: 200000,
@@ -3228,7 +3235,7 @@ function viewAnleitung() {
     <li><b>Materialkauf schnell:</b> ＋ → Materialkauf. Nur „Was?“ und Betrag sind nötig; er gilt automatisch als bezahlt und als Eigenleistung. Das Foto vom Kassenbon landet unter Dokumente.</li>
     <li>Beträge kannst du brutto oder netto eintippen (Auswahl neben dem Feld) – gespeichert wird immer brutto.</li></ul>
   <h3>Förderung</h3><ul>
-    <li>Unter Kosten → <b>Förderung</b>. „+ Förderung“ und ein Programm wählen (z. B. KfW 458 oder BAFA Gebäudehülle). Fördersatz, Höchstgrenze und eine kurze Erklärung werden vorausgefüllt (Stand 12/2026). Was wirklich gilt, steht im Bescheid – Werte kannst du jederzeit ändern.</li>
+    <li>Unter Kosten → <b>Förderung</b> (oder über „+ Neu“). „+ Förderung“ und ein Programm wählen (z. B. KfW 458 oder BAFA Gebäudehülle). Fördersatz, Höchstgrenze und eine kurze Erklärung werden vorausgefüllt (Stand 12/2026). Was wirklich gilt, steht im Bescheid – Werte kannst du jederzeit ändern.</li>
     <li><b>Angebote ankreuzen:</b> Ihre Summe zählt als förderfähige Kosten, die App rechnet den Zuschuss aus. Steht im Bescheid ein anderer Betrag, trag ihn unter „Zuschuss“ ein.</li>
     <li><b>Status:</b> geplant → beantragt → bewilligt → Nachweis eingereicht → ausgezahlt (oder abgelehnt).</li>
     <li><b>Warnung vor dem Beauftragen:</b> Setzt du ein Angebot auf „beauftragt“, dessen Förderung noch „geplant“ ist, fragt die App nach. Förderung muss vor dem Auftrag beantragt sein; erlaubt ist vorher nur ein Vertrag mit Bedingung.</li>
