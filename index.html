@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.13.6 (02.12.2026) -->
+<!-- Hausgemacht – Version 0.14.0 (02.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.13.6';
+const APP_VERSION = '0.14.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -357,11 +357,11 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.displa
 
 /* ---------- Datenbank (IndexedDB, nur auf diesem Gerät) ---------- */
 const DB_NAME = 'hausgemacht';
-const STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'floors', 'marks', 'wishes', 'tips', 'files', 'settings'];
+const STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'floors', 'marks', 'wishes', 'tips', 'grants', 'files', 'settings'];
 let db;
 function openDB() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 3);
+    const req = indexedDB.open(DB_NAME, 4);
     req.onupgradeneeded = () => {
       const d = req.result;
       STORES.forEach(s => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: s === 'settings' ? 'key' : 'id' }); });
@@ -379,7 +379,7 @@ function tx(store, mode, fn) {
 const getAll = store => tx(store, 'readonly', s => s.getAll());
 const rawPut = (store, obj) => tx(store, 'readwrite', s => s.put(obj));
 const rawDel = (store, id) => tx(store, 'readwrite', s => s.delete(id));
-const SYNC_STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'floors', 'marks', 'wishes', 'tips'];
+const SYNC_STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'floors', 'marks', 'wishes', 'tips', 'grants'];
 // Jede Änderung bekommt einen Zeitstempel; Löschungen werden gemerkt – beides braucht der Abgleich zwischen Geräten
 async function put(store, obj) {
   if (SYNC_STORES.includes(store)) obj.geaendert = new Date().toISOString();
@@ -408,7 +408,7 @@ async function setSetting(key, value) { settings[key] = value; await rawPut('set
 
 /* Cache */
 let tasks = [], phases = [], contacts = [], docs = [];
-async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); contacts = await getAll('contacts'); docs = await getAll('docs'); milestones = await getAll('milestones'); estimates = await getAll('estimates'); offers = await getAll('offers'); expenses = await getAll('expenses'); wishes = await getAll('wishes'); tips = await getAll('tips'); await migrateTips(); }
+async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); contacts = await getAll('contacts'); docs = await getAll('docs'); milestones = await getAll('milestones'); estimates = await getAll('estimates'); offers = await getAll('offers'); expenses = await getAll('expenses'); wishes = await getAll('wishes'); tips = await getAll('tips'); grants = await getAll('grants'); await migrateTips(); }
 
 /* ---------- Vorschlagslisten ---------- */
 const ORTE = ['Haus allgemein', 'Keller', 'EG', 'DG', 'Anbau', 'Dach', 'Küche', 'Wohnzimmer', 'Bad oben', 'Bad unten', 'Außen am Haus', 'Garten', 'Vorgarten', 'Einfahrt', 'Werkstatt', 'Schuppen'];
@@ -481,7 +481,8 @@ function viewStart() {
   const fristen = [
     ...tasks.filter(t => isOpen(t) && t.festeFrist && zielDate(t.ziel)).map(t => ({ attr: `data-edit="${t.id}"`, titel: t.titel, sub: `Ziel ${fmtZiel(t.ziel)} · feste Frist`, d: daysBetween(now, zielDate(t.ziel)) })),
     ...offers.filter(o => offerDue(o) !== null).map(o => ({ attr: `data-offer="${o.id}"`, titel: 'Angebot ' + offerLabel(o), sub: `gültig bis ${fmtDate(o.gueltigBis)}`, d: offerDue(o) })),
-    ...expenses.filter(x => expenseDue(x) !== null).map(x => ({ attr: `data-expense="${x.id}"`, titel: (x.titel || x.art) + ' bezahlen', sub: `${eur(x.brutto)} · zahlbar bis ${fmtDate(x.faellig)}`, d: expenseDue(x) }))
+    ...expenses.filter(x => expenseDue(x) !== null).map(x => ({ attr: `data-expense="${x.id}"`, titel: (x.titel || x.art) + ' bezahlen', sub: `${eur(x.brutto)} · zahlbar bis ${fmtDate(x.faellig)}`, d: expenseDue(x) })),
+    ...grants.map(g => ({ g, n: grantDue(g) })).filter(x => x.n).map(({ g, n }) => ({ attr: `data-grant="${g.id}"`, titel: n.was + ': ' + g.programm, sub: `Förderung · bis ${fmtDate(n.datum)}`, d: n.d }))
   ].filter(x => x.d <= 30).sort((a, b) => a.d - b.d);
   const dringend = tasks.filter(t => isOpen(t) && t.art !== 'Frage' && Number(t.prio) === 1)
     .sort((a, b) => (zielDate(a.ziel) || 8e15) - (zielDate(b.ziel) || 8e15));
@@ -2548,11 +2549,11 @@ function offerDue(o) { return o.status === 'erhalten' && o.gueltigBis ? daysBetw
 function expenseDue(x) { return !x.bezahlt && x.faellig ? daysBetween(new Date(), new Date(x.faellig)) : null; }
 
 function viewKosten() {
-  const seg = [['uebersicht', 'Übersicht'], ['angebote', 'Angebote'], ['ausgaben', 'Ausgaben']];
+  const seg = [['uebersicht', 'Übersicht'], ['angebote', 'Angebote'], ['ausgaben', 'Ausgaben'], ['foerderung', 'Förderung']];
   $('#view').innerHTML = `<div class="page-head"><div class="page-title">Kosten</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
-      <button class="btn sec small" data-action="new-offer">+ Angebot</button><button class="btn small" data-action="new-expense">+ Ausgabe</button></div></div>
+      ${kostenView === 'foerderung' ? '<button class="btn small" data-action="new-grant">+ Förderung</button>' : '<button class="btn sec small" data-action="new-offer">+ Angebot</button><button class="btn small" data-action="new-expense">+ Ausgabe</button>'}</div></div>
     <div class="chips"><span class="seg">${seg.map(([k, l]) => `<button class="${kostenView === k ? 'on' : ''}" data-kview="${k}">${l}</button>`).join('')}</span></div>
-    ${kostenView === 'angebote' ? angeboteHTML() : kostenView === 'ausgaben' ? ausgabenHTML() : kostenUebersichtHTML()}`;
+    ${kostenView === 'angebote' ? angeboteHTML() : kostenView === 'ausgaben' ? ausgabenHTML() : kostenView === 'foerderung' ? foerderHTML() : kostenUebersichtHTML()}`;
 }
 function kostenUebersichtHTML() {
   const t = costFigures();
@@ -2594,6 +2595,7 @@ function kostenUebersichtHTML() {
       ${tile('Bezahlt', t.bezahlt, offen > 0 ? `noch offen: ${eur(offen, 0)}` : 'nichts offen', 'data-kview="ausgaben" style="cursor:pointer"')}
     </div>
     ${eigen ? `<div class="card" style="font-size:14px">Material für Eigenleistung bisher: <b>${eur(eigen)}</b></div>` : ''}
+    ${grantSummaryHTML(t)}
     <div class="card"><div class="card-head"><div class="label">Nach Kostengruppe (DIN 276)</div><button class="linkbtn" data-action="new-est">+ Position</button></div>
       ${mains.length ? mains.map(({ c, r }) => `<details class="kdet"><summary class="krow">${head(c, kgName(c), r)}</summary>${sub(c)}</details>`).join('') : '<div class="empty">Noch keine Kostenschätzung. Importiere sie über Einstellungen → Excel-Import oder lege Positionen an.</div>'}
       ${ohne.gebunden || ohne.bezahlt ? `<details class="kdet"><summary class="krow">${head('', 'ohne Kostengruppe', ohne)}</summary>${linkedRows('')}</details>` : ''}
@@ -2612,7 +2614,8 @@ function angeboteHTML() {
     const min = priced.length > 1 ? Math.min(...priced.map(o => Number(o.brutto))) : null;
     const rows = os.slice().sort((a, b) => (OSTATI.indexOf(a.status) > 2) - (OSTATI.indexOf(b.status) > 2) || (Number(a.brutto) || 9e15) - (Number(b.brutto) || 9e15)).map(o => {
       const b = Number(o.brutto) || 0, due = offerDue(o), ex = offerExpenses(o), exSum = ex.reduce((s, x) => s + (Number(x.brutto) || 0), 0);
-      const meta = [o.datum ? 'vom ' + fmtDate(o.datum) : '', o.kg ? o.kg : ''];
+      const meta = [o.datum ? 'vom ' + fmtDate(o.datum) : '', o.kg ? o.kg : '']; const gr = grantOf(o.id);
+      if (gr) meta.push(`<span style="color:${gr.status === 'geplant' ? 'var(--warn)' : 'inherit'};font-weight:${gr.status === 'geplant' ? 600 : 400}">Förderung ${gr.status === 'geplant' ? 'noch nicht beantragt' : esc(gr.status)}</span>`);
       if (due !== null) meta.push(`<span style="color:${due < 0 ? 'var(--danger)' : due <= 14 ? 'var(--warn)' : 'inherit'};font-weight:${due <= 14 ? 600 : 400}">${due < 0 ? 'abgelaufen am ' : 'gültig bis '}${fmtDate(o.gueltigBis)}</span>`);
       if (min !== null && b && ['erhalten', 'beauftragt'].includes(o.status)) meta.push(b === min ? '<span style="color:#1E6B42;font-weight:600">günstigstes</span>' : `+${eur(b - min, 0)} (+${Math.round(100 * (b - min) / min)} %)`);
       if (ex.length) meta.push(`abgerechnet ${eur(exSum, 0)}${b && exSum > b ? ` · <span style="color:var(--danger);font-weight:600">${eur(exSum - b, 0)} Mehrkosten</span>` : ''}`);
@@ -2678,6 +2681,7 @@ function offerForm(id, preset) {
     <div class="field"><label for="o-kg">Kostengruppe <span class="hint">– möglichst genau, z. B. KG 334 für Fenster</span></label>${kgSelect('o-kg', o.kg)}</div>
     <div class="grid2"><div class="field"><label for="o-status">Status</label><select id="o-status" name="status">${OSTATI.map(s => `<option ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
       <div class="field"><label for="o-datum">Datum</label><input id="o-datum" name="datum" type="date" value="${esc(o.datum || '')}"></div></div>
+    ${grants.length ? `<div class="field"><label for="o-grant">Gefördert durch <span class="hint">– dann warnt die App vor dem Beauftragen</span></label><select id="o-grant" name="grantId"><option value="">– keine Förderung –</option>${grants.map(g => `<option value="${g.id}" ${grantOf(o.id) === g ? 'selected' : ''}>${esc(g.programm)} (${esc(g.status)})</option>`).join('')}</select></div>` : ''}
     <details ${o.gueltigBis || o.notiz || o.docId ? 'open' : ''} style="margin-bottom:8px"><summary style="cursor:pointer;font-weight:600;font-size:14px;padding:6px 0">Weitere Angaben (optional)</summary>
       <div class="field" style="margin-top:8px"><label for="o-gueltig">Gültig bis</label><input id="o-gueltig" name="gueltigBis" type="date" value="${esc(o.gueltigBis || '')}"></div>
       ${belegField(o.docId, 'Angebot als Dokument')}
@@ -2691,8 +2695,12 @@ function offerForm(id, preset) {
     const n = { ...o, id: o.id || uid(), erstellt: o.erstellt || new Date().toISOString(), leistung: fval(f, 'leistung'), firma: fval(f, 'firma'),
       brutto: readBetrag(f), status: f.get('status'), datum: f.get('datum'), gueltigBis: f.get('gueltigBis'), kg: f.get('kg'), docId: f.get('docId'), notiz: f.get('notiz').trim() };
     if (!n.leistung && !n.firma) { toast('Bitte Leistung oder Firma angeben'); return; }
+    const gSel = f.has('grantId') ? grants.find(g => g.id === f.get('grantId')) || null : grantOf(n.id);
+    if (n.status === 'beauftragt' && o.status !== 'beauftragt' && gSel && gSel.status === 'geplant'
+      && !await askConfirm(`Die Förderung „${gSel.programm}“ ist noch nicht beantragt.\n\nWer vor dem Antrag beauftragt, verliert meist die Förderung. Erlaubt ist nur ein Vertrag mit Bedingung („gilt nur, wenn die Förderung bewilligt wird“) – frag im Zweifel deinen Energieberater.\n\nTrotzdem als beauftragt speichern?`, 'Trotzdem beauftragt')) return;
     const fid = await storeKostenFile('Angebot ' + offerLabel(n), n.firma, ''); if (fid) n.docId = fid;
     await put('offers', n);
+    if (f.has('grantId')) await linkOfferGrant(n.id, f.get('grantId'));
     // Beauftragt: andere offene Angebote derselben Leistung als „abgelehnt“ vorschlagen
     const others = n.status === 'beauftragt' && n.leistung ? offers.filter(x => x.id !== n.id && x.leistung === n.leistung && ['angefragt', 'erhalten'].includes(x.status)) : [];
     if (others.length && await askConfirm(`${others.length} weitere${others.length === 1 ? 's' : ''} Angebot${others.length === 1 ? '' : 'e'} für „${n.leistung}“ auf „abgelehnt“ setzen?`)) for (const x of others) { x.status = 'abgelehnt'; await put('offers', x); }
@@ -2764,6 +2772,146 @@ function estForm(id) {
 async function markPaid(id) {
   const x = expenses.find(y => y.id === id); if (!x) return;
   x.bezahlt = true; x.bezahltAm = todayISO(); await put('expenses', x); await loadData(); render(); toast('Als bezahlt markiert');
+}
+
+/* ---------- Förderung ---------- */
+let grants = [], grantFilter = 'aktiv';
+const GSTATI = ['geplant', 'beantragt', 'bewilligt', 'Nachweis eingereicht', 'ausgezahlt', 'abgelehnt'];
+const gCls = s => s === 'ausgezahlt' ? 'st-erledigt' : s === 'bewilligt' || s === 'Nachweis eingereicht' ? 'st-bearb' : s === 'beantragt' ? 'st-wartet' : 'st-offen';
+// Vorlagen – Stand 12/2026 (BEG-Richtlinie seit 21.07.2026). Werte sind Startwerte, verbindlich ist der Bescheid.
+const FOERD_LIB = [
+  { programm: 'KfW 458 – Heizungsförderung', stelle: 'KfW', satz: 30, max: 28000, antragBis: '2027-01-31',
+    info: 'Grundförderung 30 %. Dazu für Selbstnutzer: Klimageschwindigkeitsbonus 16 % bei Anträgen bis 31.01.2027 (ab 01.02.2027 nur 12 %, ab 01.08.2027 8 %) – wenn eine funktionierende Öl-, Kohle-, Gasetagen- oder Nachtspeicherheizung oder eine mind. 20 Jahre alte Gas-/Biomasseheizung ersetzt wird. Einkommensbonus je nach zu versteuerndem Einkommen. Höchstens 70 %. Förderfähige Kosten max. 28.000 € (ab 01.02.2027: 27.250 €). Für Wärmepumpen ist ab dem 1. Quartal 2027 eine Änderung angekündigt (15 % + 15 % bei EU-Herkunft). Antrag stellst du selbst in „Meine KfW“ – vorher Vertrag mit Bedingung abschließen und hochladen. Umsetzung innerhalb von 36 Monaten nach Zusage.' },
+  { programm: 'BAFA BEG EM – Gebäudehülle', stelle: 'BAFA', satz: 15, max: 30000,
+    info: 'Dämmung von Dach, Wänden, Decken, Fenster und Außentüren: 15 %. +5 % iSFP-Bonus, wenn die Maßnahme im Sanierungsfahrplan steht (seit 21.07.2026 erst ab 30.000 € förderfähigen Kosten). Förderfähig max. 30.000 € pro Wohnung und Jahr, mit iSFP 60.000 €. Energieeffizienz-Experte ist Pflicht. Antrag vor Beginn; ein Vertrag mit Bedingung ist erlaubt.' },
+  { programm: 'BAFA BEG EM – Anlagentechnik', stelle: 'BAFA', satz: 15, max: 30000,
+    info: 'z. B. Lüftungsanlage: 15 %, +5 % iSFP-Bonus. Gleiche Höchstgrenze wie Gebäudehülle (beide zusammen). Energieeffizienz-Experte ist Pflicht.' },
+  { programm: 'BAFA – Fachplanung & Baubegleitung', stelle: 'BAFA', satz: 50, max: 5000,
+    info: 'Kosten des Energieeffizienz-Experten für Planung und Baubegleitung: 50 %. Im Ein- und Zweifamilienhaus max. 5.000 € förderfähig.' },
+  { programm: 'KfW 358/359 – Ergänzungskredit', stelle: 'KfW', satz: 0, kredit: true,
+    info: 'Zinsgünstiger Kredit zusätzlich zu einem Zuschuss (Heizung oder BAFA-Einzelmaßnahme). Kein Zuschuss – Betrag hier nur zur Übersicht.' },
+  { programm: 'Steuerbonus § 35c', stelle: 'Finanzamt', satz: 20, max: 200000,
+    info: '20 % der Kosten über 3 Jahre von der Steuer, max. 40.000 €. Nur für selbst bewohntes Haus, älter als 10 Jahre. Nicht zusammen mit KfW/BAFA für dieselbe Maßnahme. Kein Antrag vorab – Rechnung mit Bescheinigung des Fachbetriebs, dann über die Steuererklärung.' },
+  { programm: 'Land / Gemeinde', stelle: '',
+    info: 'Viele Länder, Kreise, Gemeinden und Stadtwerke fördern zusätzlich. Frag deinen Energieberater oder schau unter foerderdatenbank.de.' }
+];
+const grantLib = name => FOERD_LIB.find(x => x.programm === name);
+const grantOf = offerId => offerId ? grants.find(g => (g.offerIds || []).includes(offerId)) : null;
+const grantDone = g => ['ausgezahlt', 'abgelehnt'].includes(g.status);
+const grantKosten = g => g.kosten != null && g.kosten !== '' ? Number(g.kosten) : (g.offerIds || []).map(id => offers.find(o => o.id === id)).filter(Boolean).reduce((s, o) => s + (Number(o.brutto) || 0), 0);
+function grantCalc(g) { const k = grantKosten(g), basis = g.max ? Math.min(k, Number(g.max)) : k; return Math.round(basis * (Number(g.satz) || 0)) / 100; }
+const grantBetrag = g => g.kredit ? 0 : (g.zuschuss != null && g.zuschuss !== '' ? Number(g.zuschuss) : grantCalc(g));
+// nächste offene Frist einer Förderung (für Startseite)
+function grantDue(g) {
+  if (grantDone(g)) return null;
+  const c = [];
+  if (g.status === 'geplant' && g.antragBis) c.push({ was: 'Antrag stellen', datum: g.antragBis });
+  if (['bewilligt', 'beantragt'].includes(g.status) && g.umsetzenBis) c.push({ was: 'Umsetzen', datum: g.umsetzenBis });
+  if (['bewilligt', 'beantragt'].includes(g.status) && g.nachweisBis) c.push({ was: 'Nachweis', datum: g.nachweisBis });
+  const n = c.map(x => ({ ...x, d: daysBetween(new Date(), new Date(x.datum)) })).sort((a, b) => a.d - b.d)[0];
+  return n && n.d <= 30 ? n : null;
+}
+async function linkOfferGrant(offerId, grantId) {
+  for (const g of grants) {
+    const has = (g.offerIds || []).includes(offerId), want = g.id === grantId;
+    if (has === want) continue;
+    g.offerIds = want ? [...(g.offerIds || []), offerId] : g.offerIds.filter(x => x !== offerId);
+    await put('grants', g);
+  }
+}
+function grantSummaryHTML(t) {
+  const act = grants.filter(g => g.status !== 'abgelehnt' && !g.kredit);
+  if (!act.length) return '';
+  const sum = st => act.filter(st).reduce((s, g) => s + grantBetrag(g), 0);
+  const all = sum(() => true), bew = sum(g => ['bewilligt', 'Nachweis eingereicht', 'ausgezahlt'].includes(g.status)), aus = sum(g => g.status === 'ausgezahlt');
+  const nGepl = act.filter(g => g.status === 'geplant').length;
+  return `<div class="card" data-kview="foerderung" style="cursor:pointer;font-size:14px;line-height:1.6"><div class="card-head" style="margin-bottom:4px"><div class="label">Förderung</div><span class="linkbtn">Ansehen</span></div>
+    Erwartet <b>${eur(all, 0)}</b> · davon bewilligt ${eur(bew, 0)} · ausgezahlt ${eur(aus, 0)}<br>
+    Gebunden nach Förderung: <b>${eur(Math.max(0, t.gebunden - all), 0)}</b>${t.schaetzung ? ` · Schätzung nach Förderung: ${eur(Math.max(0, t.schaetzung - all), 0)}` : ''}
+    ${nGepl ? `<div style="color:var(--warn);font-weight:600;margin-top:4px">${nGepl} Förderung${nGepl === 1 ? '' : 'en'} noch nicht beantragt</div>` : ''}</div>`;
+}
+function foerderHTML() {
+  const list = grants.filter(g => grantFilter === 'alle' || !grantDone(g))
+    .sort((a, b) => GSTATI.indexOf(a.status) - GSTATI.indexOf(b.status) || (a.programm || '').localeCompare(b.programm || '', 'de'));
+  const chips = `<div class="chips">${[['aktiv', 'Laufend'], ['alle', 'Alle']].map(([k, l]) => `<button class="chip ${grantFilter === k ? 'on' : ''}" data-gfilter="${k}">${l}</button>`).join('')}</div>`;
+  const intro = `<div class="card" style="font-size:14px;line-height:1.55"><b>Wichtig:</b> Förderung immer <b>vor</b> dem Auftrag beantragen. Erlaubt ist vorher nur ein Vertrag mit Bedingung („gilt nur, wenn die Förderung bewilligt wird“). Verknüpfst du ein Angebot mit einer Förderung, warnt die App, bevor du es auf „beauftragt“ setzt.</div>`;
+  if (!list.length) return chips + `<div class="card"><div class="empty">${grants.length ? 'Keine laufenden Förderungen – unter „Alle“ stehen auch ausgezahlte und abgelehnte.' : 'Noch keine Förderung eingetragen. Über „+ Förderung“ wählst du ein Programm – Fördersatz und Höchstgrenze werden vorausgefüllt.'}</div></div>` + intro;
+  const rows = list.map(g => {
+    const due = grantDue(g), os = (g.offerIds || []).map(id => offers.find(o => o.id === id)).filter(Boolean);
+    const meta = [g.stelle, g.kredit ? 'Kredit' : (g.satz ? String(g.satz).replace('.', ',') + ' %' : ''), os.length ? os.map(offerLabel).join(', ') : '', g.antragAm && g.status !== 'geplant' ? 'beantragt ' + fmtDate(g.antragAm) : ''].filter(Boolean).map(esc);
+    if (g.status === 'geplant' && os.some(o => o.status === 'beauftragt')) meta.push('<span style="color:var(--danger);font-weight:600">Angebot schon beauftragt!</span>');
+    if (due) meta.push(`<span style="color:${due.d < 0 ? 'var(--danger)' : 'var(--warn)'};font-weight:600">${esc(due.was)} bis ${fmtDate(due.datum)}</span>`);
+    else if (g.status === 'geplant' && g.antragBis) meta.push('Antrag bis ' + fmtDate(g.antragBis));
+    const b = grantBetrag(g);
+    return `<div class="row" style="cursor:pointer;align-items:center;${g.status === 'abgelehnt' ? 'opacity:.55' : ''}" data-grant="${g.id}"><div class="body"><div class="title">${esc(g.programm)}</div><div class="meta">${meta.join(' · ')}</div></div>
+      <div style="text-align:right"><div class="amt">${g.kredit ? (g.zuschuss ? eur(g.zuschuss, 0) : '–') : b ? eur(b, 0) : '–'}</div><span class="tag ${gCls(g.status)}">${esc(g.status)}</span></div></div>`;
+  }).join('');
+  const sum = list.filter(g => g.status !== 'abgelehnt').reduce((s, g) => s + grantBetrag(g), 0);
+  return chips + `<div class="list">${rows}${sum ? `<div class="row" style="align-items:center"><div class="body"><div class="title" style="font-weight:600">Zuschüsse zusammen</div><div class="meta">ohne Kredite und abgelehnte</div></div><div class="amt">${eur(sum, 0)}</div></div>` : ''}</div>` + intro;
+}
+function grantForm(id) {
+  kFile = null;
+  const g = grants.find(x => x.id === id) || { status: 'geplant', offerIds: [] };
+  const offOpts = offers.filter(o => !['abgelehnt', 'ersetzt'].includes(o.status) || (g.offerIds || []).includes(o.id));
+  const lib = grantLib(g.programm);
+  const num = v => v != null && v !== '' ? String(v).replace('.', ',') : '';
+  openSheet(`<h2>${id ? 'Förderung' : 'Neue Förderung'}</h2><form id="grantForm">
+    <div class="field"><label for="g-prog">Programm <span class="hint">– Vorlage wählen oder eintippen</span></label>${combo('g-prog', 'programm', g.programm || '', 'z. B. KfW 458 – Heizungsförderung')}</div>
+    <div id="g-info" class="ks" style="margin:-4px 0 12px;line-height:1.5;${lib ? '' : 'display:none'}">${lib ? esc(lib.info) : ''}</div>
+    <div class="grid2"><div class="field"><label for="g-status">Status</label><select id="g-status" name="status">${GSTATI.map(s => `<option ${s === g.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+      <div class="field"><label for="g-stelle">Förderstelle</label><input id="g-stelle" name="stelle" value="${esc(g.stelle || '')}" placeholder="z. B. KfW, BAFA"></div></div>
+    ${offOpts.length ? `<div class="field"><label>Für welche Angebote? <span class="hint">– deren Summe zählt als förderfähige Kosten</span></label><div style="display:flex;flex-direction:column;gap:6px">${offOpts.map(o => { const other = grantOf(o.id); return `<label class="inline" style="margin:0;min-height:0;padding:3px 0;font-weight:500;color:var(--text,#1A1D21)"><input type="checkbox" style="min-height:0;width:18px;height:18px;padding:0;flex:none" name="offerIds" value="${o.id}" ${(g.offerIds || []).includes(o.id) ? 'checked' : ''}> ${esc(offerLabel(o))} <span class="ks">${o.brutto ? eur(o.brutto, 0) : ''} · ${esc(o.status)}${other && other.id !== g.id ? ' · bei ' + esc(other.programm) : ''}</span></label>`; }).join('')}</div></div>` : ''}
+    <div class="grid2"><div class="field"><label for="g-satz">Fördersatz (%)</label><input id="g-satz" name="satz" inputmode="decimal" value="${num(g.satz)}" placeholder="z. B. 15"></div>
+      <div class="field"><label for="g-max">Höchstens förderfähig (€)</label><input id="g-max" name="max" inputmode="decimal" value="${num(g.max)}" placeholder="optional"></div></div>
+    <div class="grid2"><div class="field"><label for="g-kosten">Förderfähige Kosten (€)</label><input id="g-kosten" name="kosten" inputmode="decimal" value="${num(g.kosten)}" placeholder="aus Angeboten"></div>
+      <div class="field"><label for="g-zus">Zuschuss (€) <span class="hint">– laut Bescheid</span></label><input id="g-zus" name="zuschuss" inputmode="decimal" value="${num(g.zuschuss)}" placeholder="wird berechnet"></div></div>
+    <div id="g-calc" class="ks" style="margin:-4px 0 12px"></div>
+    <div class="grid2"><div class="field"><label for="g-antragbis">Antrag stellen bis</label><input id="g-antragbis" name="antragBis" type="date" value="${esc(g.antragBis || '')}"></div>
+      <div class="field"><label for="g-antragam">Beantragt am</label><input id="g-antragam" name="antragAm" type="date" value="${esc(g.antragAm || '')}"></div></div>
+    <details ${g.umsetzenBis || g.nachweisBis || g.kontakt || g.notiz || g.docId || g.bewilligtAm ? 'open' : ''} style="margin-bottom:8px"><summary style="cursor:pointer;font-weight:600;font-size:14px;padding:6px 0">Bescheid & weitere Angaben (optional)</summary>
+      <div class="grid2" style="margin-top:8px"><div class="field"><label for="g-bew">Bewilligt am</label><input id="g-bew" name="bewilligtAm" type="date" value="${esc(g.bewilligtAm || '')}"></div>
+        <div class="field"><label for="g-ums">Umsetzen bis</label><input id="g-ums" name="umsetzenBis" type="date" value="${esc(g.umsetzenBis || '')}"></div></div>
+      <div class="field"><label for="g-nach">Nachweis einreichen bis</label><input id="g-nach" name="nachweisBis" type="date" value="${esc(g.nachweisBis || '')}"></div>
+      <div class="ks" style="margin:-4px 0 10px">Die Fristen stehen im Bescheid. Sie erscheinen rechtzeitig auf der Startseite.</div>
+      <div class="field"><label for="g-kontakt">Ansprechpartner</label>${combo('g-kontakt', 'kontakt', g.kontakt || '', 'z. B. Energieberater')}</div>
+      ${belegField(g.docId, 'Bescheid / Antrag als Dokument')}
+      <div class="field"><label for="g-notiz">Notiz</label><textarea id="g-notiz" name="notiz" placeholder="z. B. Vorgangsnummer">${esc(g.notiz || '')}</textarea></div>
+    </details>
+    ${formFoot('data-del-grant', id)}</form>`);
+  setupCombo('g-prog', uniq([...FOERD_LIB.map(x => x.programm), ...grants.map(x => x.programm)]));
+  setupCombo('g-kontakt', firmaOptions());
+  const form = $('#grantForm'), info = $('#g-info');
+  const cur = () => { const f = new FormData(form); return { satz: parseEuro(f.get('satz')), max: parseEuro(f.get('max')), kosten: parseEuro(f.get('kosten')), offerIds: f.getAll('offerIds'), kredit: !!(grantLib(fval(f, 'programm')) || {}).kredit }; };
+  const upd = () => { const c = cur(), k = grantKosten(c), z = grantCalc(c);
+    $('#g-calc').textContent = c.kredit ? '' : k ? `Berechnet: ${eur(c.max ? Math.min(k, c.max) : k, 0)} × ${String(c.satz || 0).replace('.', ',')} % = ${eur(z, 0)}${c.max && k > c.max ? ' (Höchstgrenze erreicht)' : ''}` : 'Angebot ankreuzen oder Kosten eintragen, dann rechnet die App den Zuschuss aus.'; };
+  const applyLib = () => { const l = grantLib($('#g-prog').value.trim()); info.style.display = l ? '' : 'none'; info.textContent = l ? l.info : '';
+    if (!l || id) return upd();
+    if (l.stelle !== undefined) $('#g-stelle').value = l.stelle;
+    $('#g-satz').value = l.satz ? String(l.satz) : ''; $('#g-max').value = l.max ? String(l.max) : '';
+    if (l.antragBis && l.antragBis >= todayISO() && !$('#g-antragbis').value) $('#g-antragbis').value = l.antragBis;
+    upd(); };
+  ['change', 'input'].forEach(ev => $('#g-prog').addEventListener(ev, applyLib));
+  $('#g-prog').parentElement.querySelector('.combo-list').addEventListener('click', () => setTimeout(applyLib, 0));
+  form.addEventListener('input', e => { if (e.target.id !== 'g-prog') upd(); });
+  form.addEventListener('change', e => { if (e.target.name === 'offerIds') upd(); });
+  $('#g-status').addEventListener('change', e => { if (e.target.value === 'beantragt' && !$('#g-antragam').value) $('#g-antragam').value = todayISO();
+    if (e.target.value === 'bewilligt' && !$('#g-bew').value) { $('#g-bew').value = todayISO(); form.querySelector('details').open = true; } });
+  upd();
+  form.addEventListener('submit', async e => {
+    e.preventDefault(); const f = new FormData(form);
+    const programm = fval(f, 'programm'); if (!programm) { toast('Bitte ein Programm angeben'); $('#g-prog').focus(); return; }
+    const lib2 = grantLib(programm);
+    const n = { ...g, id: g.id || uid(), erstellt: g.erstellt || new Date().toISOString(), programm, stelle: fval(f, 'stelle'), status: f.get('status'), offerIds: f.getAll('offerIds'),
+      satz: parseEuro(f.get('satz')), max: parseEuro(f.get('max')), kosten: parseEuro(f.get('kosten')), zuschuss: parseEuro(f.get('zuschuss')), kredit: !!(lib2 && lib2.kredit),
+      antragBis: f.get('antragBis') || '', antragAm: f.get('antragAm') || '', bewilligtAm: f.get('bewilligtAm') || '', umsetzenBis: f.get('umsetzenBis') || '', nachweisBis: f.get('nachweisBis') || '',
+      kontakt: fval(f, 'kontakt'), docId: f.get('docId') || '', notiz: (f.get('notiz') || '').trim() };
+    // ein Angebot gehört zu höchstens einer Förderung
+    for (const o of grants.filter(x => x.id !== n.id && (x.offerIds || []).some(i => n.offerIds.includes(i)))) { o.offerIds = o.offerIds.filter(i => !n.offerIds.includes(i)); await put('grants', o); }
+    const fid = await storeKostenFile('Förderung ' + programm, n.kontakt, 'Förderung'); if (fid) n.docId = fid;
+    await put('grants', n); await loadData(); closeSheet(); render();
+    const late = n.status === 'geplant' && n.offerIds.map(i => offers.find(o => o.id === i)).some(o => o && o.status === 'beauftragt');
+    toast(late ? 'Gespeichert – Achtung: ein Angebot ist schon beauftragt' : 'Gespeichert');
+  });
 }
 
 /* ---------- Wünsche & Tipps ---------- */
@@ -3079,6 +3227,13 @@ function viewAnleitung() {
     <li><b>Ausgaben:</b> Rechnungen, Abschläge und Materialkäufe. Ordnest du eine Rechnung einem beauftragten Angebot zu, siehst du dort, was schon abgerechnet ist und ob es Mehrkosten gibt. „offen ✓“ antippen = bezahlt. Mit „Zahlbar bis“ erscheint die Rechnung rechtzeitig unter Fristen.</li>
     <li><b>Materialkauf schnell:</b> ＋ → Materialkauf. Nur „Was?“ und Betrag sind nötig; er gilt automatisch als bezahlt und als Eigenleistung. Das Foto vom Kassenbon landet unter Dokumente.</li>
     <li>Beträge kannst du brutto oder netto eintippen (Auswahl neben dem Feld) – gespeichert wird immer brutto.</li></ul>
+  <h3>Förderung</h3><ul>
+    <li>Unter Kosten → <b>Förderung</b>. „+ Förderung“ und ein Programm wählen (z. B. KfW 458 oder BAFA Gebäudehülle). Fördersatz, Höchstgrenze und eine kurze Erklärung werden vorausgefüllt (Stand 12/2026). Was wirklich gilt, steht im Bescheid – Werte kannst du jederzeit ändern.</li>
+    <li><b>Angebote ankreuzen:</b> Ihre Summe zählt als förderfähige Kosten, die App rechnet den Zuschuss aus. Steht im Bescheid ein anderer Betrag, trag ihn unter „Zuschuss“ ein.</li>
+    <li><b>Status:</b> geplant → beantragt → bewilligt → Nachweis eingereicht → ausgezahlt (oder abgelehnt).</li>
+    <li><b>Warnung vor dem Beauftragen:</b> Setzt du ein Angebot auf „beauftragt“, dessen Förderung noch „geplant“ ist, fragt die App nach. Förderung muss vor dem Auftrag beantragt sein; erlaubt ist vorher nur ein Vertrag mit Bedingung.</li>
+    <li><b>Fristen:</b> „Antrag stellen bis“, „Umsetzen bis“ und „Nachweis einreichen bis“ erscheinen 30 Tage vorher auf der Startseite.</li>
+    <li>In der Kosten-Übersicht siehst du, wie viel Förderung erwartet, bewilligt und ausgezahlt ist und was nach Förderung bei euch bleibt.</li></ul>
   <h3>Wünsche & Tipps</h3><ul>
     <li><b>Wünsche:</b> Extra-Wünsche sammeln (z. B. Wallbox, Wasseranschluss Vorgarten) mit Priorität, Ort und Umsetzung: noch offen → eingeplant → umgesetzt (oder teilweise / nicht umsetzbar, mit Grund). „Als Aufgabe anlegen“ macht daraus eine Aufgabe; der Wunsch steht dann auf „eingeplant“.</li>
     <li><b>Checkliste:</b> in der App eingebaute Hinweise zu Reihenfolge, Förderung, Technik und Versicherung – zum Abhaken, wenn erledigt oder berücksichtigt. Sie wird mit App-Updates gepflegt, du musst nichts importieren. Antippen zeigt alles; dort kannst du eine eigene Notiz ergänzen oder einen Punkt ausblenden, der euch nicht betrifft. Eigene Punkte legst du über „+ Tipp“ an.</li>
@@ -3093,7 +3248,7 @@ function viewAnleitung() {
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer],[data-show-room],[data-stufe],[data-wall],[data-wall-del],[data-wall-flip],[data-wfurn],[data-pick-furn],[data-nudge],[data-wview],[data-wfilter],[data-tfilter],[data-wish],[data-tip],[data-tip-toggle],[data-wish-task],[data-del-wish],[data-del-tip]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer],[data-show-room],[data-stufe],[data-wall],[data-wall-del],[data-wall-flip],[data-wfurn],[data-pick-furn],[data-nudge],[data-wview],[data-wfilter],[data-tfilter],[data-wish],[data-tip],[data-tip-toggle],[data-wish-task],[data-del-wish],[data-del-tip],[data-grant],[data-del-grant],[data-gfilter]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
@@ -3124,6 +3279,9 @@ document.addEventListener('click', async e => {
   if (el.dataset.ofilter) { offerFilter = el.dataset.ofilter; return viewKosten(); }
   if (el.dataset.efilter) { expFilter = el.dataset.efilter; return viewKosten(); }
   if (el.dataset.offer) return offerForm(el.dataset.offer);
+  if (el.dataset.grant) return grantForm(el.dataset.grant);
+  if (el.dataset.gfilter) { grantFilter = el.dataset.gfilter; return viewKosten(); }
+  if (el.dataset.delGrant) { if (!await askConfirm('Diese Förderung löschen? Angebote und Rechnungen bleiben erhalten.')) return; await del('grants', el.dataset.delGrant); await loadData(); closeSheet(); render(); return; }
   if (el.dataset.expense) return expenseForm(el.dataset.expense);
   if (el.dataset.est) return estForm(el.dataset.est);
   if (el.dataset.paid) return markPaid(el.dataset.paid);
@@ -3198,6 +3356,7 @@ document.addEventListener('click', async e => {
     case 'new-material': return expenseForm(null, { art: 'Materialkauf' });
     case 'new-expense': return expenseForm(null);
     case 'new-offer': return offerForm(null);
+    case 'new-grant': return grantForm(null);
     case 'new-est': return estForm(null);
     case 'new-wish': return wishForm(null);
     case 'new-tip': return tipForm(null);
