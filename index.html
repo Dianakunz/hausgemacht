@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.13.4 (29.11.2026) -->
+<!-- Hausgemacht – Version 0.13.5 (02.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.13.4';
+const APP_VERSION = '0.13.5';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1239,7 +1239,8 @@ const SYMBOLS = [
   { id: 'backofen', name: 'Backofen', h: 50, eigen: true },
   { id: 'dunstabzug', name: 'Dunstabzug', h: 220 },
   { id: 'mikrowelle', name: 'Mikrowelle / Dampfgarer', h: 110 },
-  { id: 'kuehlschrank', name: 'Kühlschrank / Gefrierschrank', h: 30 },
+  { id: 'kuehlschrank', name: 'Kühlschrank', h: 30 },
+  { id: 'gefrier', name: 'Gefriertruhe / Gefrierschrank', h: 30 },
   { id: 'geraet', name: 'Gerät mit eigenem Stromkreis', h: 30, eigen: true },
   { id: 'aussen', name: 'Außensteckdose', h: 30 },
   { id: 'rauch', name: 'Rauchmelder', h: null },
@@ -1272,7 +1273,7 @@ const EIGEN_BADGE = '<g transform="translate(9 -9)"><circle r="5.2" fill="#B4541
 const EBENEN = { elektro: { name: 'Elektro', titel: 'Elektroplanung', farbe: '#2E5280', rand: '#3A659A' }, wasser: { name: 'Wasser', titel: 'Wasser & Sanitär', farbe: '#0B6E77', rand: '#138A94' } };
 const symEbene = id => symById(id).ebene || 'elektro';
 // Stromanschluss, den ein Elektro-Gerätesymbol braucht (für Liste); dose = zählt als Steckdose
-const ELEK = { kuehlschrank: { txt: 'braucht 1 Steckdose', dose: 1 }, mikrowelle: { txt: 'braucht 1 Steckdose', dose: 1 }, backofen: { txt: 'Steckdose oder Geräteanschlussdose', dose: 1 },
+const ELEK = { kuehlschrank: { txt: 'braucht 1 Steckdose', dose: 1 }, gefrier: { txt: 'braucht 1 Steckdose (am besten eigener Stromkreis)', dose: 1 }, mikrowelle: { txt: 'braucht 1 Steckdose', dose: 1 }, backofen: { txt: 'Steckdose oder Geräteanschlussdose', dose: 1 },
   dunstabzug: { txt: 'Steckdose oder Festanschluss (meist im Hängeschrank)', dose: 1 }, geraet: { txt: 'Steckdose oder Festanschluss', dose: 1 }, herd: { txt: 'Herdanschlussdose 400 V', dose: 0 } };
 // Anschlüsse, die ein Gerät in der Ebene Wasser mitbringt (für Liste und Formular)
 const ANSCHL = { waschbecken: 'Kaltwasser, Warmwasser, Abfluss', wc: 'Kaltwasser (Spülkasten), Abfluss', dusche: 'Kaltwasser, Warmwasser, Abfluss (Rinne/Bodenablauf)',
@@ -1286,7 +1287,7 @@ function symbolSVG(id, n) {          // Symbol in einem 24er-Raster, zentriert a
     schalter: `<circle ${S} cx="-2" cy="2" r="3.5"/><path ${S} d="M0.5 -0.5l6-6M6.5 -6.5l2 2"/>`,
     lampe: `<circle ${S} cx="0" cy="0" r="7"/><path ${S} d="M-5 -5l10 10M5 -5l-10 10"/>`,
     wandlampe: `<path ${S} d="M-7 4h14"/><path ${S} d="M-6 4a6 6 0 0 1 12 0"/><path ${S} d="M-3 -1l6 5M3 -1l-6 5"/>`,
-    lan: txt('LAN'), tv: txt('TV'), herd: txt('400V'), backofen: txt('BO'), dunstabzug: txt('DA'), mikrowelle: txt('MW'), kuehlschrank: txt('KS'), geraet: txt('GER'), rauch: txt('RM'), bewegung: txt('BM'), wallbox: txt('WB'), klingel: txt('KL'), thermostat: txt('°C'),
+    lan: txt('LAN'), tv: txt('TV'), herd: txt('400V'), backofen: txt('BO'), dunstabzug: txt('DA'), mikrowelle: txt('MW'), kuehlschrank: txt('KS'), gefrier: txt('GT'), geraet: txt('GER'), rauch: txt('RM'), bewegung: txt('BM'), wallbox: txt('WB'), klingel: txt('KL'), thermostat: txt('°C'),
     kw: txt('KW'), ww: txt('WW'), wc: txt('WC'), wanne: txt('BW'), gsm: txt('GS'), wm: txt('WM'), trockner: txt('TR'), hkv: txt('HKV'), enthaerter: txt('EH'), hausanschluss: txt('HA'),
     abfluss: `<circle ${S} cx="0" cy="0" r="5"/><path ${S} d="M0 -3v6M-2.5 1l2.5 2.5 2.5-2.5"/>`,
     waschbecken: `<path ${S} d="M-7 -3h14a7 7 0 0 1-14 0z"/><path ${S} d="M0 -3v-3"/>`,
@@ -1756,7 +1757,7 @@ const FURN = [
   ['Schlafen & Arbeiten', [['Doppelbett 180', 180, 200], ['Doppelbett 160', 160, 200], ['Doppelbett 140', 140, 200], ['Einzelbett 90', 90, 200], ['Kinderbett 70', 70, 140], ['Nachttisch', 45, 40], ['Kleiderschrank', 200, 60], ['Eckkleiderschrank', 200, 200, 'L', 60], ['Kommode', 120, 50], ['Eckkommode', 120, 120, 'L', 45], ['Eckschrank schräg', 90, 90, 'diag', 45], ['Schreibtisch', 140, 70], ['Bürostuhl', 60, 60], ['Bücherregal', 80, 30]]],
   ['Flur & Garderobe', [['Sitzbank Garderobe', 100, 40], ['Garderobenschrank', 100, 40], ['Schuhschrank', 80, 35], ['Garderobenpaneel (Wand)', 100, 10], ['Konsole', 100, 30]]],
   ['Bad', [['Badewanne', 170, 75], ['Dusche 90', 90, 90], ['Dusche 120×90', 120, 90], ['WC', 40, 60], ['Waschtisch', 60, 45], ['Doppelwaschtisch', 120, 50], ['Badschrank hoch', 40, 35]]],
-  ['Hauswirtschaft & Technik', [['Waschmaschine', 60, 60], ['Trockner', 60, 60], ['Regal HWR', 100, 45], ['Schwerlastregal', 120, 50], ['Wäscheständer (offen)', 180, 60], ['Bügelbrett', 120, 40], ['Mülltrennung', 60, 40], ['Wärmepumpe Innengerät', 60, 60]]]
+  ['Hauswirtschaft & Technik', [['Waschmaschine', 60, 60], ['Trockner', 60, 60], ['Regal HWR', 100, 45], ['Schwerlastregal', 120, 50], ['Wäscheständer (offen)', 180, 60], ['Bügelbrett', 120, 40], ['Mülltrennung', 60, 40], ['Kühltruhe', 100, 65], ['Kühlschrank freistehend', 60, 65], ['Gefrierschrank', 60, 65], ['Wärmepumpe Innengerät', 60, 60]]]
 ];
 const furnTpl = n => { for (const [, l] of FURN) { const t = l.find(x => x[0] === n); if (t) return t; } return null; };
 const furnForm_ = m => m.form || (/^ecksofa/i.test(m.name || '') ? 'L' : /^u-sofa/i.test(m.name || '') ? 'U' : 'rect');
@@ -2023,7 +2024,7 @@ function furnForm(id) {
 const FURN_H = [[/barhocker|hochstuhl/i, 75], [/stehtisch|theke|tresen/i, 105], [/hocker|pouf/i, 45], [/ecksofa|u-sofa|sofa/i, 85], [/sessel/i, 90], [/couchtisch/i, 45],
   [/tv-board/i, 50], [/highboard|wohnzimmerschrank/i, 140], [/vitrine|bücherregal|regal hwr|schwerlastregal/i, 185], [/wohnwand/i, 200], [/sideboard/i, 85], [/regal/i, 180],
   [/kaminofen/i, 100], [/esstisch/i, 75], [/eckbank|stuhl/i, 90], [/sitzbank/i, 45], [/küchenzeile|unterschrank|kochinsel|spülmaschine/i, 90], [/hochschrank|vorratsschrank/i, 215], [/spülenschrank|herdschrank/i, 90],
-  [/kühlschrank/i, 180], [/kinderbett/i, 50], [/bett/i, 45], [/nachttisch/i, 50], [/kleiderschrank|garderobenschrank/i, 220], [/eckschrank/i, 200], [/kommode/i, 90],
+  [/kühltruhe/i, 85], [/kühlschrank|gefrierschrank/i, 185], [/kinderbett/i, 50], [/bett/i, 45], [/nachttisch/i, 50], [/kleiderschrank|garderobenschrank/i, 220], [/eckschrank/i, 200], [/kommode/i, 90],
   [/schreibtisch/i, 75], [/bürostuhl/i, 100], [/schuhschrank/i, 100], [/garderobenpaneel/i, 180], [/konsole/i, 80], [/badewanne/i, 60], [/dusche/i, 10], [/wc/i, 40],
   [/waschtisch/i, 85], [/badschrank/i, 170], [/waschmaschine|trockner/i, 85], [/wäscheständer|bügelbrett/i, 95], [/mülltrennung/i, 60], [/wärmepumpe/i, 180]];
 const furnH = m => Number(m.h) || ((FURN_H.find(([re]) => re.test(m.name || '')) || [])[1]) || 80;
