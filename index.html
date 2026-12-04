@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.14.3 (04.12.2026) -->
+<!-- Hausgemacht – Version 0.14.4 (04.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.14.3';
+const APP_VERSION = '0.14.4';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1086,7 +1086,7 @@ async function saveDocs(entries, common) {   // entries: [{file, titel, kategori
     const { blob, thumb } = await prepareFile(e.file);
     const fileId = uid();
     await put('files', { id: fileId, blob });
-    const d = { id: uid(), erstellt: now, datum: todayISO(), titel: e.titel || '', dateiname: e.file.name, typ: blob.type || e.file.type, groesse: blob.size, orig: e.file.size,
+    const d = { id: uid(), erstellt: now, datum: todayISO(), titel: e.titel || '', dateiname: e.file.name, typ: blob.type || e.file.type, groesse: blob.size, orig: e.file.size, hash: e.file._hash || await fileHash(e.file),
       kategorie: e.kategorie, fileId, thumb, ort: common.ort || '', gewerk: common.gewerk || '', kontakt: common.kontakt || '', notiz: common.notiz || '', taskId: common.taskId || '' };
     if (!d.titel) { d.titel = [d.kategorie === 'Fotos' ? 'Foto' : d.kategorie.split(' ')[0], splitList(d.kontakt)[0], new Date().toLocaleDateString('de-DE')].filter(Boolean).join(' '); d.ohneTitel = true; }
     await put('docs', d); saved.push(d);
@@ -1094,10 +1094,27 @@ async function saveDocs(entries, common) {   // entries: [{file, titel, kategori
   await loadData(); return saved;
 }
 const docLabel = d => d.titel || d.dateiname || 'Dokument';
-// doppelt = gleicher Dateiname und gleiche Dateigröße
-const docKey = d => (d.dateiname || '').toLowerCase() + '|' + (d.orig || d.groesse || 0);
-function docDupGroups() { const g = {}; docs.forEach(d => { if (d.dateiname) (g[docKey(d)] = g[docKey(d)] || []).push(d); }); return Object.values(g).filter(x => x.length > 1); }
-const fileDup = f => docs.find(d => (d.dateiname || '').toLowerCase() === f.name.toLowerCase() && (d.orig === f.size || d.groesse === f.size || (!d.orig && isImg(f.type))));
+// doppelt = gleicher Inhalt (Prüfsumme der Originaldatei) – unabhängig von Datei- und Titelname.
+// Ältere Dokumente ohne Prüfsumme: gleicher Dateiname + gleiche Größe.
+async function fileHash(blob) { try { const b = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()); return [...new Uint8Array(b)].slice(0, 16).map(x => x.toString(16).padStart(2, '0')).join(''); } catch { return ''; } }
+const docKey = d => d.hash || (d.dateiname || '').toLowerCase() + '|' + (d.orig || d.groesse || 0);
+function docDupGroups() {
+  const g = {}; const add = (k, d) => { (g[k] = g[k] || new Set()).add(d); };
+  docs.forEach(d => { if (d.hash) add('h' + d.hash, d); if (d.dateiname) add('n' + (d.dateiname || '').toLowerCase() + '|' + (d.orig || d.groesse || 0), d); });
+  // überlappende Gruppen zusammenführen
+  const out = []; for (const set of Object.values(g)) { if (set.size < 2) continue; const hit = out.find(o => [...set].some(d => o.has(d))); if (hit) set.forEach(d => hit.add(d)); else out.push(new Set(set)); }
+  return out.map(x => [...x]);
+}
+async function fileDup(f) {
+  const h = await fileHash(f); f._hash = h;
+  const same = docs.find(d => h && d.hash === h); if (same) return same;
+  const cand = docs.filter(d => !d.hash && (d.orig === f.size || (!isImg(f.type) && d.groesse === f.size)));
+  for (const d of cand) {
+    if ((d.dateiname || '').toLowerCase() === f.name.toLowerCase()) return d;
+    if (!isImg(d.typ)) { const b = await getFileBlob(d); if (b && await fileHash(b) === h) { d.hash = h; return d; } }
+  }
+  return null;
+}
 const DSORT = [['neu', 'Neueste zuerst'], ['alt', 'Älteste zuerst'], ['az', 'Name A–Z'], ['za', 'Name Z–A'], ['kontakt', 'Nach Kontakt'], ['kat', 'Nach Kategorie']];
 function docSorter(k) {
   const byDate = (a, b) => (b.datum || '').localeCompare(a.datum || '') || (b.erstellt || '').localeCompare(a.erstellt || '');
@@ -1125,7 +1142,7 @@ function viewDokumente() {
       <input id="dq" placeholder="Titel, Kontakt, Thema suchen" aria-label="Dokumente durchsuchen" value="${esc(docQuery)}"></label>
     <div class="chips">${chips.map(([k, l]) => `<button class="chip ${docFilter === k ? 'on' : ''}" data-dfilter="${esc(k)}">${esc(l)}</button>`).join('')}</div>
     ${docContactFilter ? `<div class="filterbar"><span>Kontakt: <b>${esc(docContactFilter)}</b></span><button class="iconbtn" data-action="clear-dcfilter" aria-label="Kontaktfilter entfernen" style="width:32px;height:32px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>` : ''}
-    ${docFilter === 'doppelt' ? '<div class="card" style="font-size:14px;line-height:1.5">Diese Dateien sind mehrfach abgelegt (gleicher Dateiname, gleiche Größe). Öffne das überflüssige Dokument und lösche es über „Bearbeiten“ → „Löschen“. Behalte am besten das mit mehr Angaben (z. B. Kontakt).</div>' : ''}
+    ${docFilter === 'doppelt' ? '<div class="card" style="font-size:14px;line-height:1.5">Diese Dateien sind mehrfach abgelegt (gleicher Inhalt). Öffne das überflüssige Dokument und lösche es über „Bearbeiten“ → „Löschen“. Behalte am besten das mit mehr Angaben (z. B. Kontakt).</div>' : ''}
     <div style="display:${docFilter === 'doppelt' ? 'none' : 'flex'};justify-content:flex-end;align-items:center;gap:8px;margin:-4px 0 8px;font-size:13px;color:var(--muted)"><label for="dsort">Sortieren</label>
       <select id="dsort" style="border:1px solid #D5D9E0;border-radius:16px;padding:6px 10px;min-height:34px;background:#fff;font-size:13px;font-weight:500;color:inherit">${DSORT.map(([k, l]) => `<option value="${k}" ${k === (settings.docSort || 'neu') ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div id="doclist"></div>`;
@@ -1135,11 +1152,11 @@ function viewDokumente() {
 }
 function renderDocList() {
   const q = docQuery.trim().toLowerCase();
-  const dupKeys = docFilter === 'doppelt' ? new Set(docDupGroups().map(g => docKey(g[0]))) : null;
-  const list = docs.filter(d => (docFilter === 'alle' || (docFilter === 'ohne' ? d.ohneTitel : docFilter === 'doppelt' ? dupKeys.has(docKey(d)) : d.kategorie === docFilter))
+  const dupGrp = new Map(); if (docFilter === 'doppelt') docDupGroups().forEach((g, i) => g.forEach(d => dupGrp.set(d.id, i)));
+  const list = docs.filter(d => (docFilter === 'alle' || (docFilter === 'ohne' ? d.ohneTitel : docFilter === 'doppelt' ? dupGrp.has(d.id) : d.kategorie === docFilter))
     && (!docContactFilter || splitList(d.kontakt).includes(docContactFilter))
     && (!q || [d.titel, d.dateiname, d.kontakt, d.gewerk, d.ort, d.notiz, d.kategorie].join(' ').toLowerCase().includes(q)))
-    .sort(docFilter === 'doppelt' ? (a, b) => docKey(a).localeCompare(docKey(b)) || docSorter('neu')(a, b) : docSorter(settings.docSort));
+    .sort(docFilter === 'doppelt' ? (a, b) => dupGrp.get(a.id) - dupGrp.get(b.id) || docSorter('neu')(a, b) : docSorter(settings.docSort));
   $('#doclist').innerHTML = list.length ? `<div class="list">${list.map(docRow).join('')}</div>`
     : `<div class="empty" style="padding:16px 0">${docs.length ? 'Keine passenden Dokumente.' : 'Noch keine Dokumente. Über „+ Hochladen“ legst du Pläne, Angebote oder Fotos ab.'}</div>`;
 }
@@ -1160,8 +1177,9 @@ function uploadChoice(preset) {
     <button class="opt" data-action="pick-camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><div><div style="font-weight:600">Foto aufnehmen</div><div class="s">Kamera öffnen</div></div></button>
   </div><div class="sheet-actions"><span></span><button class="btn sec" data-action="close">Abbrechen</button></div>`);
 }
-function uploadSheet(files, preset) {
-  const entries = files.map(f => ({ file: f, titel: titleFromName(f.name), kategorie: suggestCategory(f.name, f.type), dup: fileDup(f) }));
+async function uploadSheet(files, preset) {
+  const entries = [];
+  for (const f of files) entries.push({ file: f, titel: titleFromName(f.name), kategorie: suggestCategory(f.name, f.type), dup: await fileDup(f) });
   window._upload = { entries, preset };
   const catSel = (i, v) => `<select data-ucat="${i}" aria-label="Kategorie" style="border:1px solid #D5D9E0;border-radius:10px;padding:8px;min-height:40px;background:#fff;font-size:14px">${KATEGORIEN.map(k => `<option ${k === v ? 'selected' : ''}>${k}</option>`).join('')}</select>`;
   openSheet(`<h2>${files.length === 1 ? 'Datei ablegen' : files.length + ' Dateien ablegen'}</h2>
@@ -3226,7 +3244,7 @@ function viewAnleitung() {
     <li>In einer Aufgabe hängst du Dateien mit <b>„+ Datei anhängen“</b> an; beim Kontakt zeigt „Dokumente anzeigen“ alle Dateien mit diesem Kontakt.</li>
     <li>„Öffnen“ zeigt die Datei, „Teilen / Speichern“ schickt sie z. B. per Mail oder speichert sie.</li>
     <li><b>Sortieren:</b> rechts über der Liste – nach Datum, Name, Kontakt oder Kategorie. Die Wahl merkt sich die App.</li>
-    <li><b>Doppelte Dateien:</b> Wählst du eine Datei, die schon abgelegt ist (gleicher Name, gleiche Größe), zeigt die App „Schon vorhanden“ und legt sie nicht noch einmal ab – außer du setzt den Haken „Trotzdem“. Bereits doppelt abgelegte Dateien findest du über den Filter <b>„Doppelt“</b>.</li></ul>
+    <li><b>Doppelte Dateien:</b> Wählst du eine Datei, die schon abgelegt ist, zeigt die App „Schon vorhanden“ und legt sie nicht noch einmal ab – außer du setzt den Haken „Trotzdem“. Die App vergleicht den Inhalt der Datei; wie sie heißt oder welchen Titel du vergibst, spielt keine Rolle. Ein neuer Scan desselben Papiers ist allerdings eine neue Datei und wird nicht erkannt. Bereits doppelt abgelegte Dateien findest du über den Filter <b>„Doppelt“</b>.</li></ul>
   <h3>Grundriss &amp; Einrichtung</h3><ul>
     <li><b>Etage hinzufügen:</b> Plan als PDF oder Bild wählen. Bei PDFs mit mehreren Seiten oben die Seite wählen. Sind mehrere Etagen auf einer Seite, ziehst du einen Rahmen um die gewünschte Etage. Für die zweite Etage einfach dieselbe Datei noch einmal wählen.</li>
     <li><b>Etage drehen oder umbenennen:</b> rechts in der Werkzeugleiste auf <b>⋯</b> tippen. Symbole und Raumnamen drehen sich mit.</li>
