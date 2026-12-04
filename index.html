@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.14.4 (04.12.2026) -->
+<!-- Hausgemacht – Version 0.15.0 (04.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.14.4';
+const APP_VERSION = '0.15.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1294,7 +1294,6 @@ const SYMBOLS = [
   { id: 'bewegung', name: 'Bewegungsmelder', h: 220 },
   { id: 'rollladen', name: 'Rollladenschalter', h: 105 },
   { id: 'klingel', name: 'Klingel / Sprechanlage', h: 140 },
-  { id: 'thermostat', name: 'Raumthermostat FBH', h: 150 },
   { id: 'wallbox', name: 'Wallbox', h: 120 },
   // Ebene Wasser & Sanitär
   { id: 'kw', name: 'Kaltwasser', h: null, ebene: 'wasser' },
@@ -1310,14 +1309,37 @@ const SYMBOLS = [
   { id: 'trockner', name: 'Trockner (Abluft/Kondensat)', h: null, ebene: 'wasser' },
   { id: 'aussenhahn', name: 'Außenwasserhahn', h: 50, ebene: 'wasser' },
   { id: 'bodenablauf', name: 'Bodenablauf', h: null, ebene: 'wasser' },
-  { id: 'hkv', name: 'Heizkreisverteiler FBH', h: null, ebene: 'wasser' },
   { id: 'enthaerter', name: 'Wasserenthärter', h: null, ebene: 'wasser' },
-  { id: 'hausanschluss', name: 'Hauswasseranschluss', h: null, ebene: 'wasser' }
+  { id: 'hausanschluss', name: 'Hauswasseranschluss', h: null, ebene: 'wasser' },
+  // Ebene Heizung
+  { id: 'wpa', name: 'Wärmepumpe Außengerät', h: null, ebene: 'heizung' },
+  { id: 'wpi', name: 'Wärmepumpe Innengerät / Hydraulik', h: null, ebene: 'heizung' },
+  { id: 'wwspeicher', name: 'Warmwasser\u00ADspeicher', h: null, ebene: 'heizung' },
+  { id: 'puffer', name: 'Pufferspeicher', h: null, ebene: 'heizung' },
+  { id: 'hkv', name: 'Heizkreisverteiler FBH', h: 50, ebene: 'heizung' },
+  { id: 'thermostat', name: 'Raumthermostat', h: 150, ebene: 'heizung' },
+  { id: 'heizkoerper', name: 'Heizkörper', h: null, ebene: 'heizung' },
+  { id: 'badhk', name: 'Badheizkörper (Handtuch)', h: null, ebene: 'heizung' },
+  { id: 'ofen', name: 'Kaminofen', h: null, ebene: 'heizung' },
+  { id: 'schornstein', name: 'Schornstein / Abgas', h: null, ebene: 'heizung' }
 ];
 const symById = id => SYMBOLS.find(s => s.id === id) || SYMBOLS[0];
 const isEigen = m => m.eigen ?? !!symById(m.type).eigen;       // ältere Symbole: Vorgabe des Symbols
 const EIGEN_BADGE = '<g transform="translate(9 -9)"><circle r="5.2" fill="#B4541C" stroke="#fff" stroke-width="1"/><text y="2.6" text-anchor="middle" font-size="7" font-weight="700" font-family="Inter,sans-serif" fill="#fff">S</text></g>';
-const EBENEN = { elektro: { name: 'Elektro', titel: 'Elektroplanung', farbe: '#2E5280', rand: '#3A659A' }, wasser: { name: 'Wasser', titel: 'Wasser & Sanitär', farbe: '#0B6E77', rand: '#138A94' } };
+const EBENEN = { elektro: { name: 'Elektro', titel: 'Elektroplanung', farbe: '#2E5280', rand: '#3A659A' }, wasser: { name: 'Wasser', titel: 'Wasser & Sanitär', farbe: '#0B6E77', rand: '#138A94' },
+  heizung: { name: 'Heizung', titel: 'Heizung', farbe: '#A63F24', rand: '#C25433' } };
+// Was ein Heizungs-Symbol mitbringt bzw. braucht (für Liste und Formular)
+const HEIZ = { wpa: 'Fundament/Konsole, Kondensatablauf, Abstand zu Nachbarn und Fenstern (Schall) – Strom meist 400 V mit eigenem Stromkreis',
+  wpi: 'eigener Stromkreis, Heizungsvorlauf/-rücklauf, Kaltwasser für Füllung, Abfluss (Sicherheitsventil)', wwspeicher: 'Kaltwasser-Zulauf, Warmwasser-Abgang, ggf. Zirkulation',
+  puffer: 'Vor- und Rücklauf zur Wärmepumpe und zum Heizkreis', hkv: 'Vor- und Rücklauf; je Heizkreis ein Abgang – Platz im Verteilerkasten (Wand/Vorwand) einplanen',
+  thermostat: 'Kabel zum Regler am Verteiler oder Funk-Thermostat', badhk: 'Vor- und Rücklauf; für Betrieb im Sommer evtl. Heizstab mit Steckdose oder Anschlussdose',
+  heizkoerper: 'Vor- und Rücklauf', ofen: 'Schornsteinanschluss, Abnahme durch Schornsteinfeger', schornstein: '' };
+const HEIZARTEN = [['', '– nicht angegeben –'], ['fbh', 'Fußbodenheizung'], ['hk', 'Heizkörper'], ['fbh+hk', 'Fußbodenheizung + Heizkörper'], ['keine', 'unbeheizt']];
+const heizName = v => (HEIZARTEN.find(x => x[0] === v) || ['', ''])[1];
+// Fläche für die Heizung: eigenes Feld, sonst Raumgröße, wenn die in m² angegeben ist
+const raumFlaeche = r => Number(r.flaeche) || (r.groesse && !String(raumArt(r)).split('+').includes('flur') ? Number(r.groesse) : 0);
+// Faustregel: ein Heizkreis je ca. 10–15 m² (max. ~100 m Rohr je Kreis), mindestens einer je Raum
+const hkSchaetzung = a => a ? [Math.max(1, Math.ceil(a / 15)), Math.max(1, Math.ceil(a / 10))] : null;
 const symEbene = id => symById(id).ebene || 'elektro';
 // Stromanschluss, den ein Elektro-Gerätesymbol braucht (für Liste); dose = zählt als Steckdose
 const ELEK = { kuehlschrank: { txt: 'braucht 1 Steckdose', dose: 1 }, gefrier: { txt: 'braucht 1 Steckdose (am besten eigener Stromkreis)', dose: 1 }, mikrowelle: { txt: 'braucht 1 Steckdose', dose: 1 }, backofen: { txt: 'Steckdose oder Geräteanschlussdose', dose: 1 },
@@ -1335,7 +1357,8 @@ function symbolSVG(id, n) {          // Symbol in einem 24er-Raster, zentriert a
     lampe: `<circle ${S} cx="0" cy="0" r="7"/><path ${S} d="M-5 -5l10 10M5 -5l-10 10"/>`,
     wandlampe: `<path ${S} d="M-7 4h14"/><path ${S} d="M-6 4a6 6 0 0 1 12 0"/><path ${S} d="M-3 -1l6 5M3 -1l-6 5"/>`,
     lan: txt('LAN'), tv: txt('TV'), herd: txt('400V'), backofen: txt('BO'), dunstabzug: txt('DA'), mikrowelle: txt('MW'), kuehlschrank: txt('KS'), gefrier: txt('GT'), geraet: txt('GER'), rauch: txt('RM'), bewegung: txt('BM'), wallbox: txt('WB'), klingel: txt('KL'), thermostat: txt('°C'),
-    kw: txt('KW'), ww: txt('WW'), wc: txt('WC'), wanne: txt('BW'), gsm: txt('GS'), wm: txt('WM'), trockner: txt('TR'), hkv: txt('HKV'), enthaerter: txt('EH'), hausanschluss: txt('HA'),
+    kw: txt('KW'), ww: txt('WW'), wc: txt('WC'), wanne: txt('BW'), gsm: txt('GS'), wm: txt('WM'), trockner: txt('TR'), hkv: txt('HKV'), wpa: txt('WP'), wpi: txt('WPi'), wwspeicher: txt('WWS'), puffer: txt('PS'), badhk: txt('HT'), ofen: txt('KO'), schornstein: txt('SCH'),
+    heizkoerper: `<rect ${S} x="-8" y="-4" width="16" height="8" rx="1"/><path ${S} d="M-4 -4v8M0 -4v8M4 -4v8"/>`, enthaerter: txt('EH'), hausanschluss: txt('HA'),
     abfluss: `<circle ${S} cx="0" cy="0" r="5"/><path ${S} d="M0 -3v6M-2.5 1l2.5 2.5 2.5-2.5"/>`,
     waschbecken: `<path ${S} d="M-7 -3h14a7 7 0 0 1-14 0z"/><path ${S} d="M0 -3v-3"/>`,
     spuele: `<rect ${S} x="-7" y="-5" width="14" height="10" rx="1.5"/><circle fill="currentColor" cx="0" cy="0" r="1.4"/>`,
@@ -1353,7 +1376,8 @@ const symbolChip = (id, size) => `<svg width="${size}" height="${size}" viewBox=
 let floors = [], marks = [];
 let plan = { showEmpf: true, floorId: null, tool: 'pan', symbol: 'steckdose', layer: 'elektro', hideYellow: true, view: null, imgURL: {}, cleanURL: {} };
 
-async function loadPlanData() { floors = (await getAll('floors')).sort((a, b) => (a.nr || 0) - (b.nr || 0)); marks = await getAll('marks'); }
+async function loadPlanData() { floors = (await getAll('floors')).sort((a, b) => (a.nr || 0) - (b.nr || 0)); marks = await getAll('marks');
+  for (const m of marks) if (['hkv', 'thermostat'].includes(m.type) && m.ebene !== 'heizung') { m.ebene = 'heizung'; await put('marks', m); } }   // seit 0.15: eigene Ebene Heizung
 
 /* Gelb ausblenden: gelbe Pixel werden weiß */
 async function cleanYellow(blob) {
@@ -1412,7 +1436,7 @@ async function viewGrundriss() {
   $('#view').innerHTML = `<div class="page-head"><div class="page-title">Grundriss</div><div style="display:flex;gap:8px"><button class="btn sec small" data-action="plan-print">Plan drucken</button><button class="btn sec small" data-action="plan-list">Liste</button></div></div>
     <div class="chips">${floors.map(x => `<button class="chip ${x.id === f.id ? 'on' : ''}" data-floor="${x.id}">${esc(x.name)}</button>`).join('')}<button class="chip" data-action="new-floor">+ Etage</button></div>
     <div class="plan-tools">
-      <span class="seg">${[['elektro','Elektro'],['wasser','Wasser'],['moebel','Möbel'],['alle','Alle']].map(([k, l]) => `<button class="${plan.layer === k ? 'on' : ''}" data-layer="${k}">${l}</button>`).join('')}</span>
+      <span class="seg">${[['elektro','Elektro'],['wasser','Wasser'],['heizung','Heizung'],['moebel','Möbel'],['alle','Alle']].map(([k, l]) => `<button class="${plan.layer === k ? 'on' : ''}" data-layer="${k}">${l}</button>`).join('')}</span>
       <button class="tool ${plan.tool === 'pan' ? 'on' : ''}" data-tool="pan" title="Ansehen und verschieben">✋ Ansehen</button>
       ${plan.layer === 'moebel' ? `<button class="tool ${plan.tool === 'symbol' ? 'on' : ''}" data-tool="symbol">▭ Setzen: ${esc(plan.furn)} ▾</button>`
         : `<button class="tool ${plan.tool === 'symbol' ? 'on' : ''}" data-tool="symbol">${symbolChip(plan.symbol, 20)} Setzen: ${esc(symById(plan.symbol).name)} ▾</button>`}
@@ -1602,6 +1626,7 @@ function markForm(id) {
     </div>
     ${(m.ebene || 'elektro') === 'elektro' ? `<label class="inline" style="margin-bottom:10px"><input type="checkbox" name="eigen" ${isEigen(m) ? 'checked' : ''}> eigener Stromkreis / eigene Sicherung <span class="hint">(im Plan mit <b style="color:#B4541C">S</b> markiert)</span></label>` : ''}
     ${ANSCHL[m.type] ? `<div class="ks" style="margin:-4px 0 10px">Bringt mit: ${ANSCHL[m.type]} – die einzelnen Anschlüsse musst du nicht extra setzen.</div>` : ''}
+    ${HEIZ[m.type] ? `<div class="ks" style="margin:-4px 0 10px">Braucht: ${HEIZ[m.type]}</div>` : ''}
     ${posBoxHTML(m, f)}
     <div class="field"><label for="m-notiz">Notiz</label><input id="m-notiz" name="notiz" value="${esc(m.notiz)}" placeholder="z. B. über Arbeitsplatte, für Kühlschrank, USB"></div>
     <div class="sheet-actions"><button type="button" class="btn danger" data-del-mark="${m.id}">Löschen</button>
@@ -1625,13 +1650,26 @@ function roomForm(id, p) {
     <div class="grid2"><div class="field" id="r-grossL"><label for="r-groesse" id="r-grossT">Fläche (m²)</label><input id="r-groesse" inputmode="decimal" placeholder="z. B. 18,5" value="${r && r.groesse ? String(r.groesse).replace('.', ',') : ''}"></div>
       <div class="field" id="r-arbeitF"><label for="r-arbeit">Arbeitsfläche (m)</label><input id="r-arbeit" inputmode="decimal" placeholder="z. B. 3,60" value="${r && r.arbeit ? String(r.arbeit).replace('.', ',') : ''}"></div></div>
     <div id="r-empf" class="ks" style="margin:-4px 0 12px"></div>
+    <details ${plan.layer === 'heizung' || (r && r.heizung) ? 'open' : ''} style="margin-bottom:8px"><summary style="cursor:pointer;font-weight:600;font-size:14px;padding:6px 0">Heizung</summary>
+      <div class="grid2" style="margin-top:8px"><div class="field"><label for="r-heiz">Beheizt mit</label><select id="r-heiz">${HEIZARTEN.map(([v, l]) => `<option value="${v}" ${r && (r.heizung || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="field" id="r-flF"><label for="r-fl">Fläche (m²)</label><input id="r-fl" inputmode="decimal" placeholder="z. B. 18" value="${r && r.flaeche ? String(r.flaeche).replace('.', ',') : ''}"></div></div>
+      <div class="field" id="r-hkF"><label for="r-hk">Heizkreise <span class="hint">– laut Heizungsbauer, sonst leer lassen</span></label><input id="r-hk" type="number" min="1" max="20" inputmode="numeric" value="${r && r.heizkreise ? r.heizkreise : ''}" placeholder="z. B. 2"></div>
+      <div id="r-hkEst" class="ks" style="margin:-4px 0 8px"></div>
+    </details>
     <div class="sheet-actions"><div>${r ? `<button type="button" class="btn danger" data-del-room="${r.id}">Entfernen</button>` : ''}</div>
       <div style="display:flex;gap:10px"><button type="button" class="btn sec" data-action="close">Abbrechen</button><button class="btn" type="submit">Speichern</button></div></div></form>`);
   setupCombo('r-name', uniq([...ORTE.filter(o => !['Haus allgemein', 'Außen am Haus', 'Garten', 'Vorgarten', 'Einfahrt', 'EG', 'DG', 'Keller', 'Dach'].includes(o)), 'Flur', 'Treppe', 'Schlafzimmer', 'Kinderzimmer', 'Arbeitszimmer', 'Gäste-WC', 'Abstellraum', 'Hauswirtschaftsraum', 'Technik', 'Esszimmer', 'Terrasse']));
   setTimeout(() => $('#r-name').focus(), 50);
   let artTouched = !!(r && r.art !== undefined);
   $('#r-art').value = r ? raumArt(r) : '';
-  const tmp = () => ({ name: $('#r-name').value.trim(), art: $('#r-art').value, groesse: parseEuro($('#r-groesse').value) || 0, gross: !!(r && r.gross), arbeit: parseEuro($('#r-arbeit').value) || 0 });
+  const tmp = () => ({ name: $('#r-name').value.trim(), art: $('#r-art').value, groesse: parseEuro($('#r-groesse').value) || 0, gross: !!(r && r.gross), arbeit: parseEuro($('#r-arbeit').value) || 0,
+    heizung: $('#r-heiz').value, flaeche: parseEuro($('#r-fl').value) || 0, heizkreise: Number($('#r-hk').value) || 0 });
+  const updHeiz = () => { const t = tmp(), fbh = t.heizung.includes('fbh');
+    $('#r-hkF').style.display = fbh ? '' : 'none'; $('#r-flF').style.visibility = fbh ? '' : 'hidden';
+    const a = raumFlaeche(t), est = hkSchaetzung(a);
+    $('#r-hkEst').innerHTML = !fbh ? '' : est ? `Faustregel: bei ${String(a).replace('.', ',')} m² etwa <b>${est[0] === est[1] ? est[0] : est[0] + '–' + est[1]} Heizkreis${est[1] > 1 ? 'e' : ''}</b> (1 je 10–15 m², max. ca. 100 m Rohr je Kreis, jeder Raum mindestens einen eigenen). Genau legt es der Heizungsbauer mit der Heizlastberechnung fest.` : 'Trag die Fläche ein, dann schätzt die App die Zahl der Heizkreise.';
+    if (!$('#r-fl').value && t.groesse && !t.art.split('+').includes('flur')) $('#r-fl').placeholder = String(t.groesse).replace('.', ','); };
+  $('#r-heiz').addEventListener('change', updHeiz); ['r-fl', 'r-hk', 'r-groesse'].forEach(i => $('#' + i).addEventListener('input', updHeiz)); setTimeout(updHeiz, 0);
   const upd = () => {
     if (!artTouched) $('#r-art').value = guessArt($('#r-name').value);
     const t = tmp(), parts = t.art.split('+'), g = parts.find(x => GROSS_TXT[x]);
@@ -1648,7 +1686,7 @@ function roomForm(id, p) {
   $('#roomForm').addEventListener('submit', async e => {
     e.preventDefault(); const name = $('#r-name').value.trim(); if (!name) return;
     f.rooms = f.rooms || []; const t = tmp();
-    const extra = { art: t.art, groesse: t.groesse || 0, arbeit: t.arbeit || 0 };
+    const extra = { art: t.art, groesse: t.groesse || 0, arbeit: t.arbeit || 0, heizung: t.heizung, flaeche: t.flaeche || 0, heizkreise: t.heizkreise || 0 };
     if (r) { marks.filter(m => m.floorId === f.id && m.raum === r.name).forEach(m => { m.raum = name; put('marks', m); }); r.name = name; Object.assign(r, extra); }
     else f.rooms.push({ id: uid(), name, x: p.x, y: p.y, ...extra });
     await put('floors', f); closeSheet(); drawPlan(); toast('Raum gespeichert');
@@ -1789,7 +1827,7 @@ async function printPlan() {
     + fm.map(m => { const eb = EBENEN[m.ebene || 'elektro']; return `<g transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe}"><circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}${isEigen(m) ? EIGEN_BADGE : ''}</g>`; }).join('') + '</svg>';
   const used = {}; fm.forEach(m => used[m.type] = (used[m.type] || 0) + 1);
   const legend = Object.keys(used).sort((a, b) => symById(a).name.localeCompare(symById(b).name, 'de')).map(t => `<span style="display:inline-flex;align-items:center;gap:4px;margin:0 14px 6px 0;font-size:12px">${symbolChip(t, 18)} ${esc(symById(t).name)} (${used[t]})</span>`).join('');
-  const titel = plan.layer === 'alle' ? 'Elektro, Wasser & Möbel' : plan.layer === 'moebel' ? 'Einrichtung' : EBENEN[plan.layer].titel;
+  const titel = plan.layer === 'alle' ? 'Elektro, Wasser, Heizung & Möbel' : plan.layer === 'moebel' ? 'Einrichtung' : EBENEN[plan.layer].titel;
   openSheet(`<div class="printarea"><h2 style="margin-bottom:2px">${esc(f.name)} – ${titel}</h2><div style="font-size:12px;color:var(--muted);margin-bottom:8px">Stand ${new Date().toLocaleDateString('de-DE')} · ${fm.length} ${fm.length === 1 ? 'Symbol' : 'Symbole'}${furn.length ? ' · ' + furn.length + ' Möbel' : ''}</div>
     ${svg}<div style="margin-top:8px">${legend}</div></div>
     <div class="sheet-actions noprint"><span style="font-size:12px;color:var(--muted)">Gedruckt wird die gewählte Etage und Ebene (oben umschaltbar).</span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Schließen</button><button class="btn" data-action="print">Drucken</button></div></div>`);
@@ -2209,10 +2247,18 @@ const geraeteTxt = (f, name) => { const g = geraeteDosen(f, name); return g && !
 const STUFE = () => Number(settings.ausstattung) || 2;
 const STERNE = s => '★'.repeat(s);
 function roomCountSVG(f, r, k) {
+  if (plan.layer === 'heizung') { const t = heizTxt(r); return t ? `<text y="${16 * k}" text-anchor="middle" font-size="${11 * k}" font-weight="600" font-family="Inter,sans-serif" fill="#A63F24" stroke="#fff" stroke-width="${3 * k}" paint-order="stroke">${esc(t)}</text>` : ''; }
   if (plan.layer !== 'elektro' || !plan.showEmpf) return '';
   const e = empfehlung(r, STUFE()); if (!e) return '';
   const ist = steckplaetze(f, r.name), ok = ist >= e.soll;
   return `<text y="${16 * k}" text-anchor="middle" font-size="${11 * k}" font-weight="600" font-family="Inter,sans-serif" fill="${ok ? '#1E6B42' : '#B4541C'}" stroke="#fff" stroke-width="${3 * k}" paint-order="stroke">${ok ? '✓' : '!'} ${ist}/${e.soll}${e.offen ? '+' : ''} Steckdosen${geraeteTxt(f, r.name)}</text>`;
+}
+function heizTxt(r) {
+  if (!r.heizung) return '';
+  if (r.heizung === 'keine') return 'unbeheizt';
+  const fbh = r.heizung.includes('fbh'), est = hkSchaetzung(raumFlaeche(r));
+  const hk = fbh ? (r.heizkreise ? ` · ${r.heizkreise} Heizkreis${r.heizkreise > 1 ? 'e' : ''}` : est ? ` · ca. ${est[0] === est[1] ? est[0] : est[0] + '–' + est[1]} Heizkreise` : '') : '';
+  return (r.heizung === 'fbh' ? 'FBH' : r.heizung === 'hk' ? 'Heizkörper' : 'FBH + Heizkörper') + hk;
 }
 function empfBadge(f, r) {
   const e = empfehlung(r, STUFE()); if (!e) return '';
@@ -2238,7 +2284,20 @@ function summaryHTML(L) {
       + row('Netzwerk (LAN)', m => m.type === 'lan', m => m.anzahl || 1) + row('TV / Antenne', m => m.type === 'tv', m => m.anzahl || 1)
       + row('Rauch-/Bewegungsmelder', m => ['rauch', 'bewegung'].includes(m.type)) + row('Sonstiges (Klingel, Thermostat, Wallbox)', m => ['klingel', 'thermostat', 'wallbox'].includes(m.type));
   } else {
-    SYMBOLS.filter(sy => sy.ebene === 'wasser').forEach(sy => { body += row(esc(sy.name), m => m.type === sy.id); });
+    SYMBOLS.filter(sy => sy.ebene === L).forEach(sy => { body += row(esc(sy.name), m => m.type === sy.id); });
+  }
+  if (L === 'heizung') {
+    const rs = floors.flatMap(f => (f.rooms || []).map(r => ({ f, r }))), fbh = rs.filter(x => (x.r.heizung || '').includes('fbh'));
+    const hkF = f => fbh.filter(x => x.f.id === f.id).reduce((n, x) => n + (Number(x.r.heizkreise) || 0), 0);
+    const estF = f => fbh.filter(x => x.f.id === f.id && !x.r.heizkreise).map(x => hkSchaetzung(raumFlaeche(x.r))).filter(Boolean).reduce((a, e) => [a[0] + e[0], a[1] + e[1]], [0, 0]);
+    const fl = floors.filter(f => fbh.some(x => x.f.id === f.id));
+    if (fl.length) {
+      const cells = [...fl, null].map(f => { const list = f ? [f] : fl; const n = list.reduce((s, x) => s + hkF(x), 0), e = list.map(estF).reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0]);
+        return e[1] ? `ca. ${n + e[0] === n + e[1] ? n + e[0] : (n + e[0]) + '–' + (n + e[1])}` : n || '–'; });
+      body += `<tr><td><b>Heizkreise Fußbodenheizung</b><div class="ks">„ca.“ = mit Faustregel für Räume ohne eingetragene Zahl</div></td>${cells.map((c, i) => `<td style="text-align:right;${i === cells.length - 1 ? 'font-weight:700' : ''}">${c}</td>`).join('')}</tr>`;
+    }
+    const ohne = rs.filter(x => !x.r.heizung).length;
+    if (rs.length) body += `<tr><td>Räume mit Fußbodenheizung / Heizkörper / ohne Angabe</td><td colspan="${cols.length}" style="text-align:right">${fbh.length} / ${rs.filter(x => (x.r.heizung || '').includes('hk')).length} / ${ohne}</td></tr>`;
   }
   if (L === 'elektro') {
     let soll = 0, ist = 0, offen = false, n = 0, low = [];
@@ -2246,7 +2305,11 @@ function summaryHTML(L) {
     if (n) body += `<tr><td><b>Empfehlung ${STERNE(STUFE())}</b> für ${n} Räume (allgemeine Steckdosen)</td><td colspan="${cols.length}" style="text-align:right"><b>${ist} von ${soll}${offen ? '+' : ''}</b>${low.length ? `<div class="ks" style="text-align:right">noch zu wenig: ${low.join(', ')}</div>` : ' ✓'}</td></tr>`;
   }
   const wasserGer = marks.filter(m => ['gsm', 'wm', 'trockner'].includes(m.type)).length;
-  const hint = L === 'elektro' && wasserGer ? `<div class="ks" style="margin-top:4px">Hinweis: In der Ebene Wasser stehen ${wasserGer} Gerät(e) wie Spül- oder Waschmaschine – die brauchen jeweils eine Steckdose, die hier als Steckdose gesetzt sein sollte.</div>` : '';
+  const heizGer = marks.filter(m => ['wpa', 'wpi'].includes(m.type)).length, thermo = marks.filter(m => m.type === 'thermostat').length;
+  const hint = L === 'elektro' ? (wasserGer ? `<div class="ks" style="margin-top:4px">Hinweis: In der Ebene Wasser stehen ${wasserGer} Gerät(e) wie Spül- oder Waschmaschine – die brauchen jeweils eine Steckdose, die hier als Steckdose gesetzt sein sollte.</div>` : '')
+      + (heizGer ? `<div class="ks" style="margin-top:4px">Hinweis: In der Ebene Heizung ${heizGer === 1 ? 'steht ein Wärmepumpen-Gerät' : `stehen ${heizGer} Wärmepumpen-Geräte`} – mit dem Elektriker die Stromversorgung (meist eigener Stromkreis, Außengerät oft 400 V) und den Zähleranschluss klären.</div>` : '')
+      + (thermo ? `<div class="ks" style="margin-top:4px">${thermo} Raumthermostat(e) in der Ebene Heizung – bei Kabel-Thermostaten braucht jedes eine Leitung zum Verteiler.</div>` : '')
+    : L === 'heizung' ? `<div class="ks" style="margin-top:4px">Pro Etage reicht meist ein Heizkreisverteiler; er braucht so viele Abgänge wie Heizkreise auf der Etage, am besten mit 1–2 als Reserve. Die genaue Auslegung macht der Heizungsbauer mit der Heizlastberechnung.</div>` : '';
   return `<h3 style="margin:20px 0 6px">Zusammenfassung ${EBENEN[L].name}</h3><table class="ptable"><thead><tr><th></th>${cols.map(f => `<th style="text-align:right">${f ? esc(f.name) : 'Gesamt'}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>${hint}`;
 }
 function planList() {
@@ -2254,25 +2317,29 @@ function planList() {
   const parts = layers.map(L => {
     const rows = [];
     floors.forEach(f => {
-      const fm = marks.filter(m => m.floorId === f.id && (m.ebene || 'elektro') === L); if (!fm.length) return;
+      const fm = marks.filter(m => m.floorId === f.id && (m.ebene || 'elektro') === L);
+      const hr = L === 'heizung' ? (f.rooms || []).filter(r => r.heizung) : [];
+      if (!fm.length && !hr.length) return;
       const byRoom = {}; fm.forEach(m => (byRoom[m.raum || 'Ohne Raum'] = byRoom[m.raum || 'Ohne Raum'] || []).push(m));
       rows.push(`<h3 style="margin:16px 0 6px">${esc(f.name)}</h3>`);
+      if (hr.length) rows.push(`<table class="ptable"><colgroup><col style="width:34%"><col style="width:30%"><col style="width:14%"><col></colgroup><thead><tr><th>Raum</th><th>Beheizt mit</th><th style="text-align:right">Fläche</th><th style="text-align:right">Heizkreise</th></tr></thead><tbody>${hr.sort((a, b) => a.name.localeCompare(b.name, 'de')).map(r => { const a = raumFlaeche(r), e = hkSchaetzung(a), fbh = r.heizung.includes('fbh');
+        return `<tr><td>${esc(r.name)}</td><td>${esc(heizName(r.heizung))}</td><td style="text-align:right">${a ? String(a).replace('.', ',') + ' m²' : ''}</td><td style="text-align:right">${!fbh ? '' : r.heizkreise ? r.heizkreise : e ? `ca. ${e[0] === e[1] ? e[0] : e[0] + '–' + e[1]}` : '?'}</td></tr>`; }).join('')}</tbody></table>`);
       Object.keys(byRoom).sort((a, b) => a === 'Ohne Raum' ? 1 : b === 'Ohne Raum' ? -1 : a.localeCompare(b, 'de')).forEach(r => {
-        const grp = {}; byRoom[r].forEach(m => { const key = m.type + '|' + (m.anzahl || 1) + '|' + (m.hoehe ?? '') + '|' + [ELEK[m.type] ? ELEK[m.type].txt : '', isEigen(m) ? 'eigener Stromkreis' : '', ANSCHL[m.type] ? 'Anschlüsse: ' + ANSCHL[m.type] : '', m.notiz || ''].filter(Boolean).join(' · '); grp[key] = (grp[key] || 0) + 1; });
+        const grp = {}; byRoom[r].forEach(m => { const key = m.type + '|' + (m.anzahl || 1) + '|' + (m.hoehe ?? '') + '|' + [ELEK[m.type] ? ELEK[m.type].txt : '', isEigen(m) ? 'eigener Stromkreis' : '', ANSCHL[m.type] ? 'Anschlüsse: ' + ANSCHL[m.type] : '', L === 'heizung' && HEIZ[m.type] ? HEIZ[m.type] : '', m.notiz || ''].filter(Boolean).join(' · '); grp[key] = (grp[key] || 0) + 1; });
         const rObj = (f.rooms || []).find(x => x.name === r);
         rows.push(`<table class="ptable"><colgroup><col style="width:40px"><col style="width:44%"><col style="width:80px"><col></colgroup><thead><tr><th colspan="4">${esc(r)}${L === 'elektro' && rObj ? ' ' + empfBadge(f, rObj) : ''}</th></tr></thead><tbody>${Object.entries(grp).sort().map(([key, cnt]) => { const [t, a, h, n] = key.split('|'); const sy = symById(t);
           return `<tr><td>${symbolChip(t, 22)}</td><td>${cnt} × ${esc(sy.name)}${Number(a) > 1 ? ` (${a}-fach)` : ''}</td><td style="white-space:nowrap">${h ? h + ' cm' : ''}</td><td>${esc(n)}</td></tr>`; }).join('')}</tbody></table>`);
       });
     });
     return `<div style="${L !== layers[0] ? 'page-break-before:always;margin-top:24px' : ''}"><h2>${EBENEN[L].titel}</h2><div style="font-size:13px;color:var(--muted)">Stand ${new Date().toLocaleDateString('de-DE')} · Höhen über Fertigfußboden</div>
-      ${rows.join('') || '<div class="empty">Noch keine Symbole gesetzt.</div>'}${rows.length ? summaryHTML(L) : ''}</div>`;
+      ${rows.join('') || `<div class="empty">${L === 'heizung' ? 'Noch nichts eingetragen. Setze Symbole oder gib bei den Räumen („Raum benennen“ → Raum antippen) unter „Heizung“ an, wie sie beheizt werden.' : 'Noch keine Symbole gesetzt.'}</div>`}${rows.length ? summaryHTML(L) : ''}</div>`;
   });
-  const stufeSel = plan.layer === 'wasser' ? '' : `<div class="noprint" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span class="ks" style="margin:0">Steckdosen-Empfehlung nach RAL-RG 678:</span>
+  const stufeSel = ['wasser', 'heizung'].includes(plan.layer) ? '' : `<div class="noprint" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><span class="ks" style="margin:0">Steckdosen-Empfehlung nach RAL-RG 678:</span>
     <span class="seg">${[[1, '★ Minimum'], [2, '★★ Standard'], [3, '★★★ Komfort']].map(([v, l]) => `<button class="${STUFE() === v ? 'on' : ''}" data-stufe="${v}">${l}</button>`).join('')}</span>
     <label class="inline" style="margin:0"><input type="checkbox" id="geraeteMit" ${settings.geraeteMit ? 'checked' : ''}> Geräte-Steckdosen mitzählen</label></div>`;
   setTimeout(() => { const cb = $('#geraeteMit'); if (cb) cb.addEventListener('change', async () => { await setSetting('geraeteMit', cb.checked); drawPlan(); planList(); }); }, 0);
   openSheet(`${stufeSel}<div class="printarea">${parts.join('')}</div>
-    <div class="sheet-actions noprint"><span style="font-size:12px;color:var(--muted)">${plan.layer === 'alle' ? '' : 'Zeigt die gewählte Ebene. „Alle“ oben zeigt beide Listen.'}</span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Schließen</button><button class="btn" data-action="print">Drucken</button></div></div>`);
+    <div class="sheet-actions noprint"><span style="font-size:12px;color:var(--muted)">${plan.layer === 'alle' ? '' : 'Zeigt die gewählte Ebene. „Alle“ oben zeigt alle Listen.'}</span><div style="display:flex;gap:10px"><button class="btn sec" data-action="close">Schließen</button><button class="btn" data-action="print">Drucken</button></div></div>`);
 }
 
 /* ---------- Abgleich zwischen Geräten (privates GitHub-Repository) ---------- */
@@ -3253,7 +3320,9 @@ function viewAnleitung() {
     <li><b>Setzen:</b> Symbol auswählen (Steckdose, Schalter, Lampe, LAN, TV, Starkstrom, Außensteckdose, Rauch- und Bewegungsmelder, Rollladenschalter, Klingel, Raumthermostat, Wallbox) und auf den Plan tippen. Im Setzen-Modus lassen sich Symbole ziehen.</li>
     <li>Ein Symbol antippen: Art, Raum, Anzahl (z. B. 2-fach), Höhe in cm und Notiz ändern, kopieren oder löschen.</li>
     <li><b>Ansehen:</b> ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen, „Ganz“ zeigt die ganze Etage.</li>
-    <li><b>Ebenen:</b> oben zwischen <b>Elektro</b>, <b>Wasser</b> und <b>Alle</b> wechseln. Die Symbole der anderen Ebene werden blass dargestellt. Wasser-Symbole sind petrolfarben: Kalt- und Warmwasser, Abfluss, Waschbecken, WC, Dusche, Badewanne, Spüle, Spül- und Waschmaschine, Trockner, Außenwasserhahn, Bodenablauf, Heizkreisverteiler FBH, Wasserenthärter, Hauswasseranschluss.</li>
+    <li><b>Ebenen:</b> oben zwischen <b>Elektro</b>, <b>Wasser</b>, <b>Heizung</b>, <b>Möbel</b> und <b>Alle</b> wechseln. Die Symbole der anderen Ebenen werden blass dargestellt. Wasser-Symbole sind petrolfarben: Kalt- und Warmwasser, Abfluss, Waschbecken, WC, Dusche, Badewanne, Spüle, Spül- und Waschmaschine, Trockner, Außenwasserhahn, Bodenablauf, Wasserenthärter, Hauswasseranschluss.</li>
+    <li><b>Ebene Heizung</b> (rotbraun): Wärmepumpe Außen- und Innengerät, Warmwasser- und Pufferspeicher, Heizkreisverteiler, Raumthermostat, Heizkörper, Badheizkörper, Kaminofen, Schornstein. Beim Antippen steht, was das Gerät braucht (z. B. Kondensatablauf, eigener Stromkreis). Heizkreisverteiler und Raumthermostat lagen früher in Wasser bzw. Elektro – bereits gesetzte wandern automatisch in die Ebene Heizung.</li>
+    <li><b>Wie wird ein Raum beheizt?</b> Mit „Raum benennen“ einen Raumnamen antippen und unter <b>„Heizung“</b> Fußbodenheizung, Heizkörper, beides oder unbeheizt wählen. Bei Fußbodenheizung schätzt die App aus der Fläche die Zahl der Heizkreise (Faustregel 1 je 10–15 m², jeder Raum mindestens einen). Sobald der Heizungsbauer die genaue Zahl nennt, trägst du sie ein. Im Plan steht in der Ebene Heizung unter dem Raumnamen z. B. „FBH · 2 Heizkreise“; die Liste zeigt alle Räume und die Summe je Etage – so siehst du, wie viele Abgänge der Verteiler braucht.</li>
     <li><b>Raumnamen verschieben:</b> Im Modus „Raum benennen“ (oder „Setzen“) den Namen einfach ziehen; antippen zum Umbenennen oder Entfernen.</li>
     <li><b>Plan drucken:</b> druckt die gewählte Etage mit allen Symbolen der gewählten Ebene und einer Legende.</li>
     <li><b>Liste:</b> alle Symbole je Etage und Raum mit Anzahl, Höhe und Notiz – getrennt nach Ebene, z. B. für Elektriker und Installateur.</li>
