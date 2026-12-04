@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.15.0 (04.12.2026) -->
+<!-- Hausgemacht – Version 0.15.1 (05.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.15.0';
+const APP_VERSION = '0.15.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -2165,14 +2165,14 @@ function wallView(id) {
     <rect x="${M}" y="${Y(H)}" width="${Lcm}" height="${H}" fill="#F7F8FA" stroke="#9AA6B4"/>
     <line x1="${M - 10}" y1="${Y(0)}" x2="${M + Lcm + 10}" y2="${Y(0)}" stroke="#3B424C" stroke-width="2"/>${ticks}
     <text x="${M - 4}" y="${Y(H) + 10}" text-anchor="end" font-size="9" font-family="Inter,sans-serif" fill="#6B7380">${H}</text>
-    ${furn.map(o => { const h = furnH(o.m); return `<g data-wfurn="${o.m.id}" style="cursor:pointer"><rect x="${M + o.x1}" y="${Y(h)}" width="${o.x2 - o.x1}" height="${h}" fill="rgba(90,100,114,${o.d > 25 ? .12 : .22})" stroke="#5A6472"/>
+    ${furn.map(o => { const h = furnH(o.m); return `<g data-wf="${o.m.id}" data-x1="${o.x1}" data-x2="${o.x2}" style="cursor:grab"><rect x="${M + o.x1}" y="${Y(h)}" width="${o.x2 - o.x1}" height="${h}" fill="rgba(90,100,114,${o.d > 25 ? .12 : .22})" stroke="#5A6472"/>
       <text x="${M + (o.x1 + o.x2) / 2}" y="${Y(h) + 12 * sk}" text-anchor="middle" font-size="${9 * sk}" font-family="Inter,sans-serif" fill="#3B424C">${esc(o.m.name || '')} · ${h} cm</text></g>`; }).join('')}
     ${syms.map(sym).join('')}</svg>`;
   openSheet(`<div class="printarea"><div class="noprint" style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><input id="wv-name" value="${esc(w.name)}" style="flex:1;min-width:160px;font-weight:600">
       <label class="posin" style="flex:none"><span style="width:auto">Raumhöhe</span><input id="wv-h" inputmode="numeric" value="${H}" style="width:64px"><span>cm</span></label></div>
     <h2 class="printonly">${esc(f.name)} – ${esc(w.name)}</h2>
     ${svg}
-    <div class="ks" style="margin-top:6px">Wandlänge ${(Lcm / 100).toLocaleString('de-DE', { maximumFractionDigits: 2 })} m · ${syms.length} Symbole · ${furn.length} Möbel vor der Wand. Symbole ziehen: <b>hoch/runter = Höhe</b>, <b>seitlich = Position</b> an der Wand. Möbel antippen für Höhe und Maße.</div></div>
+    <div class="ks" style="margin-top:6px">Wandlänge ${(Lcm / 100).toLocaleString('de-DE', { maximumFractionDigits: 2 })} m · ${syms.length} Symbole · ${furn.length} Möbel vor der Wand. Symbole ziehen: <b>hoch/runter = Höhe</b>, <b>seitlich = Position</b> an der Wand. Möbel <b>seitlich ziehen</b> zum Verschieben entlang der Wand, antippen für Höhe und Maße.</div></div>
     <div class="sheet-actions noprint"><div style="display:flex;gap:8px"><button class="btn danger" data-wall-del="${w.id}">Löschen</button><button class="btn sec" data-wall-flip="${w.id}">Andere Seite</button></div>
       <div style="display:flex;gap:8px"><button class="btn sec" data-action="print">Drucken</button><button class="btn" data-action="close">Schließen</button></div></div>`);
   $('#sheet').style.maxWidth = '1000px';
@@ -2181,12 +2181,20 @@ function wallView(id) {
   // Symbole ziehen
   const el = $('#wallSvg'); let drag = null;
   const pt = e => { const p = el.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(el.getScreenCTM().inverse()); };
-  el.addEventListener('pointerdown', e => { const gEl = e.target.closest('[data-wsym]'); if (!gEl) return; e.preventDefault(); el.setPointerCapture(e.pointerId);
+  el.addEventListener('pointerdown', e => {
+    const fEl = !e.target.closest('[data-wsym]') && e.target.closest('[data-wf]');
+    if (fEl) { e.preventDefault(); el.setPointerCapture(e.pointerId); drag = { furn: marks.find(x => x.id === fEl.dataset.wf), gEl: fEl, x0: pt(e).x, x1: Number(fEl.dataset.x1), x2: Number(fEl.dataset.x2), dx: 0 }; return; }
+    const gEl = e.target.closest('[data-wsym]'); if (!gEl) return; e.preventDefault(); el.setPointerCapture(e.pointerId);
     const m = marks.find(x => x.id === gEl.dataset.wsym); drag = { m, gEl, d: g.D(m) }; });
   el.addEventListener('pointermove', e => { if (!drag) return; const p = pt(e);
+    if (drag.furn) { drag.dx = Math.max(-drag.x1, Math.min(Lcm - drag.x2, Math.round((p.x - drag.x0) / 5) * 5)); drag.gEl.setAttribute('transform', `translate(${drag.dx} 0)`); return; }
     drag.x = Math.max(0, Math.min(Lcm, Math.round((p.x - M) / 5) * 5)); drag.h = Math.max(0, Math.min(H, Math.round((M + H - p.y) / 5) * 5));
     drag.gEl.setAttribute('transform', `translate(${M + drag.x} ${Y(drag.h)}) scale(${sk})`); drag.gEl.querySelector('text').textContent = drag.h + ' cm'; });
-  el.addEventListener('pointerup', async () => { if (!drag) return; const o = drag; drag = null; if (o.x == null) return markForm(o.m.id);
+  el.addEventListener('pointerup', async () => { if (!drag) return; const o = drag; drag = null;
+    if (o.furn) { if (!o.dx) return furnForm(o.furn.id);
+      const px = o.dx / 100 * P; o.furn.x += g.R.x * px; o.furn.y += g.R.y * px; o.furn.raum = nearestRoom(f, o.furn.x, o.furn.y) || o.furn.raum;
+      await put('marks', o.furn); drawPlan(); return wallView(id); }
+    if (o.x == null) return markForm(o.m.id);
     const xr = o.x / 100 * P + g.x0, dd = o.d * g.s;                     // zurück in Plan-Koordinaten
     o.m.x = w.a.x + g.R.x * xr + g.n.x * dd; o.m.y = w.a.y + g.R.y * xr + g.n.y * dd; o.m.hoehe = o.h;
     o.m.raum = (await smartRoom(f, o.m.x, o.m.y)) || o.m.raum; await put('marks', o.m); drawPlan(); wallView(id); });
@@ -2768,11 +2776,14 @@ let kFile = null;
 function pickKostenFile(camera) {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = camera ? 'image/*' : 'image/*,application/pdf,.pdf'; if (camera) inp.setAttribute('capture', 'environment');
   inp.className = 'sr'; document.body.appendChild(inp);
-  inp.onchange = () => { kFile = inp.files[0] || null; inp.remove(); const l = $('#k-file'); if (l && kFile) l.textContent = '✓ ' + kFile.name + ' – wird beim Speichern abgelegt'; };
+  inp.onchange = async () => { kFile = inp.files[0] || null; inp.remove(); const l = $('#k-file'); if (!l || !kFile) return;
+    kFile._dup = await fileDup(kFile);
+    l.textContent = kFile._dup ? `✓ ${kFile.name} – schon unter Dokumente vorhanden („${docLabel(kFile._dup)}“), wird damit verknüpft statt doppelt abgelegt` : '✓ ' + kFile.name + ' – wird beim Speichern abgelegt'; };
   inp.click();
 }
 async function storeKostenFile(titel, kontakt, gewerk) {
   if (!kFile) return '';
+  if (kFile._dup && docs.some(d => d.id === kFile._dup.id)) { const id = kFile._dup.id; kFile = null; return id; }
   const [d] = await saveDocs([{ file: kFile, titel, kategorie: 'Angebote & Rechnungen' }], { kontakt, gewerk });
   kFile = null; return d.id;
 }
@@ -3331,7 +3342,7 @@ function viewAnleitung() {
     <li><b>Eingezeichnete Möbel ausblenden:</b> „Grau ausblenden“ macht graue Flächen im Plan weiß (z. B. Tische, Sofas, Küchenzeilen der Architektin). Übrig gebliebene Umrisse entfernst du mit <b>⌫ Radieren</b>: Rahmen darum ziehen. Mit „Fertig“ verlässt du das Radieren; die Bereiche bleiben dann fest weiß. Nur im Radier-Modus erscheint an jedem Rahmen ein ↺ zum Wiederherstellen – am Original-Plan ändert sich nichts.</li>
     <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
     <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, runder Couch- oder Esstisch, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf rund/oval, L- oder U-Form umstellen (bei rund: Breite = Tiefe = Durchmesser). Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
-    <li><b>Wandansicht:</b> ▯ Wandansicht wählen und Anfang und Ende einer Wand antippen (an der Raum-Innenseite). Die App zeigt die Wand von vorne: Steckdosen, Schalter und Anschlüsse in ihrer Höhe, Möbel als Blöcke mit ihrer Höhe davor. Symbole lassen sich dort ziehen – hoch/runter ändert die Höhe, seitlich die Position an der Wand. „Andere Seite“ dreht die Blickrichtung um; Name und Raumhöhe sind oben änderbar; Drucken geht auch. Gespeicherte Wände erscheinen oben in der Hinweiszeile zum erneuten Öffnen.</li>
+    <li><b>Wandansicht:</b> ▯ Wandansicht wählen und Anfang und Ende einer Wand antippen (an der Raum-Innenseite). Die App zeigt die Wand von vorne: Steckdosen, Schalter und Anschlüsse in ihrer Höhe, Möbel als Blöcke mit ihrer Höhe davor. Symbole lassen sich dort ziehen – hoch/runter ändert die Höhe, seitlich die Position an der Wand. Möbel lassen sich dort seitlich entlang der Wand verschieben – praktisch, um sie zwischen Steckdosen und Fenstern auszurichten. „Andere Seite“ dreht die Blickrichtung um; Name und Raumhöhe sind oben änderbar; Drucken geht auch. Gespeicherte Wände erscheinen oben in der Hinweiszeile zum erneuten Öffnen.</li>
     <li><b>Raum-Zuordnung:</b> Beim Setzen oder Verschieben ordnet die App ein Symbol dem nächsten Raumschild zu, zu dem keine Wand im Weg ist (sie erkennt Linien im Plan). Bei offenen Übergängen ist das eine Schätzung – im Formular lässt sich der Raum ändern. Unter ⋯ → „Räume zuordnen“ ordnet die App alle Symbole einer Etage neu zu. Tipp: Raumschilder möglichst mittig in den Raum setzen.</li>
     <li><b>Steckdosen-Empfehlung:</b> Gib beim Raum (Raum antippen) die <b>Raumart</b> an – die App schlägt sie aus dem Namen vor –, bei Wohn-/Schlafzimmer die Fläche in m² (Grenze 20 bzw. 16 m²), beim Flur die Länge (Grenze 4 m) und bei Küche/Hausarbeitsraum die Länge der Arbeitsfläche. Für andere Räume (Bad, WC, Essen, Arbeitszimmer …) nennt die Richtlinie eine feste Zahl unabhängig von der Größe. Dann zeigt der Plan in der Ebene Elektro unter dem Raumnamen z. B. „! 6/11 Steckdosen“ (orange = noch zu wenig, grün ✓ = erreicht). Grundlage ist die Richtlinie RAL-RG 678 (2023): ★ Minimum nach DIN 18015-2, ★★ Standard, ★★★ Komfort – umschaltbar in der Liste. Gezählt werden Steckplätze allgemeiner Steckdosen (eine 2-fach zählt 2). Geräte-Steckdosen (Kühlschrank, Backofen, Mikrowelle …) stehen daneben, z. B. „10/12 Steckdosen + 3 Geräte“ – laut Richtlinie kommen sie zusätzlich zu den allgemeinen dazu. Wer sie trotzdem mitzählen möchte, setzt in der Liste den Haken „Geräte-Steckdosen mitzählen“. Bei zusammengelegten Bereichen (z. B. Wohnen + Essen) zieht die Richtlinie je Bereich eine Steckdose ab.</li>
     <li><b>Liste:</b> Am Ende jeder Ebene steht eine <b>Zusammenfassung</b> je Etage und gesamt – z. B. Steckplätze, Anzahl Steckdosen-Stellen, Geräte-Steckdosen, eigene Stromkreise, Schalter, LAN. Geräte wie Kühlschrank oder Mikrowelle zählen dort als Steckdose mit; in der Raumliste steht dazu „braucht 1 Steckdose“.</li>
