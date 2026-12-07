@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.17.0 (06.12.2026) -->
+<!-- Hausgemacht – Version 0.17.1 (07.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.17.0';
+const APP_VERSION = '0.17.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -3258,19 +3258,22 @@ function viewTagebuch() {
   const nProb = journal.filter(e => e.problem && !e.behoben).length, nEnt = journal.filter(e => e.art === 'entscheidung').length;
   const chips = [['alle', 'Alle'], ['eintrag', 'Bautage'], ['entscheidung', `Entscheidungen${nEnt ? ' (' + nEnt + ')' : ''}`], ...(nProb ? [['problem', `Offene Probleme (${nProb})`]] : []), ['fotos', 'Mit Fotos']];
   const hs = helferSumme(journal), tot = Object.values(hs).reduce((a, b) => a + b, 0);
+  const nOhne = journal.filter(e => (e.helfer || []).some(h => h.name && !Number(h.h))).length;
+  if (nOhne) chips.push(['ohneStd', `Stunden fehlen (${nOhne})`]); else if (jFilter === 'ohneStd') jFilter = 'alle';
   $('#view').innerHTML = `<div class="page-head"><div class="page-title">Bautagebuch</div><button class="btn small" data-action="new-journal">+ Eintrag</button></div>
     <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#555D69" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
       <input id="jq" placeholder="Suchen – z. B. Bad, Elektriker, Fenster" aria-label="Bautagebuch durchsuchen" value="${esc(jQuery)}"></label>
     <div class="chips">${chips.map(([k, l]) => `<button class="chip ${jFilter === k ? 'on' : ''}" data-jfilter="${k}">${esc(l)}</button>`).join('')}</div>
-    ${tot ? `<div class="card" style="font-size:14px;line-height:1.55;cursor:pointer" data-action="helfer-stunden"><div class="card-head" style="margin-bottom:2px"><div class="label">Helferstunden (für die BG BAU)</div><span class="linkbtn">Nach Monat</span></div>
-      Gesamt <b>${fmtH(tot)}</b> · ${Object.entries(hs).sort((a, b) => b[1] - a[1]).map(([n, h]) => `${esc(n)} ${fmtH(h)}`).join(' · ')}</div>` : ''}
+    ${tot || nOhne ? `<div class="card" style="font-size:14px;line-height:1.55;cursor:pointer" data-action="helfer-stunden"><div class="card-head" style="margin-bottom:2px"><div class="label">Helferstunden (für die BG BAU)</div><span class="linkbtn">Nach Monat</span></div>
+      Gesamt <b>${fmtH(tot)}</b>${tot ? ' · ' + Object.entries(hs).sort((a, b) => b[1] - a[1]).map(([n, h]) => `${esc(n)} ${fmtH(h)}`).join(' · ') : ''}
+      ${nOhne ? `<div style="color:var(--warn);font-weight:600;margin-top:2px">Bei ${nOhne} Eintr${nOhne === 1 ? 'ag' : 'ägen'} fehlen noch Stunden</div>` : ''}</div>` : ''}
     <div id="jlist"></div>`;
   $('#jq').addEventListener('input', e => { jQuery = e.target.value; renderJournal(); });
   renderJournal();
 }
 function renderJournal() {
   const q = jQuery.trim().toLowerCase();
-  const list = journal.filter(e => (jFilter === 'alle' || (jFilter === 'problem' ? e.problem && !e.behoben : jFilter === 'fotos' ? (e.docIds || []).length : (e.art || 'eintrag') === jFilter))
+  const list = journal.filter(e => (jFilter === 'alle' || (jFilter === 'problem' ? e.problem && !e.behoben : jFilter === 'fotos' ? (e.docIds || []).length : jFilter === 'ohneStd' ? (e.helfer || []).some(h => h.name && !Number(h.h)) : (e.art || 'eintrag') === jFilter))
     && (!q || [e.titel, e.text, e.wer, e.ort, (e.helfer || []).map(h => h.name).join(' ')].join(' ').toLowerCase().includes(q)))
     .sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || (b.erstellt || '').localeCompare(a.erstellt || ''));
   if (!list.length) { $('#jlist').innerHTML = `<div class="card"><div class="empty">${journal.length ? 'Keine passenden Einträge.' : 'Hier hältst du fest, was auf der Baustelle passiert: wer da war, was gemacht wurde, Fotos und Probleme – und welche Entscheidungen ihr warum getroffen habt. Über „+ Eintrag“ geht es los – dort kannst du oben auch „Entscheidung“ wählen.'}</div></div>`; return; }
@@ -3279,7 +3282,8 @@ function renderJournal() {
     const m = (e.datum || '').slice(0, 7);
     if (m !== mon) { if (mon) html += '</div>'; mon = m; const d = new Date(e.datum + 'T12:00'); html += `<h3 style="margin:16px 0 6px;font-size:14px;color:var(--muted)">${isNaN(d) ? 'Ohne Datum' : d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</h3><div class="list">`; }
     const d = new Date(e.datum + 'T12:00'), ent = e.art === 'entscheidung', ph = (e.docIds || []).map(id => docs.find(x => x.id === id)).filter(Boolean);
-    const meta = [ent ? (e.wer ? 'mit ' + e.wer : '') : e.wer, e.ort, !ent && e.wetter, helferH(e) ? '👷 ' + fmtH(helferH(e)) : '', ph.length ? '📷 ' + ph.length : ''].filter(Boolean).map(esc);
+    const ohne = (e.helfer || []).filter(h => h.name && !Number(h.h)).map(h => h.name);
+    const meta = [ent ? (e.wer ? 'mit ' + e.wer : '') : e.wer, e.ort, !ent && e.wetter, helferH(e) ? '👷 ' + fmtH(helferH(e)) : '', ohne.length ? '👷 ' + ohne.join(', ') + ': Stunden fehlen' : '', ph.length ? '📷 ' + ph.length : ''].filter(Boolean).map(esc);
     html += `<div class="row" style="cursor:pointer;align-items:flex-start" data-journal="${e.id}">
       <div style="flex:none;width:42px;text-align:center;line-height:1.15"><div style="font-size:18px;font-weight:700">${isNaN(d) ? '–' : d.getDate()}</div><div class="ks">${isNaN(d) ? '' : WTAGE[d.getDay()]}</div></div>
       <div class="body"><div class="title">${ent ? '<span class="tag st-bearb" style="margin-right:6px">Entscheidung</span>' : ''}${e.problem ? `<span class="tag ${e.behoben ? 'st-erledigt' : 'st-wartet'}" style="margin-right:6px">${e.behoben ? 'Problem behoben' : 'Problem'}</span>` : ''}${esc(e.titel)}</div>
@@ -3303,7 +3307,7 @@ function journalForm(id, art) {
   const e = journal.find(x => x.id === id) || { art: art || 'eintrag', datum: todayISO(), helfer: [], docIds: [] };
   jFiles = []; let docIds = [...(e.docIds || [])], ent = e.art === 'entscheidung';
   const lastNames = uniq(journal.flatMap(x => (x.helfer || []).map(h => h.name)).filter(Boolean)).slice(0, 8);
-  const hRow = (h = {}) => `<div class="hrow" style="display:flex;gap:8px;margin-bottom:6px"><input class="h-name" placeholder="Name" value="${esc(h.name || '')}" style="flex:1;min-width:0"><input class="h-h" inputmode="decimal" placeholder="Std." value="${h.h ? String(h.h).replace('.', ',') : ''}" style="width:64px;flex:none"><button type="button" class="btn sec small h-rm" aria-label="Helfer entfernen" style="flex:none;width:40px;padding:0">×</button></div>`;
+  const hRow = (h = {}) => `<div class="hrow" style="display:flex;gap:8px;margin-bottom:6px"><input class="h-name" placeholder="Name" value="${esc(h.name || '')}" style="flex:1;min-width:0"><input class="h-h" inputmode="decimal" placeholder="Std." value="${h.h ? String(h.h).replace('.', ',') : ''}" style="width:56px;flex:none"><button type="button" class="chip h-q" data-q="4" style="flex:none;padding:0 8px">½ Tag</button><button type="button" class="chip h-q" data-q="8" style="flex:none;padding:0 8px">Tag</button><button type="button" class="btn sec small h-rm" aria-label="Helfer entfernen" style="flex:none;width:40px;padding:0">×</button></div>`;
   openSheet(`<h2>${id ? (ent ? 'Entscheidung' : 'Bautagebuch-Eintrag') : ent ? 'Neue Entscheidung' : 'Neuer Eintrag'}</h2><form id="jForm">
     ${id ? '' : `<div class="chips" style="margin-bottom:10px"><span class="seg"><button type="button" class="${ent ? '' : 'on'}" data-jart="eintrag">Bautag / Ereignis</button><button type="button" class="${ent ? 'on' : ''}" data-jart="entscheidung">Entscheidung</button></span></div>`}
     <div class="grid2"><div class="field"><label for="j-datum">Datum</label><input id="j-datum" type="date" value="${esc(e.datum || '')}"></div>
@@ -3312,7 +3316,7 @@ function journalForm(id, art) {
     <div class="field"><label for="j-text" id="j-xl">${ent ? 'Warum? Welche Alternativen gab es?' : 'Details'} <span class="hint">– optional</span></label><textarea id="j-text" placeholder="${ent ? 'z. B. günstiger als RAL 7016 Holz-Alu, Anika empfiehlt …' : 'z. B. was ist fertig, was fehlt noch, Absprachen'}">${esc(e.text || '')}</textarea></div>
     <div class="grid2"><div class="field"><label for="j-wer" id="j-wl">${ent ? 'Mit wem?' : 'Wer war da?'} <span class="hint">– Firmen, Kontakte</span></label>${combo('j-wer', 'wer', e.wer || '', 'z. B. Elektro Müller', true)}</div>
       <div class="field"><label for="j-ort">Bereich / Raum</label>${combo('j-ort', 'ort', e.ort || '', 'z. B. Bad oben')}</div></div>
-    <div class="field j-ein"><span class="flabel">Helfer <span class="hint">– Familie, Freunde; Stunden für die BG BAU</span></span><div id="j-helfer">${(e.helfer || []).map(hRow).join('')}</div>
+    <div class="field j-ein"><span class="flabel">Helfer <span class="hint">– Familie, Freunde; Stunden für die BG BAU. Unsicher? Grob schätzen oder leer lassen und später nachtragen.</span></span><div id="j-helfer">${(e.helfer || []).map(hRow).join('')}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button type="button" class="btn sec small" id="j-hadd">+ Helfer</button>${lastNames.map(n => `<button type="button" class="chip" data-hname="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div></div>
     <div class="field"><span class="flabel">Fotos</span><div id="j-ph" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"></div>
       <div style="display:flex;gap:8px"><button type="button" class="btn sec small" id="j-cam">📷 Foto aufnehmen</button><button type="button" class="btn sec small" id="j-pick">Fotos / Dateien wählen</button></div></div>
@@ -3331,7 +3335,8 @@ function journalForm(id, art) {
   const hBox = $('#j-helfer'), addH = h => { hBox.insertAdjacentHTML('beforeend', hRow(h)); };
   $('#j-hadd').addEventListener('click', () => { addH(); hBox.lastElementChild.querySelector('.h-name').focus(); });
   document.querySelectorAll('[data-hname]').forEach(b => b.addEventListener('click', () => { addH({ name: b.dataset.hname }); hBox.lastElementChild.querySelector('.h-h').focus(); }));
-  hBox.addEventListener('click', ev => { const rm = ev.target.closest('.h-rm'); if (rm) rm.closest('.hrow').remove(); });
+  hBox.addEventListener('click', ev => { const rm = ev.target.closest('.h-rm'), q = ev.target.closest('.h-q'); if (rm) rm.closest('.hrow').remove();
+    if (q) q.closest('.hrow').querySelector('.h-h').value = q.dataset.q; });
   const drawPh = () => { $('#j-ph').innerHTML = [...docIds.map(i => docs.find(d => d.id === i)).filter(Boolean).map(d => `<span style="position:relative">${docIcon(d).replace('44px;height:44px', '64px;height:64px')}<button type="button" data-phrm="${d.id}" aria-label="Foto entfernen" style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:11px;border:none;background:#1A1D21;color:#fff;font-size:13px;cursor:pointer">×</button></span>`),
     ...jFiles.map((f, i) => `<span style="position:relative">${/^image\//.test(f.type) ? `<img src="${f._url || (f._url = URL.createObjectURL(f))}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px">` : `<div style="width:64px;height:64px;border-radius:8px;background:var(--line2);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700">${esc((f.name.split('.').pop() || '').toUpperCase())}</div>`}<button type="button" data-phnew="${i}" aria-label="Foto entfernen" style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:11px;border:none;background:#1A1D21;color:#fff;font-size:13px;cursor:pointer">×</button></span>`)].join('') || '<span class="ks">Noch keine Fotos.</span>'; };
   $('#j-ph').addEventListener('click', ev => { const a = ev.target.closest('[data-phrm]'), b = ev.target.closest('[data-phnew]');
@@ -3541,7 +3546,7 @@ function viewAnleitung() {
   <h3>Bautagebuch & Entscheidungen</h3><ul>
     <li>Unter <b>Bautagebuch</b> (Handy: „Mehr“) oder über „+ Neu“. <b>„+ Eintrag“</b> für einen Bautag oder ein Ereignis: was gemacht wurde, wer da war, Bereich/Raum, Wetter, Fotos. Nur „Was wurde gemacht?“ ist Pflicht.</li>
     <li><b>Fotos</b> direkt mit der Kamera aufnehmen oder auswählen. Sie landen zusätzlich unter Dokumente → Fotos (mit Datum, Bereich und Firma) – so findest du z. B. alle Fotos vom Bad wieder. Tipp: Leitungen vor dem Verputzen mit Zollstock im Bild fotografieren.</li>
-    <li><b>Helfer:</b> Name und Stunden eintragen; bekannte Namen gibt es als Knopf zum Antippen. Oben im Bautagebuch stehen die Helferstunden gesamt, „Nach Monat“ zeigt eine Tabelle zum Drucken – als Nachweis für die BG BAU.</li>
+    <li><b>Helfer:</b> Name und Stunden eintragen; bekannte Namen gibt es als Knopf zum Antippen. „½ Tag“ trägt 4, „Tag“ 8 Stunden ein. Weißt du die Stunden nicht, lass das Feld leer – der Filter „Stunden fehlen“ erinnert dich ans Nachtragen. Oben im Bautagebuch stehen die Helferstunden gesamt, „Nach Monat“ zeigt eine Tabelle zum Drucken – als Nachweis für die BG BAU.</li>
     <li><b>Problem / Mangel</b> anhaken, wenn etwas noch geklärt werden muss; der Filter „Offene Probleme“ zeigt alle, bis du „ist behoben“ anhakst.</li>
     <li><b>Entscheidung</b> (im neuen Eintrag oben umschalten oder über „+ Neu“): was wurde entschieden, warum, welche Alternativen gab es, mit wem. So lässt sich später nachvollziehen, warum etwas so gebaut wurde.</li>
     <li>Ein Eintrag kann zu einer Aufgabe gehören. Suche und Filter (Bautage, Entscheidungen, Mit Fotos) helfen beim Wiederfinden.</li></ul>
