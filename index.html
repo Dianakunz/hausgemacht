@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.18.1 (07.12.2026) -->
+<!-- Hausgemacht – Version 0.18.2 (07.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.18.1';
+const APP_VERSION = '0.18.2';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -3280,7 +3280,7 @@ function viewTagebuch() {
 function renderJournal() {
   const q = jQuery.trim().toLowerCase();
   const list = journal.filter(e => (jFilter === 'alle' || (jFilter === 'problem' ? e.problem && !e.behoben : jFilter === 'fotos' ? (e.docIds || []).length : jFilter === 'ohneStd' ? (e.helfer || []).some(h => h.name && !Number(h.h)) : (e.art || 'eintrag') === jFilter))
-    && (!q || [e.titel, e.text, e.wer, e.ort, (e.helfer || []).map(h => h.name).join(' ')].join(' ').toLowerCase().includes(q)))
+    && (!q || [e.titel, e.text, e.problemText, e.wer, e.ort, (e.helfer || []).map(h => h.name).join(' ')].join(' ').toLowerCase().includes(q)))
     .sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || (b.erstellt || '').localeCompare(a.erstellt || ''));
   if (!list.length) { $('#jlist').innerHTML = `<div class="card"><div class="empty">${journal.length ? 'Keine passenden Einträge.' : 'Hier hältst du fest, was auf der Baustelle passiert: wer da war, was gemacht wurde, Fotos und Probleme – und welche Entscheidungen ihr warum getroffen habt. Über „+ Eintrag“ geht es los – dort kannst du oben auch „Entscheidung“ wählen.'}</div></div>`; return; }
   let html = '', mon = '';
@@ -3294,6 +3294,7 @@ function renderJournal() {
       <div style="flex:none;width:42px;text-align:center;line-height:1.15"><div style="font-size:18px;font-weight:700">${isNaN(d) ? '–' : d.getDate()}</div><div class="ks">${isNaN(d) ? '' : WTAGE[d.getDay()]}</div></div>
       <div class="body"><div class="title">${ent ? '<span class="tag st-bearb" style="margin-right:6px">Entscheidung</span>' : ''}${e.problem ? `<span class="tag ${e.behoben ? 'st-erledigt' : 'st-wartet'}" style="margin-right:6px">${e.behoben ? 'Problem behoben' : 'Problem'}</span>` : ''}${esc(e.titel)}</div>
         ${meta.length ? `<div class="meta">${meta.join(' · ')}</div>` : ''}${e.text ? `<div class="meta" style="margin-top:2px">${esc(e.text.slice(0, 140))}${e.text.length > 140 ? '…' : ''}</div>` : ''}
+        ${e.problem && e.problemText ? `<div class="meta" style="margin-top:2px;color:${e.behoben ? 'var(--muted)' : 'var(--warn)'};font-weight:600">⚠ ${esc(e.problemText.slice(0, 140))}${e.problemText.length > 140 ? '…' : ''}</div>` : ''}
         ${ph.length ? `<div style="display:flex;gap:6px;margin-top:6px">${ph.slice(0, 4).map(docIcon).join('')}${ph.length > 4 ? `<span class="ks" style="align-self:center">+${ph.length - 4}</span>` : ''}</div>` : ''}</div></div>`;
   }
   $('#jlist').innerHTML = html + '</div>';
@@ -3319,9 +3320,11 @@ function journalForm(id, art) {
     <div class="grid2"><div class="field"><label for="j-datum">Datum</label><input id="j-datum" type="date" value="${esc(e.datum || '')}"></div>
       <div class="field j-ein"><label for="j-wetter">Wetter <span class="hint">– optional</span></label><select id="j-wetter">${WETTER.map(w => `<option ${w === (e.wetter || '') ? 'selected' : ''} value="${w}">${w || '–'}</option>`).join('')}</select></div></div>
     <div class="field"><label for="j-titel" id="j-tl">${ent ? 'Was wurde entschieden?' : 'Was wurde gemacht / was ist passiert?'}</label><input id="j-titel" value="${esc(e.titel || '')}" placeholder="${ent ? 'z. B. Fenster in Anthrazit, 3-fach verglast' : 'z. B. Abbruch Küchenwand, Elektriker Rohinstallation'}"></div>
-    <label class="inline j-ein" style="margin:-4px 0 6px"><input type="checkbox" id="j-prob" ${e.problem ? 'checked' : ''}> Problem / Mangel – soll noch geklärt werden</label>
-    <label class="inline" id="j-behF" style="margin:0 0 10px 26px;${e.problem && !ent ? '' : 'display:none'}"><input type="checkbox" id="j-beh" ${e.behoben ? 'checked' : ''}> ist behoben</label>
     <div class="field"><label for="j-text" id="j-xl">${ent ? 'Warum? Welche Alternativen gab es?' : 'Details'} <span class="hint">– optional</span></label><textarea id="j-text" placeholder="${ent ? 'z. B. günstiger als RAL 7016 Holz-Alu, Anika empfiehlt …' : 'z. B. was ist fertig, was fehlt noch, Absprachen'}">${esc(e.text || '')}</textarea></div>
+    <label class="inline j-ein" style="margin:-4px 0 8px"><input type="checkbox" id="j-prob" ${e.problem ? 'checked' : ''}> Es gibt ein Problem / einen Mangel</label>
+    <div id="j-probF" style="margin:0 0 4px 26px;${e.problem && !ent ? '' : 'display:none'}">
+      <div class="field"><label for="j-ptext">Was ist das Problem? <span class="hint">– und was ist abgesprochen</span></label><textarea id="j-ptext" placeholder="z. B. Fensterbank Bad beschädigt – Firma kommt am 15.12. und tauscht sie aus">${esc(e.problemText || '')}</textarea></div>
+      <label class="inline" style="margin:-4px 0 10px"><input type="checkbox" id="j-beh" ${e.behoben ? 'checked' : ''}> ist behoben</label></div>
     <div class="grid2"><div class="field"><label for="j-wer" id="j-wl">${ent ? 'Mit wem?' : 'Wer war da?'} <span class="hint">– Firmen, Kontakte</span></label>${combo('j-wer', 'wer', e.wer || '', 'z. B. Elektro Müller', true)}</div>
       <div class="field"><label for="j-ort">Bereich / Raum</label>${combo('j-ort', 'ort', e.ort || '', 'z. B. Bad oben')}</div></div>
     <div class="field j-ein"><span class="flabel">Helfer <span class="hint">– Familie, Freunde; Stunden für die BG BAU. Unsicher? Grob schätzen oder leer lassen und später nachtragen.</span></span><div id="j-helfer">${(e.helfer || []).map(hRow).join('')}</div>
@@ -3333,13 +3336,12 @@ function journalForm(id, art) {
   setupCombo('j-wer', firmaOptions(), true); setupCombo('j-ort', ortOptions());
   const setArt = a => { ent = a === 'entscheidung'; document.querySelectorAll('.j-ein').forEach(x => x.style.display = ent ? 'none' : '');
     $('#j-tl').textContent = ent ? 'Was wurde entschieden?' : 'Was wurde gemacht / was ist passiert?';
-    const prob = !ent && $('#j-prob').checked;
-    $('#j-xl').innerHTML = ent ? 'Warum? Welche Alternativen gab es? <span class="hint">– optional</span>' : prob ? 'Was ist das Problem? <span class="hint">– und was ist abgesprochen</span>' : 'Details <span class="hint">– optional</span>';
-    $('#j-text').placeholder = ent ? 'z. B. günstiger als RAL 7016 Holz-Alu, Anika empfiehlt …' : prob ? 'z. B. Fensterbank Bad beschädigt – Firma kommt am 15.12. und tauscht sie aus' : 'z. B. was ist fertig, was fehlt noch, Absprachen'; $('#j-wl').innerHTML = (ent ? 'Mit wem?' : 'Wer war da?') + ' <span class="hint">– Firmen, Kontakte</span>';
-    $('#j-behF').style.display = !ent && $('#j-prob').checked ? '' : 'none';
+    $('#j-xl').innerHTML = ent ? 'Warum? Welche Alternativen gab es? <span class="hint">– optional</span>' : 'Details <span class="hint">– optional</span>';
+    $('#j-text').placeholder = ent ? 'z. B. günstiger als RAL 7016 Holz-Alu, Anika empfiehlt …' : 'z. B. was ist fertig, was fehlt noch, Absprachen'; $('#j-wl').innerHTML = (ent ? 'Mit wem?' : 'Wer war da?') + ' <span class="hint">– Firmen, Kontakte</span>';
+    $('#j-probF').style.display = !ent && $('#j-prob').checked ? '' : 'none';
     document.querySelectorAll('[data-jart]').forEach(b => b.classList.toggle('on', b.dataset.jart === a)); };
   document.querySelectorAll('[data-jart]').forEach(b => b.addEventListener('click', () => setArt(b.dataset.jart))); setArt(ent ? 'entscheidung' : 'eintrag');
-  $('#j-prob').addEventListener('change', () => setArt(ent ? 'entscheidung' : 'eintrag'));
+  $('#j-prob').addEventListener('change', () => { setArt(ent ? 'entscheidung' : 'eintrag'); if ($('#j-prob').checked) $('#j-ptext').focus(); });
   const hBox = $('#j-helfer'), addH = h => { hBox.insertAdjacentHTML('beforeend', hRow(h)); };
   $('#j-hadd').addEventListener('click', () => { addH(); hBox.lastElementChild.querySelector('.h-name').focus(); });
   document.querySelectorAll('[data-hname]').forEach(b => b.addEventListener('click', () => { addH({ name: b.dataset.hname }); hBox.lastElementChild.querySelector('.h-h').focus(); }));
@@ -3359,7 +3361,7 @@ function journalForm(id, art) {
     const n = { ...e, id: e.id || uid(), erstellt: e.erstellt || new Date().toISOString(), art: ent ? 'entscheidung' : 'eintrag', datum: $('#j-datum').value || todayISO(), titel, text: $('#j-text').value.trim(),
       wer: box.querySelector('input[type=hidden]').value, ort: $('#j-ort').value.trim(), wetter: ent ? '' : $('#j-wetter').value, taskId: $('#j-task').value,
       helfer: ent ? [] : [...hBox.querySelectorAll('.hrow')].map(r => ({ name: r.querySelector('.h-name').value.trim(), h: parseEuro(r.querySelector('.h-h').value) || 0 })).filter(h => h.name),
-      problem: !ent && $('#j-prob').checked, behoben: !ent && $('#j-prob').checked && $('#j-beh').checked };
+      problem: !ent && $('#j-prob').checked, problemText: !ent && $('#j-prob').checked ? $('#j-ptext').value.trim() : '', behoben: !ent && $('#j-prob').checked && $('#j-beh').checked };
     const neu = [];
     for (const f of jFiles) { const dup = await fileDup(f); if (dup) { if (!docIds.includes(dup.id)) docIds.push(dup.id); } else neu.push({ file: f, titel: `Bautagebuch ${fmtDate(n.datum)} – ${titel}`.slice(0, 120), kategorie: /^image\//.test(f.type) ? 'Fotos' : 'Sonstiges' }); }
     if (neu.length) { toast('Fotos werden gespeichert …'); const saved = await saveDocs(neu, { ort: n.ort, kontakt: n.wer, notiz: n.text.slice(0, 200), taskId: n.taskId }); for (const d of saved) { d.datum = n.datum; await put('docs', d); docIds.push(d.id); } }
@@ -3573,7 +3575,7 @@ function viewAnleitung() {
     <li>Unter <b>Bautagebuch</b> (Handy: „Mehr“) oder über „+ Neu“. <b>„+ Eintrag“</b> für einen Bautag oder ein Ereignis: was gemacht wurde, wer da war, Bereich/Raum, Wetter, Fotos. Nur „Was wurde gemacht?“ ist Pflicht.</li>
     <li><b>Fotos</b> direkt mit der Kamera aufnehmen oder auswählen. Sie landen zusätzlich unter Dokumente → Fotos (mit Datum, Bereich und Firma) – so findest du z. B. alle Fotos vom Bad wieder. Tipp: Leitungen vor dem Verputzen mit Zollstock im Bild fotografieren.</li>
     <li><b>Helfer:</b> Name und Stunden eintragen; bekannte Namen gibt es als Knopf zum Antippen. „½ Tag“ trägt 4, „Tag“ 8 Stunden ein. Weißt du die Stunden nicht, lass das Feld leer – der Filter „Stunden fehlen“ erinnert dich ans Nachtragen. Oben im Bautagebuch stehen die Helferstunden gesamt, „Nach Monat“ zeigt eine Tabelle zum Drucken – als Nachweis für die BG BAU.</li>
-    <li><b>Problem / Mangel</b> anhaken (direkt unter „Was wurde gemacht?“), wenn etwas noch geklärt werden muss – das Feld darunter heißt dann „Was ist das Problem?“; der Filter „Offene Probleme“ zeigt alle, bis du „ist behoben“ anhakst.</li>
+    <li><b>„Es gibt ein Problem / einen Mangel“</b> (unter den Details) anhaken, wenn etwas noch geklärt werden muss – dann erscheint ein eigenes Feld „Was ist das Problem?“, das in der Liste hervorgehoben wird; der Filter „Offene Probleme“ zeigt alle, bis du „ist behoben“ anhakst.</li>
     <li><b>Entscheidung</b> (im neuen Eintrag oben umschalten oder über „+ Neu“): was wurde entschieden, warum, welche Alternativen gab es, mit wem. So lässt sich später nachvollziehen, warum etwas so gebaut wurde.</li>
     <li>Ein Eintrag kann zu einer Aufgabe gehören. Suche und Filter (Bautage, Entscheidungen, Mit Fotos) helfen beim Wiederfinden.</li></ul>
   <h3>Wünsche & Tipps</h3><ul>
