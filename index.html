@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.18.0 (07.12.2026) -->
+<!-- Hausgemacht – Version 0.18.1 (07.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.18.0';
+const APP_VERSION = '0.18.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -447,7 +447,7 @@ function route() { return (location.hash.replace(/^#\//, '') || 'start').split('
 function render() {
   const r = route();
   if (!['einstellungen','anleitung'].includes(r)) lastMainRoute = r;
-  $('#sidenav').innerHTML = SIDE_().map(([k, l]) => `<a class="sidelink ${k === r ? 'active' : ''}" href="#/${k}">${ico(k)}${l}</a>`).join('');
+  $('#sidenav').innerHTML = SIDE_().map(([k, l]) => (k === 'einstellungen' ? '<div role="separator" style="height:1px;background:var(--line);margin:10px 12px"></div>' : '') + `<a class="sidelink ${k === r ? 'active' : ''}" href="#/${k}">${ico(k)}${l}</a>`).join('');
   const mt = mobTabs(); ['navA', 'navB'].forEach((nid, i) => { const a = document.getElementById(nid); a.href = '#/' + mt[i]; a.dataset.nav = mt[i]; a.innerHTML = ico(mt[i]) + SHORT[mt[i]]; });
   const mobileKey = ['start', ...mt].includes(r) ? r : (['einstellungen','anleitung'].includes(r) ? '' : 'mehr');
   document.querySelectorAll('[data-top]').forEach(a => a.classList.toggle('active', a.dataset.top === r));
