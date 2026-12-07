@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.16.0 (05.12.2026) -->
+<!-- Hausgemacht – Version 0.17.0 (06.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.16.0';
+const APP_VERSION = '0.17.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -357,11 +357,11 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.displa
 
 /* ---------- Datenbank (IndexedDB, nur auf diesem Gerät) ---------- */
 const DB_NAME = 'hausgemacht';
-const STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'floors', 'marks', 'wishes', 'tips', 'grants', 'files', 'settings'];
+const STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'floors', 'marks', 'wishes', 'tips', 'grants', 'journal', 'files', 'settings'];
 let db;
 function openDB() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 4);
+    const req = indexedDB.open(DB_NAME, 5);
     req.onupgradeneeded = () => {
       const d = req.result;
       STORES.forEach(s => { if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: s === 'settings' ? 'key' : 'id' }); });
@@ -379,7 +379,7 @@ function tx(store, mode, fn) {
 const getAll = store => tx(store, 'readonly', s => s.getAll());
 const rawPut = (store, obj) => tx(store, 'readwrite', s => s.put(obj));
 const rawDel = (store, id) => tx(store, 'readwrite', s => s.delete(id));
-const SYNC_STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'floors', 'marks', 'wishes', 'tips', 'grants'];
+const SYNC_STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'floors', 'marks', 'wishes', 'tips', 'grants', 'journal'];
 // Jede Änderung bekommt einen Zeitstempel; Löschungen werden gemerkt – beides braucht der Abgleich zwischen Geräten
 async function put(store, obj) {
   if (SYNC_STORES.includes(store)) obj.geaendert = new Date().toISOString();
@@ -408,7 +408,7 @@ async function setSetting(key, value) { settings[key] = value; await rawPut('set
 
 /* Cache */
 let tasks = [], phases = [], contacts = [], docs = [];
-async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); contacts = await getAll('contacts'); docs = await getAll('docs'); milestones = await getAll('milestones'); estimates = await getAll('estimates'); offers = await getAll('offers'); expenses = await getAll('expenses'); wishes = await getAll('wishes'); tips = await getAll('tips'); grants = await getAll('grants'); await migrateTips(); }
+async function loadData() { tasks = await getAll('tasks'); phases = await getAll('phases'); contacts = await getAll('contacts'); docs = await getAll('docs'); milestones = await getAll('milestones'); estimates = await getAll('estimates'); offers = await getAll('offers'); expenses = await getAll('expenses'); wishes = await getAll('wishes'); tips = await getAll('tips'); grants = await getAll('grants'); journal = await getAll('journal'); await migrateTips(); }
 
 /* ---------- Vorschlagslisten ---------- */
 const ORTE = ['Haus allgemein', 'Keller', 'EG', 'DG', 'Anbau', 'Dach', 'Küche', 'Wohnzimmer', 'Bad oben', 'Bad unten', 'Außen am Haus', 'Garten', 'Vorgarten', 'Einfahrt', 'Werkstatt', 'Schuppen'];
@@ -420,6 +420,7 @@ const uniq = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => a.localeCom
 
 /* ---------- Navigation ---------- */
 const ICONS = {
+  tagebuch: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/><path d="M9 8h6"/>',
   wuensche: '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
   start: '<path d="M4 11l8-6 8 6v9H4z"/><path d="M10 20v-5h4v5"/>',
   aufgaben: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
@@ -431,7 +432,7 @@ const ICONS = {
   einstellungen: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   anleitung: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><path d="M12 17h.01"/>'
 };
-const SIDE = [['start','Übersicht'],['aufgaben','Aufgaben'],['grundriss','Grundriss & Einrichtung'],['dokumente','Dokumente'],['kontakte','Kontakte'],['zeitplan','Zeitplan'],['kosten','Kosten'],['wuensche','Wünsche & Tipps'],['einstellungen','Einstellungen'],['anleitung','Anleitung']];
+const SIDE = [['start','Übersicht'],['aufgaben','Aufgaben'],['grundriss','Grundriss & Einrichtung'],['dokumente','Dokumente'],['kontakte','Kontakte'],['zeitplan','Zeitplan'],['tagebuch','Bautagebuch'],['kosten','Kosten'],['wuensche','Wünsche & Tipps'],['einstellungen','Einstellungen'],['anleitung','Anleitung']];
 const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
 
 let lastMainRoute = 'start';
@@ -454,7 +455,7 @@ function render() {
     grundriss: viewGrundriss,
     zeitplan: viewZeitplan,
     kosten: viewKosten,
-    wuensche: viewWuensche };
+    wuensche: viewWuensche, tagebuch: viewTagebuch };
   (views[r] || viewStart)();
   window.scrollTo(0, 0);
 }
@@ -736,6 +737,8 @@ function plusMenu() {
     <button class="opt" data-action="new-task">${ico('aufgaben')}<div><div style="font-weight:600">Aufgabe oder Frage</div><div class="s">Mit Status, Priorität, Thema und Ziel</div></div></button>
     <button class="opt" data-action="new-doc">${ico('dokumente')}<div><div style="font-weight:600">Dokument oder Foto</div><div class="s">Datei hochladen oder Foto aufnehmen</div></div></button>
     <button class="opt" data-action="new-contact">${ico('kontakte')}<div><div style="font-weight:600">Kontakt</div><div class="s">Name oder Firma, Telefon, E-Mail</div></div></button>
+    <button class="opt" data-action="new-journal">${ico('tagebuch')}<div><div style="font-weight:600">Bautagebuch</div><div class="s">Was heute gemacht wurde, mit Fotos und Helferstunden</div></div></button>
+    <button class="opt" data-action="new-decision">${ico('tagebuch')}<div><div style="font-weight:600">Entscheidung</div><div class="s">Was wurde mit wem warum entschieden</div></div></button>
     <button class="opt" data-action="new-wish">${ico('wuensche')}<div><div style="font-weight:600">Wunsch</div><div class="s">Extra-Wunsch mit Priorität, z. B. Wallbox</div></div></button>
     <button class="opt" data-action="new-material">${ico('kosten')}<div><div style="font-weight:600">Materialkauf</div><div class="s">Was, Betrag, optional Foto vom Beleg</div></div></button>
     <button class="opt" data-action="new-offer">${ico('kosten')}<div><div style="font-weight:600">Angebot</div><div class="s">Firma, Leistung, Betrag – wird automatisch verglichen</div></div></button>
@@ -3243,9 +3246,119 @@ async function toggleTip(id) {
   const v = !t.erledigt; await saveTipState(t, { erledigt: v, erledigtAm: v ? todayISO() : '' }); await loadData(); render();
 }
 
+/* ---------- Bautagebuch & Entscheidungen ---------- */
+let journal = [], jFilter = 'alle', jQuery = '', jFiles = [];
+const WETTER = ['', '☀️ sonnig', '⛅ bewölkt', '🌧️ Regen', '❄️ Frost / Schnee', '💨 Sturm'];
+const WTAGE = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const helferH = e => (e.helfer || []).reduce((s, h) => s + (Number(h.h) || 0), 0);
+const fmtH = h => String(Math.round(h * 10) / 10).replace('.', ',') + ' h';
+const ortOptions = () => uniq([...floors.flatMap(f => (f.rooms || []).map(r => r.name)), ...ORTE]);
+function helferSumme(list) { const p = {}; list.forEach(e => (e.helfer || []).forEach(h => { if (h.name && Number(h.h)) p[h.name] = (p[h.name] || 0) + Number(h.h); })); return p; }
+function viewTagebuch() {
+  const nProb = journal.filter(e => e.problem && !e.behoben).length, nEnt = journal.filter(e => e.art === 'entscheidung').length;
+  const chips = [['alle', 'Alle'], ['eintrag', 'Bautage'], ['entscheidung', `Entscheidungen${nEnt ? ' (' + nEnt + ')' : ''}`], ...(nProb ? [['problem', `Offene Probleme (${nProb})`]] : []), ['fotos', 'Mit Fotos']];
+  const hs = helferSumme(journal), tot = Object.values(hs).reduce((a, b) => a + b, 0);
+  $('#view').innerHTML = `<div class="page-head"><div class="page-title">Bautagebuch</div><button class="btn small" data-action="new-journal">+ Eintrag</button></div>
+    <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#555D69" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
+      <input id="jq" placeholder="Suchen – z. B. Bad, Elektriker, Fenster" aria-label="Bautagebuch durchsuchen" value="${esc(jQuery)}"></label>
+    <div class="chips">${chips.map(([k, l]) => `<button class="chip ${jFilter === k ? 'on' : ''}" data-jfilter="${k}">${esc(l)}</button>`).join('')}</div>
+    ${tot ? `<div class="card" style="font-size:14px;line-height:1.55;cursor:pointer" data-action="helfer-stunden"><div class="card-head" style="margin-bottom:2px"><div class="label">Helferstunden (für die BG BAU)</div><span class="linkbtn">Nach Monat</span></div>
+      Gesamt <b>${fmtH(tot)}</b> · ${Object.entries(hs).sort((a, b) => b[1] - a[1]).map(([n, h]) => `${esc(n)} ${fmtH(h)}`).join(' · ')}</div>` : ''}
+    <div id="jlist"></div>`;
+  $('#jq').addEventListener('input', e => { jQuery = e.target.value; renderJournal(); });
+  renderJournal();
+}
+function renderJournal() {
+  const q = jQuery.trim().toLowerCase();
+  const list = journal.filter(e => (jFilter === 'alle' || (jFilter === 'problem' ? e.problem && !e.behoben : jFilter === 'fotos' ? (e.docIds || []).length : (e.art || 'eintrag') === jFilter))
+    && (!q || [e.titel, e.text, e.wer, e.ort, (e.helfer || []).map(h => h.name).join(' ')].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || (b.erstellt || '').localeCompare(a.erstellt || ''));
+  if (!list.length) { $('#jlist').innerHTML = `<div class="card"><div class="empty">${journal.length ? 'Keine passenden Einträge.' : 'Hier hältst du fest, was auf der Baustelle passiert: wer da war, was gemacht wurde, Fotos und Probleme – und welche Entscheidungen ihr warum getroffen habt. Über „+ Eintrag“ geht es los – dort kannst du oben auch „Entscheidung“ wählen.'}</div></div>`; return; }
+  let html = '', mon = '';
+  for (const e of list) {
+    const m = (e.datum || '').slice(0, 7);
+    if (m !== mon) { if (mon) html += '</div>'; mon = m; const d = new Date(e.datum + 'T12:00'); html += `<h3 style="margin:16px 0 6px;font-size:14px;color:var(--muted)">${isNaN(d) ? 'Ohne Datum' : d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</h3><div class="list">`; }
+    const d = new Date(e.datum + 'T12:00'), ent = e.art === 'entscheidung', ph = (e.docIds || []).map(id => docs.find(x => x.id === id)).filter(Boolean);
+    const meta = [ent ? (e.wer ? 'mit ' + e.wer : '') : e.wer, e.ort, !ent && e.wetter, helferH(e) ? '👷 ' + fmtH(helferH(e)) : '', ph.length ? '📷 ' + ph.length : ''].filter(Boolean).map(esc);
+    html += `<div class="row" style="cursor:pointer;align-items:flex-start" data-journal="${e.id}">
+      <div style="flex:none;width:42px;text-align:center;line-height:1.15"><div style="font-size:18px;font-weight:700">${isNaN(d) ? '–' : d.getDate()}</div><div class="ks">${isNaN(d) ? '' : WTAGE[d.getDay()]}</div></div>
+      <div class="body"><div class="title">${ent ? '<span class="tag st-bearb" style="margin-right:6px">Entscheidung</span>' : ''}${e.problem ? `<span class="tag ${e.behoben ? 'st-erledigt' : 'st-wartet'}" style="margin-right:6px">${e.behoben ? 'Problem behoben' : 'Problem'}</span>` : ''}${esc(e.titel)}</div>
+        ${meta.length ? `<div class="meta">${meta.join(' · ')}</div>` : ''}${e.text ? `<div class="meta" style="margin-top:2px">${esc(e.text.slice(0, 140))}${e.text.length > 140 ? '…' : ''}</div>` : ''}
+        ${ph.length ? `<div style="display:flex;gap:6px;margin-top:6px">${ph.slice(0, 4).map(docIcon).join('')}${ph.length > 4 ? `<span class="ks" style="align-self:center">+${ph.length - 4}</span>` : ''}</div>` : ''}</div></div>`;
+  }
+  $('#jlist').innerHTML = html + '</div>';
+}
+function helferSheet() {
+  const months = {}; journal.forEach(e => { const m = (e.datum || '').slice(0, 7); (e.helfer || []).forEach(h => { if (!h.name || !Number(h.h)) return; months[m] = months[m] || {}; months[m][h.name] = (months[m][h.name] || 0) + Number(h.h); }); });
+  const names = Object.keys(helferSumme(journal)).sort((a, b) => a.localeCompare(b, 'de')), ms = Object.keys(months).sort();
+  const mName = m => new Date(m + '-15').toLocaleDateString('de-DE', { month: 'short', year: 'numeric' });
+  openSheet(`<div class="printarea"><h2>Helferstunden nach Monat</h2>
+    <div style="overflow-x:auto"><table class="ptable"><thead><tr><th>Helfer</th>${ms.map(m => `<th style="text-align:right">${mName(m)}</th>`).join('')}<th style="text-align:right">Gesamt</th></tr></thead>
+    <tbody>${names.map(n => `<tr><td>${esc(n)}</td>${ms.map(m => `<td style="text-align:right">${months[m][n] ? fmtH(months[m][n]) : ''}</td>`).join('')}<td style="text-align:right;font-weight:700">${fmtH(ms.reduce((s, m) => s + (months[m][n] || 0), 0))}</td></tr>`).join('')}
+    <tr><td><b>Alle</b></td>${ms.map(m => `<td style="text-align:right;font-weight:700">${fmtH(Object.values(months[m]).reduce((a, b) => a + b, 0))}</td>`).join('')}<td style="text-align:right;font-weight:700">${fmtH(Object.values(helferSumme(journal)).reduce((a, b) => a + b, 0))}</td></tr></tbody></table></div>
+    <div class="ks" style="margin-top:8px;line-height:1.5">Private Helfer (Familie, Freunde, Nachbarn) müsst ihr bei der BG BAU anmelden – innerhalb einer Woche nach Beginn der Arbeiten mit Helfern. Die Stunden dienen als Nachweis für den Beitrag.</div></div>
+    <div class="sheet-actions noprint"><span></span><div style="display:flex;gap:8px"><button class="btn sec" data-action="print">Drucken</button><button class="btn" data-action="close">Schließen</button></div></div>`);
+}
+function journalForm(id, art) {
+  const e = journal.find(x => x.id === id) || { art: art || 'eintrag', datum: todayISO(), helfer: [], docIds: [] };
+  jFiles = []; let docIds = [...(e.docIds || [])], ent = e.art === 'entscheidung';
+  const lastNames = uniq(journal.flatMap(x => (x.helfer || []).map(h => h.name)).filter(Boolean)).slice(0, 8);
+  const hRow = (h = {}) => `<div class="hrow" style="display:flex;gap:8px;margin-bottom:6px"><input class="h-name" placeholder="Name" value="${esc(h.name || '')}" style="flex:1;min-width:0"><input class="h-h" inputmode="decimal" placeholder="Std." value="${h.h ? String(h.h).replace('.', ',') : ''}" style="width:64px;flex:none"><button type="button" class="btn sec small h-rm" aria-label="Helfer entfernen" style="flex:none;width:40px;padding:0">×</button></div>`;
+  openSheet(`<h2>${id ? (ent ? 'Entscheidung' : 'Bautagebuch-Eintrag') : ent ? 'Neue Entscheidung' : 'Neuer Eintrag'}</h2><form id="jForm">
+    ${id ? '' : `<div class="chips" style="margin-bottom:10px"><span class="seg"><button type="button" class="${ent ? '' : 'on'}" data-jart="eintrag">Bautag / Ereignis</button><button type="button" class="${ent ? 'on' : ''}" data-jart="entscheidung">Entscheidung</button></span></div>`}
+    <div class="grid2"><div class="field"><label for="j-datum">Datum</label><input id="j-datum" type="date" value="${esc(e.datum || '')}"></div>
+      <div class="field j-ein"><label for="j-wetter">Wetter <span class="hint">– optional</span></label><select id="j-wetter">${WETTER.map(w => `<option ${w === (e.wetter || '') ? 'selected' : ''} value="${w}">${w || '–'}</option>`).join('')}</select></div></div>
+    <div class="field"><label for="j-titel" id="j-tl">${ent ? 'Was wurde entschieden?' : 'Was wurde gemacht / was ist passiert?'}</label><input id="j-titel" value="${esc(e.titel || '')}" placeholder="${ent ? 'z. B. Fenster in Anthrazit, 3-fach verglast' : 'z. B. Abbruch Küchenwand, Elektriker Rohinstallation'}"></div>
+    <div class="field"><label for="j-text" id="j-xl">${ent ? 'Warum? Welche Alternativen gab es?' : 'Details'} <span class="hint">– optional</span></label><textarea id="j-text" placeholder="${ent ? 'z. B. günstiger als RAL 7016 Holz-Alu, Anika empfiehlt …' : 'z. B. was ist fertig, was fehlt noch, Absprachen'}">${esc(e.text || '')}</textarea></div>
+    <div class="grid2"><div class="field"><label for="j-wer" id="j-wl">${ent ? 'Mit wem?' : 'Wer war da?'} <span class="hint">– Firmen, Kontakte</span></label>${combo('j-wer', 'wer', e.wer || '', 'z. B. Elektro Müller', true)}</div>
+      <div class="field"><label for="j-ort">Bereich / Raum</label>${combo('j-ort', 'ort', e.ort || '', 'z. B. Bad oben')}</div></div>
+    <div class="field j-ein"><span class="flabel">Helfer <span class="hint">– Familie, Freunde; Stunden für die BG BAU</span></span><div id="j-helfer">${(e.helfer || []).map(hRow).join('')}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button type="button" class="btn sec small" id="j-hadd">+ Helfer</button>${lastNames.map(n => `<button type="button" class="chip" data-hname="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div></div>
+    <div class="field"><span class="flabel">Fotos</span><div id="j-ph" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"></div>
+      <div style="display:flex;gap:8px"><button type="button" class="btn sec small" id="j-cam">📷 Foto aufnehmen</button><button type="button" class="btn sec small" id="j-pick">Fotos / Dateien wählen</button></div></div>
+    <label class="inline j-ein" style="margin:4px 0 4px"><input type="checkbox" id="j-prob" ${e.problem ? 'checked' : ''}> Problem / Mangel – soll noch geklärt werden</label>
+    <label class="inline" id="j-behF" style="margin:0 0 10px 26px;${e.problem && !ent ? '' : 'display:none'}"><input type="checkbox" id="j-beh" ${e.behoben ? 'checked' : ''}> ist behoben</label>
+    <div class="field"><label for="j-task">Zu Aufgabe <span class="hint">– optional</span></label><select id="j-task"><option value="">–</option>${tasks.filter(t => t.status !== 'erledigt' || t.id === e.taskId).sort((a, b) => (a.titel || '').localeCompare(b.titel || '', 'de')).map(t => `<option value="${t.id}" ${t.id === e.taskId ? 'selected' : ''}>${esc(t.titel)}</option>`).join('')}</select></div>
+    ${formFoot('data-del-journal', id)}</form>`);
+  setupCombo('j-wer', firmaOptions(), true); setupCombo('j-ort', ortOptions());
+  const setArt = a => { ent = a === 'entscheidung'; document.querySelectorAll('.j-ein').forEach(x => x.style.display = ent ? 'none' : '');
+    $('#j-tl').textContent = ent ? 'Was wurde entschieden?' : 'Was wurde gemacht / was ist passiert?';
+    $('#j-xl').innerHTML = (ent ? 'Warum? Welche Alternativen gab es?' : 'Details') + ' <span class="hint">– optional</span>'; $('#j-wl').innerHTML = (ent ? 'Mit wem?' : 'Wer war da?') + ' <span class="hint">– Firmen, Kontakte</span>';
+    $('#j-behF').style.display = !ent && $('#j-prob').checked ? '' : 'none';
+    document.querySelectorAll('[data-jart]').forEach(b => b.classList.toggle('on', b.dataset.jart === a)); };
+  document.querySelectorAll('[data-jart]').forEach(b => b.addEventListener('click', () => setArt(b.dataset.jart))); setArt(ent ? 'entscheidung' : 'eintrag');
+  $('#j-prob').addEventListener('change', () => { $('#j-behF').style.display = $('#j-prob').checked ? '' : 'none'; });
+  const hBox = $('#j-helfer'), addH = h => { hBox.insertAdjacentHTML('beforeend', hRow(h)); };
+  $('#j-hadd').addEventListener('click', () => { addH(); hBox.lastElementChild.querySelector('.h-name').focus(); });
+  document.querySelectorAll('[data-hname]').forEach(b => b.addEventListener('click', () => { addH({ name: b.dataset.hname }); hBox.lastElementChild.querySelector('.h-h').focus(); }));
+  hBox.addEventListener('click', ev => { const rm = ev.target.closest('.h-rm'); if (rm) rm.closest('.hrow').remove(); });
+  const drawPh = () => { $('#j-ph').innerHTML = [...docIds.map(i => docs.find(d => d.id === i)).filter(Boolean).map(d => `<span style="position:relative">${docIcon(d).replace('44px;height:44px', '64px;height:64px')}<button type="button" data-phrm="${d.id}" aria-label="Foto entfernen" style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:11px;border:none;background:#1A1D21;color:#fff;font-size:13px;cursor:pointer">×</button></span>`),
+    ...jFiles.map((f, i) => `<span style="position:relative">${/^image\//.test(f.type) ? `<img src="${f._url || (f._url = URL.createObjectURL(f))}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px">` : `<div style="width:64px;height:64px;border-radius:8px;background:var(--line2);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700">${esc((f.name.split('.').pop() || '').toUpperCase())}</div>`}<button type="button" data-phnew="${i}" aria-label="Foto entfernen" style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:11px;border:none;background:#1A1D21;color:#fff;font-size:13px;cursor:pointer">×</button></span>`)].join('') || '<span class="ks">Noch keine Fotos.</span>'; };
+  $('#j-ph').addEventListener('click', ev => { const a = ev.target.closest('[data-phrm]'), b = ev.target.closest('[data-phnew]');
+    if (a) { docIds = docIds.filter(x => x !== a.dataset.phrm); drawPh(); } if (b) { jFiles.splice(Number(b.dataset.phnew), 1); drawPh(); } });
+  const pick = cam => { const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = !cam; inp.accept = cam ? 'image/*' : 'image/*,application/pdf,.pdf'; if (cam) inp.setAttribute('capture', 'environment');
+    inp.className = 'sr'; document.body.appendChild(inp); inp.onchange = () => { jFiles.push(...inp.files); inp.remove(); drawPh(); }; inp.click(); };
+  $('#j-cam').addEventListener('click', () => pick(true)); $('#j-pick').addEventListener('click', () => pick(false)); drawPh();
+  $('#jForm').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const titel = $('#j-titel').value.trim(); if (!titel) { toast(ent ? 'Bitte kurz schreiben, was entschieden wurde' : 'Bitte kurz schreiben, was gemacht wurde'); $('#j-titel').focus(); return; }
+    const box = $('#j-wer').closest('.multi'); if ($('#j-wer').value.trim()) { const hid = box.querySelector('input[type=hidden]'); hid.value = uniq([...splitList(hid.value), $('#j-wer').value.trim()]).join(', '); }
+    const n = { ...e, id: e.id || uid(), erstellt: e.erstellt || new Date().toISOString(), art: ent ? 'entscheidung' : 'eintrag', datum: $('#j-datum').value || todayISO(), titel, text: $('#j-text').value.trim(),
+      wer: box.querySelector('input[type=hidden]').value, ort: $('#j-ort').value.trim(), wetter: ent ? '' : $('#j-wetter').value, taskId: $('#j-task').value,
+      helfer: ent ? [] : [...hBox.querySelectorAll('.hrow')].map(r => ({ name: r.querySelector('.h-name').value.trim(), h: parseEuro(r.querySelector('.h-h').value) || 0 })).filter(h => h.name),
+      problem: !ent && $('#j-prob').checked, behoben: !ent && $('#j-prob').checked && $('#j-beh').checked };
+    const neu = [];
+    for (const f of jFiles) { const dup = await fileDup(f); if (dup) { if (!docIds.includes(dup.id)) docIds.push(dup.id); } else neu.push({ file: f, titel: `Bautagebuch ${fmtDate(n.datum)} – ${titel}`.slice(0, 120), kategorie: /^image\//.test(f.type) ? 'Fotos' : 'Sonstiges' }); }
+    if (neu.length) { toast('Fotos werden gespeichert …'); const saved = await saveDocs(neu, { ort: n.ort, kontakt: n.wer, notiz: n.text.slice(0, 200), taskId: n.taskId }); for (const d of saved) { d.datum = n.datum; await put('docs', d); docIds.push(d.id); } }
+    n.docIds = docIds; jFiles.forEach(f => f._url && URL.revokeObjectURL(f._url)); jFiles = [];
+    await put('journal', n); await loadData(); closeSheet(); render(); toast('Gespeichert');
+  });
+  if (!id) setTimeout(() => $('#j-titel').focus(), 50);
+}
+
 /* ---------- Mehr / Platzhalter ---------- */
 function viewMehr() {
-  const items = [['grundriss','Grundriss & Einrichtung',''],['kontakte','Kontakte',''],['zeitplan','Zeitplan',''],['kosten','Kosten',''],['wuensche','Wünsche & Tipps','']];
+  const items = [['grundriss','Grundriss & Einrichtung',''],['kontakte','Kontakte',''],['zeitplan','Zeitplan',''],['tagebuch','Bautagebuch',''],['kosten','Kosten',''],['wuensche','Wünsche & Tipps','']];
   $('#view').innerHTML = `<div class="page-title">Mehr</div><div class="card menu" style="padding:0">${items.map(([k, l, s]) => `<a href="#/${k}"><span style="display:flex;gap:12px;align-items:center">${ico(k).replace('<svg', '<svg width="20" height="20"')}${l}</span><span class="soon">${s ? 'kommt in ' + s : '›'}</span></a>`).join('')}</div>`;
 }
 function viewSoon(title, text) {
@@ -3425,6 +3538,13 @@ function viewAnleitung() {
     <li><b>Warnung vor dem Beauftragen:</b> Setzt du ein Angebot auf „beauftragt“, dessen Förderung noch „geplant“ ist, fragt die App nach. Förderung muss vor dem Auftrag beantragt sein; erlaubt ist vorher nur ein Vertrag mit Bedingung.</li>
     <li><b>Fristen:</b> „Antrag stellen bis“, „Umsetzen bis“ und „Nachweis einreichen bis“ erscheinen 30 Tage vorher auf der Startseite.</li>
     <li>In der Kosten-Übersicht siehst du, wie viel Förderung erwartet, bewilligt und ausgezahlt ist und was nach Förderung bei euch bleibt.</li></ul>
+  <h3>Bautagebuch & Entscheidungen</h3><ul>
+    <li>Unter <b>Bautagebuch</b> (Handy: „Mehr“) oder über „+ Neu“. <b>„+ Eintrag“</b> für einen Bautag oder ein Ereignis: was gemacht wurde, wer da war, Bereich/Raum, Wetter, Fotos. Nur „Was wurde gemacht?“ ist Pflicht.</li>
+    <li><b>Fotos</b> direkt mit der Kamera aufnehmen oder auswählen. Sie landen zusätzlich unter Dokumente → Fotos (mit Datum, Bereich und Firma) – so findest du z. B. alle Fotos vom Bad wieder. Tipp: Leitungen vor dem Verputzen mit Zollstock im Bild fotografieren.</li>
+    <li><b>Helfer:</b> Name und Stunden eintragen; bekannte Namen gibt es als Knopf zum Antippen. Oben im Bautagebuch stehen die Helferstunden gesamt, „Nach Monat“ zeigt eine Tabelle zum Drucken – als Nachweis für die BG BAU.</li>
+    <li><b>Problem / Mangel</b> anhaken, wenn etwas noch geklärt werden muss; der Filter „Offene Probleme“ zeigt alle, bis du „ist behoben“ anhakst.</li>
+    <li><b>Entscheidung</b> (im neuen Eintrag oben umschalten oder über „+ Neu“): was wurde entschieden, warum, welche Alternativen gab es, mit wem. So lässt sich später nachvollziehen, warum etwas so gebaut wurde.</li>
+    <li>Ein Eintrag kann zu einer Aufgabe gehören. Suche und Filter (Bautage, Entscheidungen, Mit Fotos) helfen beim Wiederfinden.</li></ul>
   <h3>Wünsche & Tipps</h3><ul>
     <li><b>Wünsche:</b> Extra-Wünsche sammeln (z. B. Wallbox, Wasseranschluss Vorgarten) mit Priorität, Ort und Umsetzung: noch offen → eingeplant → umgesetzt (oder teilweise / nicht umsetzbar, mit Grund). „Als Aufgabe anlegen“ macht daraus eine Aufgabe; der Wunsch steht dann auf „eingeplant“.</li>
     <li><b>Checkliste:</b> in der App eingebaute Hinweise zu Reihenfolge, Förderung, Technik und Versicherung – zum Abhaken, wenn erledigt oder berücksichtigt. Sie wird mit App-Updates gepflegt, du musst nichts importieren. Antippen zeigt alles; dort kannst du eine eigene Notiz ergänzen oder einen Punkt ausblenden, der euch nicht betrifft. Eigene Punkte legst du über „+ Tipp“ an.</li>
@@ -3439,7 +3559,7 @@ function viewAnleitung() {
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer],[data-show-room],[data-stufe],[data-wall],[data-wall-del],[data-wall-flip],[data-wfurn],[data-pick-furn],[data-nudge],[data-wview],[data-wfilter],[data-tfilter],[data-wish],[data-tip],[data-tip-toggle],[data-wish-task],[data-del-wish],[data-del-tip],[data-grant],[data-del-grant],[data-gfilter]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer],[data-show-room],[data-stufe],[data-wall],[data-wall-del],[data-wall-flip],[data-wfurn],[data-pick-furn],[data-nudge],[data-wview],[data-wfilter],[data-tfilter],[data-wish],[data-tip],[data-tip-toggle],[data-wish-task],[data-del-wish],[data-del-tip],[data-grant],[data-del-grant],[data-gfilter],[data-journal],[data-jfilter],[data-del-journal]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
@@ -3471,6 +3591,9 @@ document.addEventListener('click', async e => {
   if (el.dataset.efilter) { expFilter = el.dataset.efilter; return viewKosten(); }
   if (el.dataset.offer) return offerForm(el.dataset.offer);
   if (el.dataset.grant) return grantForm(el.dataset.grant);
+  if (el.dataset.journal) return journalForm(el.dataset.journal);
+  if (el.dataset.jfilter) { jFilter = el.dataset.jfilter; return viewTagebuch(); }
+  if (el.dataset.delJournal) { if (!await askConfirm('Diesen Eintrag löschen? Die Fotos bleiben unter Dokumente erhalten.')) return; await del('journal', el.dataset.delJournal); await loadData(); closeSheet(); render(); return; }
   if (el.dataset.gfilter) { grantFilter = el.dataset.gfilter; return viewKosten(); }
   if (el.dataset.delGrant) { if (!await askConfirm('Diese Förderung löschen? Angebote und Rechnungen bleiben erhalten.')) return; await del('grants', el.dataset.delGrant); await loadData(); closeSheet(); render(); return; }
   if (el.dataset.expense) return expenseForm(el.dataset.expense);
@@ -3548,6 +3671,9 @@ document.addEventListener('click', async e => {
     case 'new-expense': return expenseForm(null);
     case 'new-offer': return offerForm(null);
     case 'new-grant': return grantForm(null);
+    case 'new-journal': return journalForm(null, 'eintrag');
+    case 'new-decision': return journalForm(null, 'entscheidung');
+    case 'helfer-stunden': return helferSheet();
     case 'new-est': return estForm(null);
     case 'new-wish': return wishForm(null);
     case 'new-tip': return tipForm(null);
