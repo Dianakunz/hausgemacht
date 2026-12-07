@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.17.2 (07.12.2026) -->
+<!-- Hausgemacht – Version 0.18.0 (07.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -318,9 +318,9 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <nav class="bottomnav" aria-label="Hauptnavigation">
   <a class="navbtn" href="#/start" data-nav="start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-6 8 6v9H4z"/><path d="M10 20v-5h4v5"/></svg>Start</a>
-  <a class="navbtn" href="#/aufgaben" data-nav="aufgaben"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>Aufgaben</a>
+  <a class="navbtn" id="navA" href="#/aufgaben" data-nav="aufgaben"></a>
   <button class="plusbtn" data-action="plus" aria-label="Neu erfassen"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-  <a class="navbtn" href="#/dokumente" data-nav="dokumente"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3z"/></svg>Dokumente</a>
+  <a class="navbtn" id="navB" href="#/dokumente" data-nav="dokumente"></a>
   <a class="navbtn" href="#/mehr" data-nav="mehr"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>Mehr</a>
 </nav>
 
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.17.2';
+const APP_VERSION = '0.18.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -432,7 +432,12 @@ const ICONS = {
   einstellungen: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
   anleitung: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><path d="M12 17h.01"/>'
 };
-const SIDE = [['start','Übersicht'],['aufgaben','Aufgaben'],['grundriss','Grundriss & Einrichtung'],['dokumente','Dokumente'],['kontakte','Kontakte'],['zeitplan','Zeitplan'],['tagebuch','Bautagebuch'],['kosten','Kosten'],['wuensche','Wünsche & Tipps'],['einstellungen','Einstellungen'],['anleitung','Anleitung']];
+// Bereiche in Standard-Reihenfolge; Reihenfolge und Handy-Reiter lassen sich je Gerät in den Einstellungen ändern
+const AREAS = [['aufgaben','Aufgaben'],['grundriss','Grundriss & Einrichtung'],['dokumente','Dokumente'],['kontakte','Kontakte'],['zeitplan','Zeitplan'],['tagebuch','Bautagebuch'],['kosten','Kosten'],['wuensche','Wünsche & Tipps']];
+const SHORT = { aufgaben: 'Aufgaben', grundriss: 'Grundriss', dokumente: 'Dokumente', kontakte: 'Kontakte', zeitplan: 'Zeitplan', tagebuch: 'Tagebuch', kosten: 'Kosten', wuensche: 'Wünsche' };
+function areaOrder() { const o = (settings.navOrder || []).filter(k => AREAS.some(a => a[0] === k)); return [...o, ...AREAS.map(a => a[0]).filter(k => !o.includes(k))].map(k => AREAS.find(a => a[0] === k)); }
+const mobTabs = () => { const t = (settings.mobTabs || []).filter(k => AREAS.some(a => a[0] === k)); return t.length === 2 ? t : ['aufgaben', 'dokumente']; };
+const SIDE_ = () => [['start','Übersicht'], ...areaOrder(), ['einstellungen','Einstellungen'], ['anleitung','Anleitung']];
 const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
 
 let lastMainRoute = 'start';
@@ -442,8 +447,9 @@ function route() { return (location.hash.replace(/^#\//, '') || 'start').split('
 function render() {
   const r = route();
   if (!['einstellungen','anleitung'].includes(r)) lastMainRoute = r;
-  $('#sidenav').innerHTML = SIDE.map(([k, l]) => `<a class="sidelink ${k === r ? 'active' : ''}" href="#/${k}">${ico(k)}${l}</a>`).join('');
-  const mobileKey = ['start','aufgaben','dokumente'].includes(r) ? r : (['einstellungen','anleitung'].includes(r) ? '' : 'mehr');
+  $('#sidenav').innerHTML = SIDE_().map(([k, l]) => `<a class="sidelink ${k === r ? 'active' : ''}" href="#/${k}">${ico(k)}${l}</a>`).join('');
+  const mt = mobTabs(); ['navA', 'navB'].forEach((nid, i) => { const a = document.getElementById(nid); a.href = '#/' + mt[i]; a.dataset.nav = mt[i]; a.innerHTML = ico(mt[i]) + SHORT[mt[i]]; });
+  const mobileKey = ['start', ...mt].includes(r) ? r : (['einstellungen','anleitung'].includes(r) ? '' : 'mehr');
   document.querySelectorAll('[data-top]').forEach(a => a.classList.toggle('active', a.dataset.top === r));
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === mobileKey));
   const cur = phases.filter(p => p.status === 'läuft').sort((a, b) => (b.startIst || b.startPlan || '').localeCompare(a.startIst || a.startPlan || ''))[0];
@@ -3365,7 +3371,7 @@ function journalForm(id, art) {
 
 /* ---------- Mehr / Platzhalter ---------- */
 function viewMehr() {
-  const items = [['grundriss','Grundriss & Einrichtung',''],['kontakte','Kontakte',''],['zeitplan','Zeitplan',''],['tagebuch','Bautagebuch',''],['kosten','Kosten',''],['wuensche','Wünsche & Tipps','']];
+  const items = areaOrder().filter(([k]) => !mobTabs().includes(k)).map(([k, l]) => [k, l, '']);
   $('#view').innerHTML = `<div class="page-title">Mehr</div><div class="card menu" style="padding:0">${items.map(([k, l, s]) => `<a href="#/${k}"><span style="display:flex;gap:12px;align-items:center">${ico(k).replace('<svg', '<svg width="20" height="20"')}${l}</span><span class="soon">${s ? 'kommt in ' + s : '›'}</span></a>`).join('')}</div>`;
 }
 function viewSoon(title, text) {
@@ -3418,6 +3424,15 @@ async function viewEinstellungen() {
   } catch {}
   const fmtLast = v => v ? new Date(v).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : 'noch nie';
   $('#view').innerHTML = `${closableTitle('Einstellungen')}
+  <div class="card"><div class="label" style="margin-bottom:6px">Menü anpassen</div>
+    <div class="ks" style="margin-bottom:10px;line-height:1.5">Gilt nur für dieses Gerät – am Handy und am Laptop kannst du es unterschiedlich einstellen.</div>
+    <div class="grid2"><div class="field"><label for="mt1">Handy, unten links</label><select id="mt1">${AREAS.map(([k, l]) => `<option value="${k}" ${mobTabs()[0] === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="field"><label for="mt2">Handy, unten rechts</label><select id="mt2">${AREAS.map(([k, l]) => `<option value="${k}" ${mobTabs()[1] === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+    <div class="ks" style="margin:-4px 0 8px">Start und „Mehr“ bleiben immer unten; alles andere steht unter „Mehr“.</div>
+    <span class="flabel">Reihenfolge <span class="hint">– Seitenleiste am Laptop und Liste unter „Mehr“</span></span>
+    <div class="list" id="navord">${areaOrder().map(([k, l], i, arr) => `<div class="row" style="align-items:center;padding:6px 12px">${ico(k).replace('<svg', '<svg width="20" height="20" style="flex:none"')}<div class="body"><div class="title">${l}</div></div>
+      <button class="btn sec small" data-navmv="${k}|-1" ${i === 0 ? 'disabled' : ''} aria-label="${l} nach oben" style="width:40px;padding:0">↑</button><button class="btn sec small" data-navmv="${k}|1" ${i === arr.length - 1 ? 'disabled' : ''} aria-label="${l} nach unten" style="width:40px;padding:0">↓</button></div>`).join('')}</div>
+    <div style="margin-top:8px"><button class="linkbtn" data-action="nav-reset">Standard wiederherstellen</button></div></div>
   <div class="card"><div class="label" style="margin-bottom:10px">Sicherung</div>
     <div style="font-size:14px;line-height:1.6;margin-bottom:12px">Daten: <b>${fmtLast(settings.lastBackupData)}</b><br>Komplett mit Dateien: <b>${fmtLast(settings.lastBackupFull)}</b></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -3450,6 +3465,13 @@ async function viewEinstellungen() {
     <button class="btn danger" data-action="wipe">Alle Daten in der App löschen …</button></div>`;
   $('#s-backup').addEventListener('change', e => setSetting('backupTage', Math.max(1, Number(e.target.value) || 7)));
   $('#s-nach').addEventListener('change', e => setSetting('nachhakTage', Math.max(1, Number(e.target.value) || 14)));
+  const setTabs = async () => { let a = $('#mt1').value, b = $('#mt2').value;
+    if (a === b) { b = AREAS.map(x => x[0]).find(k => k !== a); $('#mt2').value = b; toast('Zwei verschiedene Reiter wählen'); }
+    await setSetting('mobTabs', [a, b]); render(); };
+  $('#mt1').addEventListener('change', setTabs); $('#mt2').addEventListener('change', setTabs);
+  $('#navord').addEventListener('click', async e => { const b = e.target.closest('[data-navmv]'); if (!b) return;
+    const [k, d] = b.dataset.navmv.split('|'), o = areaOrder().map(a => a[0]), i = o.indexOf(k), j = i + Number(d);
+    if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; await setSetting('navOrder', o); render(); });
 }
 
 /* ---------- Anleitung ---------- */
@@ -3545,6 +3567,8 @@ function viewAnleitung() {
     <li><b>Warnung vor dem Beauftragen:</b> Setzt du ein Angebot auf „beauftragt“, dessen Förderung noch „geplant“ ist, fragt die App nach. Förderung muss vor dem Auftrag beantragt sein; erlaubt ist vorher nur ein Vertrag mit Bedingung.</li>
     <li><b>Fristen:</b> „Antrag stellen bis“, „Umsetzen bis“ und „Nachweis einreichen bis“ erscheinen 30 Tage vorher auf der Startseite.</li>
     <li>In der Kosten-Übersicht siehst du, wie viel Förderung erwartet, bewilligt und ausgezahlt ist und was nach Förderung bei euch bleibt.</li></ul>
+  <h3>Menü anpassen</h3><ul>
+    <li>Unter <b>Einstellungen → Menü anpassen</b> wählst du, welche zwei Bereiche am Handy unten als Reiter stehen (z. B. Aufgaben und Bautagebuch); Start und „Mehr“ bleiben immer. Mit ↑ ↓ änderst du die Reihenfolge in der Seitenleiste und unter „Mehr“. Das gilt nur für das jeweilige Gerät.</li></ul>
   <h3>Bautagebuch & Entscheidungen</h3><ul>
     <li>Unter <b>Bautagebuch</b> (Handy: „Mehr“) oder über „+ Neu“. <b>„+ Eintrag“</b> für einen Bautag oder ein Ereignis: was gemacht wurde, wer da war, Bereich/Raum, Wetter, Fotos. Nur „Was wurde gemacht?“ ist Pflicht.</li>
     <li><b>Fotos</b> direkt mit der Kamera aufnehmen oder auswählen. Sie landen zusätzlich unter Dokumente → Fotos (mit Datum, Bereich und Firma) – so findest du z. B. alle Fotos vom Bad wieder. Tipp: Leitungen vor dem Verputzen mit Zollstock im Bild fotografieren.</li>
@@ -3678,6 +3702,7 @@ document.addEventListener('click', async e => {
     case 'new-expense': return expenseForm(null);
     case 'new-offer': return offerForm(null);
     case 'new-grant': return grantForm(null);
+    case 'nav-reset': await setSetting('navOrder', []); await setSetting('mobTabs', []); return render();
     case 'new-journal': return journalForm(null, 'eintrag');
     case 'new-decision': return journalForm(null, 'entscheidung');
     case 'helfer-stunden': return helferSheet();
