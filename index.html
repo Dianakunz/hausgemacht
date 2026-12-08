@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.20.2 (08.12.2026) -->
+<!-- Hausgemacht – Version 0.21.0 (08.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -334,7 +334,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.20.2';
+const APP_VERSION = '0.21.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -3494,6 +3494,29 @@ function demoBanner() {
   document.body.prepend(b);
 }
 
+/* ---------- Einführung (Tour) ---------- */
+const INTRO = [
+  { r: 'start', t: 'Willkommen bei Hausgemacht', x: 'Eure Projektzentrale für den Umbau: Aufgaben, Fristen, Kontakte, Dokumente, Kosten, Förderung, Grundriss und Bautagebuch – an einem Ort, am Handy und am Laptop. In ein paar Schritten zeigt dir die App, wo was ist.' },
+  { r: 'start', t: 'Startseite', x: 'Hier siehst du, was als Nächstes ansteht: <b>Fristen</b> der nächsten 30 Tage, <b>dringende Aufgaben</b>, worauf ihr <b>wartet</b> und offene Fragen. Über <b>„+ Neu“</b> legst du von überall aus etwas an – Aufgabe, Kontakt, Dokument, Rechnung, Bautagebuch …' },
+  { r: 'aufgaben', t: 'Aufgaben & Fragen', x: 'Alles, was zu tun oder zu klären ist. Mit Status (offen, in Arbeit, wartet, erledigt), Ziel-Datum, Kontakt und Thema. Fragen sammelst du für den nächsten Termin mit Architektin oder Firma.' },
+  { r: 'grundriss', t: 'Grundriss & Einrichtung', x: 'Plan als Bild oder PDF hochladen, einmal den <b>Maßstab</b> setzen – dann Steckdosen, Wasser, Heizung und Möbel einzeichnen. Die App zählt mit, empfiehlt Steckdosen je Raum und zeigt jede Wand auch von vorne mit Höhen.' },
+  { r: 'dokumente', t: 'Dokumente', x: 'Pläne, Angebote, Bescheide und Fotos – mit Titel, Kategorie und Kontakt. Doppelte Dateien erkennt die App. Die Dateien bleiben auf euren Geräten.' },
+  { r: 'kosten', t: 'Kosten & Förderung', x: 'Kostenschätzung nach Kostengruppen, Angebote im Vergleich, Rechnungen mit Zahlungsziel und <b>Förderungen</b> mit Fristen. Wichtig: Förderung vor dem Auftrag beantragen – die App warnt dich.' },
+  { r: 'tagebuch', t: 'Bautagebuch', x: 'Was wurde wann gemacht, wer war da, Fotos, Probleme und Entscheidungen. Helferstunden für die BG BAU werden mitgezählt. Gespräche mit Firmen notierst du direkt beim Kontakt.' },
+  { r: 'einstellungen', t: 'Daten, Abgleich & Menü', x: 'Alles bleibt auf deinem Gerät. Unter <b>Einstellungen</b> verbindest du Handy und Laptop über ein privates GitHub-Repository, sicherst deine Daten und stellst ein, welche Bereiche am Handy unten stehen. Den <b>Testmodus</b> mit Beispielprojekt findest du auch hier.' }
+];
+function introTour(i = 0) {
+  const s = INTRO[i], last = i === INTRO.length - 1;
+  if (location.hash !== '#/' + s.r) { window._introNext = i; location.hash = '#/' + s.r; return; }   // nach dem Seitenwechsel wieder öffnen
+  openSheet(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span class="ks">Einführung · ${i + 1} von ${INTRO.length}</span><button class="linkbtn" data-action="intro-end">Überspringen</button></div>
+    <h2 style="margin-top:0">${s.t}</h2><p style="font-size:15px;line-height:1.6;margin:0 0 14px">${s.x}</p>
+    ${last ? `<div class="card" style="font-size:14px;line-height:1.55;margin-bottom:12px"><b>So startest du:</b><br>${DEMO ? 'Du bist im <b>Testmodus</b> – probier alles aus, nichts davon landet in euren echten Daten. Oben über „Testmodus beenden“ geht es zurück.' : (tasks.length || contacts.length ? 'Leg einfach los – die Anleitung (Fragezeichen oben) erklärt jede Funktion genauer.' : '• Erst ausprobieren? → <b>Testmodus</b> mit Beispielprojekt.<br>• Schon auf einem anderen Gerät eingerichtet? → Einstellungen → <b>Abgleich</b>.<br>• Eigene Liste vorhanden? → Einstellungen → <b>Import</b> aus Excel.<br>• Oder einfach über „+ Neu“ die erste Aufgabe anlegen.')}</div>` : ''}
+    <div style="display:flex;gap:6px;justify-content:center;margin-bottom:14px">${INTRO.map((_, k) => `<span style="width:8px;height:8px;border-radius:4px;background:${k === i ? 'var(--accent)' : 'var(--line)'}"></span>`).join('')}</div>
+    <div class="sheet-actions"><div>${i ? `<button class="btn sec" data-intro="${i - 1}">Zurück</button>` : ''}</div>
+      <div style="display:flex;gap:8px">${last && !DEMO && !tasks.length && !contacts.length ? '<button class="btn sec" data-action="demo-on">Testmodus</button>' : ''}<button class="btn" ${last ? 'data-action="intro-end"' : `data-intro="${i + 1}"`}>${last ? 'Los geht’s' : 'Weiter'}</button></div></div>`, true);
+}
+const appLeer = () => !tasks.length && !contacts.length && !floors.length && !docs.length && !estimates.length;
+
 /* ---------- Mehr / Platzhalter ---------- */
 function viewMehr() {
   const items = areaOrder().filter(([k]) => !mobTabs().includes(k)).map(([k, l]) => [k, l, '']);
@@ -3551,7 +3574,7 @@ async function viewEinstellungen() {
   $('#view').innerHTML = `${closableTitle('Einstellungen')}
   <div class="card"><div class="label" style="margin-bottom:6px">Testmodus</div>
     <div style="font-size:14px;line-height:1.5;margin-bottom:10px">${DEMO ? 'Der Testmodus ist <b>an</b>. Du siehst ein Beispielprojekt; eure echten Daten sind unberührt.' : 'Neue Funktionen gefahrlos ausprobieren: Die App öffnet ein Beispielprojekt in einem getrennten Speicher. Eure echten Daten bleiben unverändert, der Abgleich ist dabei aus.'}</div>
-    ${DEMO ? '<button class="btn" data-action="demo-off">Testmodus beenden</button>' : '<button class="btn sec" data-action="demo-on">Testmodus starten</button>'}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${DEMO ? '<button class="btn" data-action="demo-off">Testmodus beenden</button>' : '<button class="btn sec" data-action="demo-on">Testmodus starten</button>'}<button class="btn sec" data-action="intro">Einführung ansehen</button></div></div>
   <div class="card"><div class="label" style="margin-bottom:6px">Menü anpassen</div>
     <div class="ks" style="margin-bottom:10px;line-height:1.5">Gilt nur für dieses Gerät – am Handy und am Laptop kannst du es unterschiedlich einstellen.<span class="desk-only"> Welche Reiter am Handy unten stehen, stellst du direkt am Handy ein.</span></div>
     <div class="grid2 mob-only"><div class="field"><label for="mt1">Handy, unten links</label><select id="mt1">${AREAS.map(([k, l]) => `<option value="${k}" ${mobTabs()[0] === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -3606,6 +3629,7 @@ async function viewEinstellungen() {
 function viewAnleitung() {
   $('#view').innerHTML = `${closableTitle('Anleitung')}<div class="card help">
   <p><b>Hausgemacht</b> ist die Projektzentrale für euren Umbau: Aufgaben, Fristen, Fragen und Fortschritt an einem Ort. Version ${APP_VERSION}.</p>
+  <p><button class="btn sec small" data-action="intro">Einführung ansehen</button> <span class="ks">– kurzer Rundgang durch die App in 8 Schritten</span></p>
   <h3>Startseite</h3><ul>
     <li><b>Fristen:</b> Aufgaben mit Häkchen „feste Frist“, deren Ziel in den nächsten 30 Tagen liegt. Überfällige werden rot.</li>
     <li><b>Dringend:</b> offene Aufgaben mit Priorität 1, die mit dem nächsten Ziel zuerst. Was schon oben unter Fristen steht, wird hier nicht noch einmal gezeigt.</li>
@@ -3699,7 +3723,8 @@ function viewAnleitung() {
   <h3>Testmodus</h3><ul>
     <li>Unter <b>Einstellungen → Testmodus starten</b> öffnet die App ein <b>Beispielprojekt</b> (Musterhaus mit Grundriss, Aufgaben, Kosten, Förderung, Bautagebuch) in einem <b>getrennten Speicher</b>. Dort kannst du alles ausprobieren und auch löschen – eure echten Daten bleiben unverändert, der Abgleich ist aus.</li>
     <li>Die braune Leiste oben zeigt, dass der Testmodus an ist. <b>„Zurücksetzen“</b> stellt das Beispielprojekt wieder her, <b>„Testmodus beenden“</b> bringt dich zurück zu euren Daten.</li>
-    <li>Der Testmodus gilt nur auf dem Gerät, auf dem du ihn startest.</li></ul>
+    <li>Der Testmodus gilt nur auf dem Gerät, auf dem du ihn startest.</li>
+    <li><b>Einführung:</b> Ein kurzer Rundgang erscheint beim ersten Start einer leeren App und beim ersten Start des Testmodus. Jederzeit wieder über „Einführung ansehen“ (oben in dieser Anleitung oder in den Einstellungen).</li></ul>
   <h3>Menü anpassen</h3><ul>
     <li>Unter <b>Einstellungen → Menü anpassen</b> wählst du, welche zwei Bereiche am Handy unten als Reiter stehen (z. B. Aufgaben und Bautagebuch); Start und „Mehr“ bleiben immer. Mit ↑ ↓ änderst du die Reihenfolge in der Seitenleiste und unter „Mehr“. Das gilt nur für das jeweilige Gerät.</li></ul>
   <h3>Bautagebuch & Entscheidungen</h3><ul>
@@ -3723,7 +3748,7 @@ function viewAnleitung() {
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer],[data-show-room],[data-stufe],[data-wall],[data-wall-del],[data-wall-flip],[data-wfurn],[data-pick-furn],[data-nudge],[data-wview],[data-wfilter],[data-tfilter],[data-wish],[data-tip],[data-tip-toggle],[data-wish-task],[data-del-wish],[data-del-tip],[data-grant],[data-del-grant],[data-gfilter],[data-journal],[data-jfilter],[data-del-journal],[data-jfix],[data-new-gespr],[data-gespr-all]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer],[data-show-room],[data-stufe],[data-wall],[data-wall-del],[data-wall-flip],[data-wfurn],[data-pick-furn],[data-nudge],[data-wview],[data-wfilter],[data-tfilter],[data-wish],[data-tip],[data-tip-toggle],[data-wish-task],[data-del-wish],[data-del-tip],[data-grant],[data-del-grant],[data-gfilter],[data-journal],[data-jfilter],[data-del-journal],[data-jfix],[data-new-gespr],[data-gespr-all],[data-intro]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
@@ -3755,6 +3780,7 @@ document.addEventListener('click', async e => {
   if (el.dataset.efilter) { expFilter = el.dataset.efilter; return viewKosten(); }
   if (el.dataset.offer) return offerForm(el.dataset.offer);
   if (el.dataset.grant) return grantForm(el.dataset.grant);
+  if (el.dataset.intro) return introTour(Number(el.dataset.intro));
   if (el.dataset.newGespr) { const c = contacts.find(x => x.id === el.dataset.newGespr); window._gsReturn = true; return gespraechForm(null, c ? cName(c) : ''); }
   if (el.dataset.gesprAll) { const c = contacts.find(x => x.id === el.dataset.gesprAll); if (c) $('#gsBox').innerHTML = gespraechListHTML(c, true); return; }
   if (el.dataset.jfix) { const j = journal.find(x => x.id === el.dataset.jfix); if (j) { j.behoben = true; j.behobenAm = todayISO(); await put('journal', j); await loadData(); render(); toast('Als behoben markiert'); } return; }
@@ -3843,6 +3869,8 @@ document.addEventListener('click', async e => {
     case 'demo-off': try { localStorage.removeItem('hg-demo'); } catch {} location.hash = '#/start'; return location.reload();
     case 'demo-reset': if (!await askConfirm('Beispielprojekt zurücksetzen? Alles, was du im Testmodus geändert hast, wird verworfen.', 'Zurücksetzen')) return;
       db.close(); await new Promise(r => { const q = indexedDB.deleteDatabase('hausgemacht-demo'); q.onsuccess = q.onerror = q.onblocked = () => r(); }); return location.reload();
+    case 'intro': return introTour(0);
+    case 'intro-end': await setSetting('introSeen', true); if (DEMO) try { localStorage.setItem('hg-demo-intro', '1'); } catch {} closeSheet(); location.hash = '#/start'; return;
     case 'nav-reset': await setSetting('navOrder', []); await setSetting('mobTabs', []); return render();
     case 'new-journal': return journalForm(null, 'eintrag');
     case 'new-decision': return journalForm(null, 'entscheidung');
@@ -3901,7 +3929,8 @@ document.addEventListener('keydown', e => {
   if (openList) { openList.hidden = true; return; }
   if ($('#sheetBg').classList.contains('open')) closeSheet();
 });
-window.addEventListener('hashchange', () => { closeSheet(); render(); });
+window.addEventListener('hashchange', () => { closeSheet(); render();
+  if (window._introNext != null) { const k = window._introNext; window._introNext = null; introTour(k); } });
 
 /* ---------- Start ---------- */
 (async function init() {
@@ -3912,6 +3941,8 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); });
   await loadData(); setupPlanInput(); demoBanner();
   try { if (navigator.storage?.persist) await navigator.storage.persist(); } catch {}
   render();
+  const demoIntro = (() => { try { return localStorage.getItem('hg-demo-intro') === '1'; } catch { return true; } })();
+  if (!settings.introSeen && (DEMO ? !demoIntro : appLeer()) && !settings.syncRepo) setTimeout(() => introTour(0), 300);
   if (syncReady()) syncNow(false);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && syncReady() && (!settings.lastSync || Date.now() - new Date(settings.lastSync) > 30000)) syncNow(false); });
   window.addEventListener('online', () => { if (syncReady()) syncNow(false); });
