@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.21.5 (08.12.2026) -->
+<!-- Hausgemacht – Version 0.21.6 (08.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -335,7 +335,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.21.5';
+const APP_VERSION = '0.21.6';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -3407,11 +3407,13 @@ function gespraechForm(id, kontaktName) {
     <div class="field"><label for="gs-titel">Worum ging es?</label><input id="gs-titel" value="${esc(e.titel || '')}" placeholder="z. B. Angebot Wärmepumpe – kommt bis Freitag"></div>
     <div class="field"><label for="gs-text">Absprachen / Details <span class="hint">– optional</span></label><textarea id="gs-text" placeholder="z. B. Preis inkl. Fußbodenheizung, Termin vor Ort am 12.12., Förder-Klausel kommt in den Vertrag">${esc(e.text || '')}</textarea></div>
     ${id ? '' : `<label class="inline" style="margin:0 0 6px"><input type="checkbox" id="gs-nach"> Nachhaken – Aufgabe anlegen</label>
-    <div id="gs-nachF" style="display:none;margin-left:26px"><div class="field"><label for="gs-bis">Bis wann?</label><input id="gs-bis" type="date" value="${in7}"></div></div>`}
+    <div id="gs-nachF" style="display:none;margin-left:26px"><div class="field"><label for="gs-was">Was soll nachgehakt werden?</label><input id="gs-was" placeholder="z. B. Angebot Dachsanierung da?"></div>
+      <div class="field"><label for="gs-bis">Bis wann?</label><input id="gs-bis" type="date" value="${in7}"></div></div>`}
     ${formFoot('data-del-journal', id)}</form>`);
   setupCombo('gs-wer', uniq(contacts.map(cName)));
   $('#gs-kanal').addEventListener('click', ev => { const b = ev.target.closest('[data-k]'); if (!b) return; document.querySelectorAll('#gs-kanal [data-k]').forEach(x => x.classList.toggle('on', x === b)); });
-  if (!id) $('#gs-nach').addEventListener('change', ev => { $('#gs-nachF').style.display = ev.target.checked ? '' : 'none'; });
+  if (!id) $('#gs-nach').addEventListener('change', ev => { $('#gs-nachF').style.display = ev.target.checked ? '' : 'none';
+    if (ev.target.checked) { if (!$('#gs-was').value) $('#gs-was').value = $('#gs-titel').value.trim(); $('#gs-was').focus(); } });
   $('#gForm').addEventListener('submit', async ev => {
     ev.preventDefault();
     const wer = $('#gs-wer').value.trim(), titel = $('#gs-titel').value.trim();
@@ -3421,7 +3423,8 @@ function gespraechForm(id, kontaktName) {
     const n = { ...e, id: e.id || uid(), erstellt: e.erstellt || now, art: 'gespraech', wer, datum: $('#gs-datum').value || todayISO(), titel, text: $('#gs-text').value.trim(),
       kanal: ($('#gs-kanal .on') || {}).dataset?.k || KANAELE[0] };
     if (!id && $('#gs-nach').checked) {
-      const t = { id: uid(), erstellt: now, titel: `Nachhaken: ${titel}`, art: 'Aufgabe', prio: null, kontakt: wer, ziel: $('#gs-bis').value || '', festeFrist: false,
+      const was = $('#gs-was').value.trim() || titel;
+      const t = { id: uid(), erstellt: now, titel: /^nachhaken/i.test(was) ? was : `Nachhaken: ${was}`, art: 'Aufgabe', prio: null, kontakt: wer, ziel: $('#gs-bis').value || '', festeFrist: false,
         notiz: `Aus Gespräch vom ${fmtDate(n.datum)}${n.text ? ': ' + n.text : ''}`, ort: '', gewerk: '', verantwortlich: 'Wir', antwort: '' };
       applyStatus(t, 'wartet'); t.wartetSeit = now; await put('tasks', t); n.taskId = t.id;
     }
@@ -3656,7 +3659,7 @@ function viewAnleitung() {
   <h3>Kontakte</h3><ul>
     <li>Unter <b>Kontakte</b> (Handy: „Mehr“) findest du alle Firmen und Personen, gruppiert nach Rolle/Gewerk. Tippe auf den Stern ☆ vor einem Kontakt (oder in seiner Detailansicht), um ihn als wichtig zu markieren – er steht dann oben. Der Filter „★ Wichtig“ zeigt nur diese.</li>
     <li>Antippen zeigt die Kontaktdaten: Telefon, E-Mail und Adresse lassen sich direkt antippen (anrufen, Mail schreiben, Karte öffnen). Über „Aufgaben anzeigen“ springst du zu den Aufgaben, in denen der Kontakt steht – dort zeigt ein blauer Balken den Kontaktfilter, mit × hebst du ihn wieder auf. Das Hörer-Symbol in der Liste ruft direkt an.</li>
-    <li><b>Gespräche:</b> In der Detailansicht eines Kontakts unter „Gespräche“ auf <b>„+ Notieren“</b> tippen (oder „+ Neu“ → „Gespräch notieren“): Datum, Art (Anruf, vor Ort, E-Mail, Nachricht), worum es ging und was abgesprochen wurde. Mit <b>„Nachhaken – Aufgabe anlegen“</b> entsteht gleich eine Aufgabe „wartet“ mit Frist, z. B. wenn ein Angebot bis Freitag kommen soll. Die letzten drei Gespräche stehen beim Kontakt, alle im Bautagebuch unter dem Filter „Gespräche“.</li>
+    <li><b>Gespräche:</b> In der Detailansicht eines Kontakts unter „Gespräche“ auf <b>„+ Notieren“</b> tippen (oder „+ Neu“ → „Gespräch notieren“): Datum, Art (Anruf, vor Ort, E-Mail, Nachricht), worum es ging und was abgesprochen wurde. Mit <b>„Nachhaken – Aufgabe anlegen“</b> trägst du ein, was nachgehakt werden soll und bis wann – daraus entsteht gleich eine Aufgabe „wartet“, z. B. wenn ein Angebot bis Freitag kommen soll. Die letzten drei Gespräche stehen beim Kontakt, alle im Bautagebuch unter dem Filter „Gespräche“.</li>
     <li>Verknüpft wird über den Namen: Steht in einer Aufgabe bei „Kontakt“ z. B. „Anika“, gehört sie zum Kontakt „Anika“. Benennst du einen Kontakt um, ändert die App den Namen auch in den Aufgaben.</li></ul>
   <h3>Excel-Import</h3>
   <p>Unter <b>Einstellungen → Excel-Import</b> wählst du die vorbereitete Excel-Datei. Du hakst an, welche Bereiche übernommen werden – so kannst du z. B. nur die Kostenschätzung neu einlesen, ohne deine Aufgaben zu überschreiben. Die App liest die Reiter Aufgaben, Kontakte, Zeitplan, Meilensteine und Kostenschätzung anhand der Spaltenüberschriften und zeigt vorher an, was sie gefunden hat. Mehrere Einträge in einer Zelle mit Komma trennen. Am besten vorher „Daten sichern“.</p>
