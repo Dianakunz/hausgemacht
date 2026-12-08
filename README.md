@@ -7,10 +7,11 @@ Projektzentrale für Hausumbau und Eigenleistung – als Web-App für Handy und 
 - Zeitplan als Gantt-Diagramm (geplant und tatsächlich, Prognosen, Meilensteine, heute-Linie) und als Liste
 - Kosten: Schätzung nach DIN 276, Angebote mit automatischem Vergleich, Rechnungen und Materialkäufe (mit Foto vom Beleg), Übersicht je Kostengruppe – alles brutto
 - Förderung: Programme wie KfW 458 und BAFA-Einzelmaßnahmen mit Status, Zuschuss, Fristen und Warnung, bevor ein gefördertes Angebot ohne Antrag beauftragt wird
+- Testmodus mit Beispielprojekt in getrenntem Speicher (ohne Abgleich) zum gefahrlosen Ausprobieren
 - Bautagebuch: Einträge mit Fotos, Wetter, Firmen und Helferstunden (Übersicht für die BG BAU), Probleme/Mängel und ein Entscheidungsprotokoll
 - Wünsche (mit Priorität und Umsetzungsstand, per Tipp zur Aufgabe) und eine Checkliste mit Tipps zu Reihenfolge, Förderung, Technik und Versicherung
 - Abgleich zwischen Geräten über ein privates GitHub-Repository
-- Kontakte mit Telefon, E-Mail, Adresse und allen verknüpften Aufgaben
+- Kontakte mit Telefon, E-Mail, Adresse, allen verknüpften Aufgaben und Gesprächsverlauf (optional mit Nachhak-Aufgabe)
 - Grundriss: Pläne als PDF oder Bild hinterlegen (Etagen ausschneiden, Gelb ausblenden), Räume benennen, Elektro-, Wasser- und Heizungs-Symbole setzen, Fußbodenheizung und Heizkreise je Raum, Maßstab setzen und messen, Abstände zur Wand in cm, Möbel in echter Größe stellen und drehen, Wandansicht mit Höhen, Steckdosen-Empfehlung je Raum nach RAL-RG 678, Liste je Raum und Plan zum Drucken
 - Dokumente und Fotos: Pläne, Angebote, Nachweise ablegen, Fotos direkt aufnehmen (werden automatisch verkleinert), an Aufgaben anhängen, teilen
 - Import aus einer Excel-Datei (.xlsx): Aufgaben, Kontakte, Zeitplan, Meilensteine, Kostenschätzung, Wünsche, Tipps – Bereiche einzeln wählbar – die Datei wird nur auf dem Gerät gelesen

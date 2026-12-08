@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.18.2 (07.12.2026) -->
+<!-- Hausgemacht – Version 0.20.0 (07.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -331,7 +331,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.18.2';
+const APP_VERSION = '0.20.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -356,7 +356,8 @@ const fmtDate = iso => iso ? new Date(iso).toLocaleDateString('de-DE') : '';
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', 2600); }
 
 /* ---------- Datenbank (IndexedDB, nur auf diesem Gerät) ---------- */
-const DB_NAME = 'hausgemacht';
+const DEMO = (() => { try { return localStorage.getItem('hg-demo') === '1'; } catch { return false; } })();
+const DB_NAME = DEMO ? 'hausgemacht-demo' : 'hausgemacht';     // Testmodus: getrennte Datenbank, kein Abgleich
 const STORES = ['tasks', 'contacts', 'docs', 'phases', 'milestones', 'estimates', 'offers', 'expenses', 'floors', 'marks', 'wishes', 'tips', 'grants', 'journal', 'files', 'settings'];
 let db;
 function openDB() {
@@ -535,7 +536,7 @@ function viewStart() {
     <div class="card"><div class="label" style="margin-bottom:6px">Fortschritt nach Thema</div>
       ${prog.length ? prog.map(p => { const pct = Math.round(100 * p.d / p.n); return `<div class="prog"><div class="n">${esc(p.a)}</div><div class="track"><div class="fill" style="width:${pct}%"></div></div><div class="v">${p.d} von ${p.n}</div></div>`; }).join('') : '<div class="empty">Sobald Aufgaben ein Gewerk/Thema haben, erscheint hier der Fortschritt.</div>'}
     </div>
-    <div class="backup ${warn ? 'warn' : ''}">
+    <div class="backup ${warn ? 'warn' : ''}" style="${DEMO ? 'display:none' : ''}">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${warn ? '#B54708' : '#555D69'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
       <div class="txt">${backupTxt}${syncReady() ? `<div style="font-size:12px;color:${settings.syncError ? 'var(--danger)' : 'var(--muted)'};margin-top:2px">${esc(syncStatusText())}</div>` : ''}</div><button class="btn small" data-action="backup-data">Sichern</button>
     </div>
@@ -743,6 +744,7 @@ function plusMenu() {
     <button class="opt" data-action="new-task">${ico('aufgaben')}<div><div style="font-weight:600">Aufgabe oder Frage</div><div class="s">Mit Status, Priorität, Thema und Ziel</div></div></button>
     <button class="opt" data-action="new-doc">${ico('dokumente')}<div><div style="font-weight:600">Dokument oder Foto</div><div class="s">Datei hochladen oder Foto aufnehmen</div></div></button>
     <button class="opt" data-action="new-contact">${ico('kontakte')}<div><div style="font-weight:600">Kontakt</div><div class="s">Name oder Firma, Telefon, E-Mail</div></div></button>
+    <button class="opt" data-action="new-gespr">${ico('kontakte')}<div><div style="font-weight:600">Gespräch notieren</div><div class="s">Was wurde mit wem besprochen – optional mit Nachhak-Aufgabe</div></div></button>
     <button class="opt" data-action="new-journal">${ico('tagebuch')}<div><div style="font-weight:600">Bautagebuch</div><div class="s">Was heute gemacht wurde, mit Fotos und Helferstunden</div></div></button>
     <button class="opt" data-action="new-decision">${ico('tagebuch')}<div><div style="font-weight:600">Entscheidung</div><div class="s">Was wurde mit wem warum entschieden</div></div></button>
     <button class="opt" data-action="new-wish">${ico('wuensche')}<div><div style="font-weight:600">Wunsch</div><div class="s">Extra-Wunsch mit Priorität, z. B. Wallbox</div></div></button>
@@ -797,6 +799,7 @@ function contactDetail(id) {
   openSheet(`<div style="display:flex;align-items:center;gap:4px"><button class="iconbtn" data-star="${c.id}" data-reopen="1" aria-label="${c.stern ? 'Stern entfernen' : 'Als wichtig markieren'}" style="color:${c.stern ? '#C8901A' : 'var(--faint)'};font-size:24px;margin-left:-8px">${c.stern ? '★' : '☆'}</button><h2 style="margin:0">${esc(cName(c))}</h2></div>
     <div style="font-size:14px;color:var(--muted);margin:2px 0 14px">${esc([c.name && c.firma ? c.firma : '', c.rolle].filter(Boolean).join(' · '))}</div>
     ${rows ? `<div class="list" style="margin-bottom:12px">${rows}</div>` : `<div class="empty" style="margin-bottom:12px">Noch keine Kontaktdaten – über „Bearbeiten“ ergänzen.</div>`}
+    <div id="gsBox">${gespraechListHTML(c, false)}</div>
     ${ts.length ? `<button class="opt" data-contact-tasks="${c.id}" style="width:100%">${ico('aufgaben')}<div style="flex:1"><div style="font-weight:600">Aufgaben anzeigen</div><div class="s">${nOpen} offen${nDone ? ' · ' + nDone + ' erledigt' : ''}</div></div><span class="carrow">›</span></button>` : ''}
     ${(() => { const nd = docs.filter(d => splitList(d.kontakt).includes(cName(c))).length; return nd ? `<button class="opt" data-contact-docs="${c.id}" style="width:100%;margin-top:8px">${ico('dokumente')}<div style="flex:1"><div style="font-weight:600">Dokumente anzeigen</div><div class="s">${nd} ${nd === 1 ? 'Datei' : 'Dateien'}</div></div><span class="carrow">›</span></button>` : ''; })()}
     <div class="sheet-actions"><button class="btn sec" data-edit-contact="${c.id}">Bearbeiten</button><button class="btn sec" data-action="close">Schließen</button></div>`);
@@ -833,6 +836,7 @@ function contactForm(id) {
         if (ch) await put('tasks', t);
       }
       for (const st of ['offers', 'expenses']) for (const r of (st === 'offers' ? offers : expenses)) if (r.firma === oldName) { r.firma = newName; await put(st, r); }
+      for (const j of journal) { const l = splitList(j.wer); if (l.includes(oldName)) { j.wer = l.map(x => x === oldName ? newName : x).join(', '); await put('journal', j); } }
     }
     await put('contacts', n); await loadData(); closeSheet(); render(); toast(c.id ? 'Gespeichert' : 'Kontakt angelegt');
   });
@@ -2411,7 +2415,7 @@ function planList() {
 
 /* ---------- Abgleich zwischen Geräten (privates GitHub-Repository) ---------- */
 let syncing = false, syncTimer = null, syncAgain = false;
-const syncReady = () => !!(settings.syncRepo && settings.syncToken);
+const syncReady = () => !DEMO && !!(settings.syncRepo && settings.syncToken);
 function scheduleSync() { if (!syncReady()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(false), 4000); }
 function toB64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
 const textToB64 = t => toB64(new TextEncoder().encode(t));
@@ -3262,7 +3266,9 @@ const ortOptions = () => uniq([...floors.flatMap(f => (f.rooms || []).map(r => r
 function helferSumme(list) { const p = {}; list.forEach(e => (e.helfer || []).forEach(h => { if (h.name && Number(h.h)) p[h.name] = (p[h.name] || 0) + Number(h.h); })); return p; }
 function viewTagebuch() {
   const nProb = journal.filter(e => e.problem && !e.behoben).length, nEnt = journal.filter(e => e.art === 'entscheidung').length;
-  const chips = [['alle', 'Alle'], ['eintrag', 'Bautage'], ['entscheidung', `Entscheidungen${nEnt ? ' (' + nEnt + ')' : ''}`], ...(nProb ? [['problem', `Offene Probleme (${nProb})`]] : []), ['fotos', 'Mit Fotos']];
+  const nPAll = journal.filter(e => e.problem).length;
+  const nGes = journal.filter(e => e.art === 'gespraech').length;
+  const chips = [['alle', 'Alle'], ['eintrag', 'Bautage'], ['entscheidung', `Entscheidungen${nEnt ? ' (' + nEnt + ')' : ''}`], ...(nGes ? [['gespraech', `Gespräche (${nGes})`]] : []), ['problem', `Probleme${nProb ? ` (${nProb} offen)` : nPAll ? ' (alle behoben)' : ''}`], ['fotos', 'Mit Fotos']];
   const hs = helferSumme(journal), tot = Object.values(hs).reduce((a, b) => a + b, 0);
   const nOhne = journal.filter(e => (e.helfer || []).some(h => h.name && !Number(h.h))).length;
   if (nOhne) chips.push(['ohneStd', `Stunden fehlen (${nOhne})`]); else if (jFilter === 'ohneStd') jFilter = 'alle';
@@ -3279,25 +3285,29 @@ function viewTagebuch() {
 }
 function renderJournal() {
   const q = jQuery.trim().toLowerCase();
-  const list = journal.filter(e => (jFilter === 'alle' || (jFilter === 'problem' ? e.problem && !e.behoben : jFilter === 'fotos' ? (e.docIds || []).length : jFilter === 'ohneStd' ? (e.helfer || []).some(h => h.name && !Number(h.h)) : (e.art || 'eintrag') === jFilter))
+  const list = journal.filter(e => (jFilter === 'alle' ? e.art !== 'gespraech' : (jFilter === 'problem' ? e.problem : jFilter === 'fotos' ? (e.docIds || []).length : jFilter === 'ohneStd' ? (e.helfer || []).some(h => h.name && !Number(h.h)) : (e.art || 'eintrag') === jFilter))
     && (!q || [e.titel, e.text, e.problemText, e.wer, e.ort, (e.helfer || []).map(h => h.name).join(' ')].join(' ').toLowerCase().includes(q)))
-    .sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || (b.erstellt || '').localeCompare(a.erstellt || ''));
-  if (!list.length) { $('#jlist').innerHTML = `<div class="card"><div class="empty">${journal.length ? 'Keine passenden Einträge.' : 'Hier hältst du fest, was auf der Baustelle passiert: wer da war, was gemacht wurde, Fotos und Probleme – und welche Entscheidungen ihr warum getroffen habt. Über „+ Eintrag“ geht es los – dort kannst du oben auch „Entscheidung“ wählen.'}</div></div>`; return; }
+    .sort((a, b) => (jFilter === 'problem' ? !!a.behoben - !!b.behoben : 0) || (b.datum || '').localeCompare(a.datum || '') || (b.erstellt || '').localeCompare(a.erstellt || ''));
+  if (jFilter === 'problem' && list.length) { $('#jlist').innerHTML = `<div class="ks" style="margin:4px 0 6px">Offene Probleme zuerst. „✓ Behoben“ tippen, wenn es erledigt ist.</div><div class="list">${list.map(jRow).join('')}</div>`; return; }
+  if (!list.length) { $('#jlist').innerHTML = `<div class="card"><div class="empty">${jFilter === 'problem' && !q ? 'Keine Probleme eingetragen – schön!' : (q || jFilter !== 'alle' ? journal.length : journal.some(x => x.art !== 'gespraech')) ? 'Keine passenden Einträge.' : 'Hier hältst du fest, was auf der Baustelle passiert: wer da war, was gemacht wurde, Fotos und Probleme – und welche Entscheidungen ihr warum getroffen habt. Über „+ Eintrag“ geht es los – dort kannst du oben auch „Entscheidung“ wählen.'}</div></div>`; return; }
   let html = '', mon = '';
   for (const e of list) {
     const m = (e.datum || '').slice(0, 7);
     if (m !== mon) { if (mon) html += '</div>'; mon = m; const d = new Date(e.datum + 'T12:00'); html += `<h3 style="margin:16px 0 6px;font-size:14px;color:var(--muted)">${isNaN(d) ? 'Ohne Datum' : d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</h3><div class="list">`; }
+    html += jRow(e);
+  }
+  $('#jlist').innerHTML = html + '</div>';
+}
+function jRow(e) {
     const d = new Date(e.datum + 'T12:00'), ent = e.art === 'entscheidung', ph = (e.docIds || []).map(id => docs.find(x => x.id === id)).filter(Boolean);
     const ohne = (e.helfer || []).filter(h => h.name && !Number(h.h)).map(h => h.name);
     const meta = [ent ? (e.wer ? 'mit ' + e.wer : '') : e.wer, e.ort, !ent && e.wetter, helferH(e) ? '👷 ' + fmtH(helferH(e)) : '', ohne.length ? '👷 ' + ohne.join(', ') + ': Stunden fehlen' : '', ph.length ? '📷 ' + ph.length : ''].filter(Boolean).map(esc);
-    html += `<div class="row" style="cursor:pointer;align-items:flex-start" data-journal="${e.id}">
+    return `<div class="row" style="cursor:pointer;align-items:flex-start" data-journal="${e.id}">
       <div style="flex:none;width:42px;text-align:center;line-height:1.15"><div style="font-size:18px;font-weight:700">${isNaN(d) ? '–' : d.getDate()}</div><div class="ks">${isNaN(d) ? '' : WTAGE[d.getDay()]}</div></div>
-      <div class="body"><div class="title">${ent ? '<span class="tag st-bearb" style="margin-right:6px">Entscheidung</span>' : ''}${e.problem ? `<span class="tag ${e.behoben ? 'st-erledigt' : 'st-wartet'}" style="margin-right:6px">${e.behoben ? 'Problem behoben' : 'Problem'}</span>` : ''}${esc(e.titel)}</div>
+      <div class="body" style="min-width:0"><div class="title">${ent ? '<span class="tag st-bearb" style="margin-right:6px">Entscheidung</span>' : ''}${e.art === 'gespraech' ? `<span class="tag" style="margin-right:6px">${esc(e.kanal || 'Gespräch')}</span>` : ''}${e.problem ? `<span class="tag ${e.behoben ? 'st-erledigt' : 'st-wartet'}" style="margin-right:6px">${e.behoben ? 'Problem behoben' + (e.behobenAm ? ' ' + fmtDate(e.behobenAm) : '') : 'Problem'}</span>` : ''}${esc(e.titel)}</div>
         ${meta.length ? `<div class="meta">${meta.join(' · ')}</div>` : ''}${e.text ? `<div class="meta" style="margin-top:2px">${esc(e.text.slice(0, 140))}${e.text.length > 140 ? '…' : ''}</div>` : ''}
         ${e.problem && e.problemText ? `<div class="meta" style="margin-top:2px;color:${e.behoben ? 'var(--muted)' : 'var(--warn)'};font-weight:600">⚠ ${esc(e.problemText.slice(0, 140))}${e.problemText.length > 140 ? '…' : ''}</div>` : ''}
-        ${ph.length ? `<div style="display:flex;gap:6px;margin-top:6px">${ph.slice(0, 4).map(docIcon).join('')}${ph.length > 4 ? `<span class="ks" style="align-self:center">+${ph.length - 4}</span>` : ''}</div>` : ''}</div></div>`;
-  }
-  $('#jlist').innerHTML = html + '</div>';
+        ${ph.length ? `<div style="display:flex;gap:6px;margin-top:6px">${ph.slice(0, 4).map(docIcon).join('')}${ph.length > 4 ? `<span class="ks" style="align-self:center">+${ph.length - 4}</span>` : ''}</div>` : ''}</div>${e.problem && !e.behoben ? `<button class="btn sec small" data-jfix="${e.id}" style="flex:none;align-self:center">✓ Behoben</button>` : ''}</div>`;
 }
 function helferSheet() {
   const months = {}; journal.forEach(e => { const m = (e.datum || '').slice(0, 7); (e.helfer || []).forEach(h => { if (!h.name || !Number(h.h)) return; months[m] = months[m] || {}; months[m][h.name] = (months[m][h.name] || 0) + Number(h.h); }); });
@@ -3311,6 +3321,7 @@ function helferSheet() {
     <div class="sheet-actions noprint"><span></span><div style="display:flex;gap:8px"><button class="btn sec" data-action="print">Drucken</button><button class="btn" data-action="close">Schließen</button></div></div>`);
 }
 function journalForm(id, art) {
+  if (id && (journal.find(x => x.id === id) || {}).art === 'gespraech') return gespraechForm(id);
   const e = journal.find(x => x.id === id) || { art: art || 'eintrag', datum: todayISO(), helfer: [], docIds: [] };
   jFiles = []; let docIds = [...(e.docIds || [])], ent = e.art === 'entscheidung';
   const lastNames = uniq(journal.flatMap(x => (x.helfer || []).map(h => h.name)).filter(Boolean)).slice(0, 8);
@@ -3324,7 +3335,7 @@ function journalForm(id, art) {
     <label class="inline j-ein" style="margin:-4px 0 8px"><input type="checkbox" id="j-prob" ${e.problem ? 'checked' : ''}> Es gibt ein Problem / einen Mangel</label>
     <div id="j-probF" style="margin:0 0 4px 26px;${e.problem && !ent ? '' : 'display:none'}">
       <div class="field"><label for="j-ptext">Was ist das Problem? <span class="hint">– und was ist abgesprochen</span></label><textarea id="j-ptext" placeholder="z. B. Fensterbank Bad beschädigt – Firma kommt am 15.12. und tauscht sie aus">${esc(e.problemText || '')}</textarea></div>
-      <label class="inline" style="margin:-4px 0 10px"><input type="checkbox" id="j-beh" ${e.behoben ? 'checked' : ''}> ist behoben</label></div>
+      <label class="inline" style="margin:-4px 0 10px"><input type="checkbox" id="j-beh" ${e.behoben ? 'checked' : ''}> ist behoben${e.behobenAm ? ` <span class="ks">(am ${fmtDate(e.behobenAm)})</span>` : ''}</label></div>
     <div class="grid2"><div class="field"><label for="j-wer" id="j-wl">${ent ? 'Mit wem?' : 'Wer war da?'} <span class="hint">– Firmen, Kontakte</span></label>${combo('j-wer', 'wer', e.wer || '', 'z. B. Elektro Müller', true)}</div>
       <div class="field"><label for="j-ort">Bereich / Raum</label>${combo('j-ort', 'ort', e.ort || '', 'z. B. Bad oben')}</div></div>
     <div class="field j-ein"><span class="flabel">Helfer <span class="hint">– Familie, Freunde; Stunden für die BG BAU. Unsicher? Grob schätzen oder leer lassen und später nachtragen.</span></span><div id="j-helfer">${(e.helfer || []).map(hRow).join('')}</div>
@@ -3361,7 +3372,7 @@ function journalForm(id, art) {
     const n = { ...e, id: e.id || uid(), erstellt: e.erstellt || new Date().toISOString(), art: ent ? 'entscheidung' : 'eintrag', datum: $('#j-datum').value || todayISO(), titel, text: $('#j-text').value.trim(),
       wer: box.querySelector('input[type=hidden]').value, ort: $('#j-ort').value.trim(), wetter: ent ? '' : $('#j-wetter').value, taskId: $('#j-task').value,
       helfer: ent ? [] : [...hBox.querySelectorAll('.hrow')].map(r => ({ name: r.querySelector('.h-name').value.trim(), h: parseEuro(r.querySelector('.h-h').value) || 0 })).filter(h => h.name),
-      problem: !ent && $('#j-prob').checked, problemText: !ent && $('#j-prob').checked ? $('#j-ptext').value.trim() : '', behoben: !ent && $('#j-prob').checked && $('#j-beh').checked };
+      behobenAm: !ent && $('#j-prob').checked && $('#j-beh').checked ? (e.behobenAm || todayISO()) : '', problem: !ent && $('#j-prob').checked, problemText: !ent && $('#j-prob').checked ? $('#j-ptext').value.trim() : '', behoben: !ent && $('#j-prob').checked && $('#j-beh').checked };
     const neu = [];
     for (const f of jFiles) { const dup = await fileDup(f); if (dup) { if (!docIds.includes(dup.id)) docIds.push(dup.id); } else neu.push({ file: f, titel: `Bautagebuch ${fmtDate(n.datum)} – ${titel}`.slice(0, 120), kategorie: /^image\//.test(f.type) ? 'Fotos' : 'Sonstiges' }); }
     if (neu.length) { toast('Fotos werden gespeichert …'); const saved = await saveDocs(neu, { ort: n.ort, kontakt: n.wer, notiz: n.text.slice(0, 200), taskId: n.taskId }); for (const d of saved) { d.datum = n.datum; await put('docs', d); docIds.push(d.id); } }
@@ -3369,6 +3380,114 @@ function journalForm(id, art) {
     await put('journal', n); await loadData(); closeSheet(); render(); toast('Gespeichert');
   });
   if (!id) setTimeout(() => $('#j-titel').focus(), 50);
+}
+
+/* ---------- Gesprächsverlauf (gespeichert als Bautagebuch-Eintrag der Art „gespraech“) ---------- */
+const KANAELE = ['📞 Anruf', '📍 Vor Ort', '✉️ E-Mail', '💬 Nachricht', 'Sonstiges'];
+const gespraecheMit = name => journal.filter(e => e.art === 'gespraech' && splitList(e.wer).includes(name)).sort((a, b) => (b.datum || '').localeCompare(a.datum || '') || (b.erstellt || '').localeCompare(a.erstellt || ''));
+function gespraechListHTML(c, alle) {
+  const g = gespraecheMit(cName(c)), show = alle ? g : g.slice(0, 3);
+  return `<div class="card-head" style="margin:4px 0 6px"><div class="label">Gespräche${g.length ? ` (${g.length})` : ''}</div><button class="linkbtn" data-new-gespr="${c.id}">+ Notieren</button></div>
+    ${g.length ? `<div class="list" style="margin-bottom:6px">${show.map(e => `<div class="row" style="cursor:pointer;align-items:flex-start;padding:8px 12px" data-journal="${e.id}"><div style="flex:none;width:78px" class="ks">${fmtDate(e.datum)}<br>${esc(e.kanal || '')}</div>
+      <div class="body" style="min-width:0"><div class="title" style="font-size:14px">${esc(e.titel)}</div>${e.text ? `<div class="meta">${esc(e.text.slice(0, 120))}${e.text.length > 120 ? '…' : ''}</div>` : ''}</div></div>`).join('')}</div>
+      ${g.length > 3 && !alle ? `<button class="linkbtn" data-gespr-all="${c.id}" style="margin-bottom:10px">Alle ${g.length} anzeigen</button>` : ''}`
+    : '<div class="ks" style="margin-bottom:12px">Noch nichts notiert. Nach einem Telefonat kurz festhalten, was besprochen wurde.</div>'}`;
+}
+function gespraechForm(id, kontaktName) {
+  const e = journal.find(x => x.id === id) || { art: 'gespraech', datum: todayISO(), kanal: KANAELE[0], wer: kontaktName || '' };
+  const in7 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  openSheet(`<h2>${id ? 'Gespräch' : 'Gespräch notieren'}</h2><form id="gForm">
+    <div class="grid2"><div class="field"><label for="gs-wer">Mit wem?</label>${combo('gs-wer', 'wer', e.wer || '', 'Kontakt wählen oder eintippen')}</div>
+      <div class="field"><label for="gs-datum">Datum</label><input id="gs-datum" type="date" value="${esc(e.datum || '')}"></div></div>
+    <div class="chips" id="gs-kanal" style="margin:-2px 0 10px">${KANAELE.map(k => `<button type="button" class="chip ${k === (e.kanal || KANAELE[0]) ? 'on' : ''}" data-k="${esc(k)}">${esc(k)}</button>`).join('')}</div>
+    <div class="field"><label for="gs-titel">Worum ging es?</label><input id="gs-titel" value="${esc(e.titel || '')}" placeholder="z. B. Angebot Wärmepumpe – kommt bis Freitag"></div>
+    <div class="field"><label for="gs-text">Absprachen / Details <span class="hint">– optional</span></label><textarea id="gs-text" placeholder="z. B. Preis inkl. Fußbodenheizung, Termin vor Ort am 12.12., Förder-Klausel kommt in den Vertrag">${esc(e.text || '')}</textarea></div>
+    ${id ? '' : `<label class="inline" style="margin:0 0 6px"><input type="checkbox" id="gs-nach"> Nachhaken – Aufgabe anlegen</label>
+    <div id="gs-nachF" style="display:none;margin-left:26px"><div class="field"><label for="gs-bis">Bis wann?</label><input id="gs-bis" type="date" value="${in7}"></div></div>`}
+    ${formFoot('data-del-journal', id)}</form>`);
+  setupCombo('gs-wer', uniq(contacts.map(cName)));
+  $('#gs-kanal').addEventListener('click', ev => { const b = ev.target.closest('[data-k]'); if (!b) return; document.querySelectorAll('#gs-kanal [data-k]').forEach(x => x.classList.toggle('on', x === b)); });
+  if (!id) $('#gs-nach').addEventListener('change', ev => { $('#gs-nachF').style.display = ev.target.checked ? '' : 'none'; });
+  $('#gForm').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const wer = $('#gs-wer').value.trim(), titel = $('#gs-titel').value.trim();
+    if (!wer) { toast('Bitte angeben, mit wem'); $('#gs-wer').focus(); return; }
+    if (!titel) { toast('Bitte kurz notieren, worum es ging'); $('#gs-titel').focus(); return; }
+    const now = new Date().toISOString();
+    const n = { ...e, id: e.id || uid(), erstellt: e.erstellt || now, art: 'gespraech', wer, datum: $('#gs-datum').value || todayISO(), titel, text: $('#gs-text').value.trim(),
+      kanal: ($('#gs-kanal .on') || {}).dataset?.k || KANAELE[0] };
+    if (!id && $('#gs-nach').checked) {
+      const t = { id: uid(), erstellt: now, titel: `Nachhaken: ${titel}`, art: 'Aufgabe', prio: null, kontakt: wer, ziel: $('#gs-bis').value || '', festeFrist: false,
+        notiz: `Aus Gespräch vom ${fmtDate(n.datum)}${n.text ? ': ' + n.text : ''}`, ort: '', gewerk: '', verantwortlich: 'Wir', antwort: '' };
+      applyStatus(t, 'wartet'); t.wartetSeit = now; await put('tasks', t); n.taskId = t.id;
+    }
+    await put('journal', n); await loadData();
+    const c = contacts.find(x => cName(x) === wer);
+    if (window._gsReturn && c) { window._gsReturn = false; contactDetail(c.id); } else { closeSheet(); render(); }
+    toast(n.taskId && !id ? 'Gespeichert – Aufgabe zum Nachhaken angelegt' : 'Gespeichert');
+  });
+  if (!id) setTimeout(() => $(kontaktName ? '#gs-titel' : '#gs-wer').focus(), 50);
+}
+
+/* ---------- Testmodus: eigene Datenbank mit Beispielprojekt, ohne Abgleich ---------- */
+async function seedDemo() {
+  const now = new Date(), iso = d => d.toISOString().slice(0, 10), plus = n => iso(new Date(now.getTime() + n * 864e5)), mon = n => { const d = new Date(now.getFullYear(), now.getMonth() + n, 15); return iso(d).slice(0, 7); };
+  const ts = new Date().toISOString(), P = 60;                       // Plan: 60 px je Meter
+  // Grundriss zeichnen: Haus 12 × 9 m
+  const cv = document.createElement('canvas'); cv.width = 1000; cv.height = 700; const x = cv.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, 1000, 700); x.fillStyle = '#111';
+  const X0 = 140, Y0 = 80, W = 12 * P, H = 9 * P, o = 18, i = 8;
+  x.fillRect(X0, Y0, W, o); x.fillRect(X0, Y0 + H - o, W, o); x.fillRect(X0, Y0, o, H); x.fillRect(X0 + W - o, Y0, o, H);
+  x.fillRect(X0 + 7 * P, Y0, i, H); x.fillRect(X0, Y0 + 5.4 * P, 7 * P, i); x.fillRect(X0 + 7 * P, Y0 + 4 * P, 5 * P, i); x.fillRect(X0 + 7 * P, Y0 + 5.5 * P, 5 * P, i);
+  x.fillStyle = '#fff'; x.fillRect(X0 + 5 * P, Y0 + 5.4 * P - 2, 0.9 * P, i + 4); x.fillRect(X0 + 7 * P - 2, Y0 + 4.5 * P, i + 4, 0.9 * P); x.fillRect(X0 + 9 * P, Y0 + 4 * P - 2, 0.9 * P, i + 4); x.fillRect(X0 + 9 * P, Y0 + 5.5 * P - 2, 0.9 * P, i + 4);
+  x.fillStyle = '#8fb3d9'; [[X0 + 2 * P, Y0], [X0 + 4.5 * P, Y0], [X0 + 9 * P, Y0], [X0 + 2 * P, Y0 + H - o], [X0 + 9.5 * P, Y0 + H - o]].forEach(([a, b]) => x.fillRect(a, b + 4, 1.4 * P, o - 8));
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png')); await put('files', { id: 'demo-img', blob });
+  const rooms = [{ id: 'dr1', name: 'Wohnen / Essen', x: X0 + 3.5 * P, y: Y0 + 2.4 * P, art: 'wohnen+essen', groesse: 35, heizung: 'fbh', heizkreise: 3 },
+    { id: 'dr2', name: 'Küche', x: X0 + 9.5 * P, y: Y0 + 1.6 * P, art: 'kueche', groesse: 19, arbeit: 4.2, heizung: 'fbh' },
+    { id: 'dr3', name: 'Flur', x: X0 + 9.5 * P, y: Y0 + 4.75 * P, art: 'flur', groesse: 5 },
+    { id: 'dr4', name: 'Bad', x: X0 + 9.5 * P, y: Y0 + 7.2 * P, art: 'bad', groesse: 15, heizung: 'fbh+hk' },
+    { id: 'dr5', name: 'Schlafzimmer', x: X0 + 3.5 * P, y: Y0 + 7.2 * P, art: 'schlafen', groesse: 22, heizung: 'fbh' }];
+  await put('floors', { id: 'demo-eg', nr: 1, name: 'EG (Beispiel)', fileId: 'demo-img', width: 1000, height: 700, pxPerM: P, scaleRef: { a: { x: X0, y: Y0 + H + 30 }, b: { x: X0 + W, y: Y0 + H + 30 }, m: 12 }, rooms, walls: [] });
+  const mk = (type, mx, my, raum, extra = {}) => put('marks', { id: uid(), floorId: 'demo-eg', type, x: mx, y: my, raum, hoehe: (symById(type) || {}).h ?? null, anzahl: 1, ebene: (symById(type) || {}).ebene || 'elektro', erstellt: ts, ...extra });
+  await mk('steckdose', X0 + 1 * P, Y0 + 0.4 * P, 'Wohnen / Essen', { anzahl: 2 }); await mk('steckdose', X0 + 6.5 * P, Y0 + 3 * P, 'Wohnen / Essen', { anzahl: 4, notiz: 'hinter dem Fernseher' });
+  await mk('schalter', X0 + 5.6 * P, Y0 + 5.1 * P, 'Wohnen / Essen'); await mk('steckdose', X0 + 1 * P, Y0 + 8.5 * P, 'Schlafzimmer', { anzahl: 2 });
+  await mk('wc', X0 + 11.4 * P, Y0 + 8.4 * P, 'Bad'); await mk('waschbecken', X0 + 8 * P, Y0 + 8.5 * P, 'Bad'); await mk('hkv', X0 + 7.4 * P, Y0 + 4.75 * P, 'Flur');
+  await put('marks', { id: 'demo-sofa', floorId: 'demo-eg', ebene: 'moebel', type: 'moebel', name: 'Sofa 3-Sitzer', w: 220, d: 95, h: 85, rot: 0, x: X0 + 3 * P, y: Y0 + 4.5 * P, raum: 'Wohnen / Essen', erstellt: ts });
+  await put('marks', { id: 'demo-kz', floorId: 'demo-eg', ebene: 'moebel', type: 'moebel', name: 'Küchenzeile 3 m', w: 300, d: 60, h: 90, rot: 0, x: X0 + 9.6 * P, y: Y0 + 0.65 * P, raum: 'Küche', erstellt: ts });
+  // Projekt
+  const C = ['Architekturbüro Beispiel', 'Elektro Muster GmbH', 'Heizung & Sanitär Probe', 'Dachdeckerei Demo', 'Energieberatung Exempel'];
+  const roles = ['Architektin', 'Elektro', 'Heizung/Sanitär', 'Dach', 'Energieberater'];
+  for (let k = 0; k < C.length; k++) await put('contacts', { id: 'demo-c' + k, firma: C[k], name: '', rolle: roles[k], telefon: '0000 000000', email: '', stern: k === 0 || k === 4 });
+  const phs = [['Planung', 'abgeschlossen', mon(-6), mon(-2)], ['Genehmigung', 'läuft', mon(-2), mon(1)], ['Abbruch & Rohbau', 'geplant', mon(1), mon(4)], ['Ausbau', 'geplant', mon(4), mon(8)], ['Fertigstellung & Einzug', 'geplant', mon(8), mon(9)]];
+  for (let k = 0; k < phs.length; k++) { const [name, status, a, b] = phs[k]; await put('phases', { id: 'demo-p' + k, erstellt: ts, name, status, startPlan: a, endePlan: b, startIst: status !== 'geplant' ? a : '', endeIst: status === 'abgeschlossen' ? b : '', hinweis: '', details: '' }); }
+  for (const [k, [name, datum, status]] of [['Bauantrag eingereicht', mon(-2), 'erreicht'], ['Baugenehmigung', mon(1), 'geplant'], ['Baubeginn', mon(2), 'geplant'], ['Einzug', mon(9), 'geplant']].entries())
+    await put('milestones', { id: 'demo-m' + k, name, datum, status, details: '' });
+  const T = [['Angebote Wärmepumpe einholen', 'in Bearbeitung', 1, 'Heizung', C[2], plus(10)], ['Förderantrag KfW stellen', 'offen', 1, 'Förderung', C[4], plus(20), true],
+    ['Elektroplanung mit Elektriker besprechen', 'offen', 2, 'Elektro', C[1], plus(30)], ['Rückfrage Statik Anbau', 'wartet', 2, 'Planung', C[0], plus(7)],
+    ['Bauherrenhaftpflicht abschließen', 'offen', 2, 'Versicherung', '', plus(40)], ['Fliesen fürs Bad aussuchen', 'offen', 3, 'Ausbau', '', mon(3)], ['Grundriss mit Architektin abstimmen', 'erledigt', 1, 'Planung', C[0], plus(-20)]];
+  for (const [k, [titel, st, prio, gewerk, kontakt, ziel, fest]] of T.entries()) { const t = { id: 'demo-t' + k, erstellt: ts, titel, art: 'Aufgabe', prio, ort: 'Haus allgemein', gewerk, verantwortlich: 'Wir', kontakt, ziel, festeFrist: !!fest, notiz: '', antwort: '' }; applyStatus(t, st); if (st === 'wartet') t.wartetSeit = new Date(now.getTime() - 9 * 864e5).toISOString(); await put('tasks', t); }
+  await put('tasks', { id: 'demo-q', erstellt: ts, titel: 'Brauchen wir eine Zisterne?', art: 'Frage', prio: null, status: 'offen', ort: '', gewerk: '', verantwortlich: 'Wir', kontakt: '', ziel: '', notiz: '', antwort: '' });
+  for (const [k, [kg, bezeichnung, netto]] of [['KG 330', 'Außenwände Anbau', 42000], ['KG 360', 'Dach', 38000], ['KG 420', 'Wärmepumpe & Fußbodenheizung', 34000], ['KG 440', 'Elektro', 22000], ['KG 410', 'Sanitär', 18000], ['KG 700', 'Baunebenkosten', 21000]].entries())
+    await put('estimates', { id: 'demo-e' + k, kg, bereich: '', bezeichnung, netto, hinweis: '' });
+  await put('offers', { id: 'demo-o1', erstellt: ts, leistung: 'Wärmepumpe inkl. Fußbodenheizung', firma: C[2], brutto: 38500, status: 'erhalten', datum: plus(-5), gueltigBis: plus(25), kg: 'KG 420', docId: '', notiz: '' });
+  await put('offers', { id: 'demo-o2', erstellt: ts, leistung: 'Dachsanierung', firma: C[3], brutto: 46900, status: 'angefragt', datum: plus(-3), gueltigBis: '', kg: 'KG 360', docId: '', notiz: '' });
+  await put('offers', { id: 'demo-o3', erstellt: ts, leistung: 'Planung Leistungsphasen 1–4', firma: C[0], brutto: 14800, status: 'beauftragt', datum: plus(-120), gueltigBis: '', kg: 'KG 700', docId: '', notiz: '' });
+  await put('expenses', { id: 'demo-x1', erstellt: ts, art: 'Rechnung', titel: 'Abschlag Planung', brutto: 7400, datum: plus(-40), firma: C[0], leistung: 'Planung', offerId: 'demo-o3', kg: 'KG 700', faellig: plus(-26), bezahlt: true, bezahltAm: plus(-30), eigenleistung: false, docId: '', notiz: '' });
+  await put('expenses', { id: 'demo-x2', erstellt: ts, art: 'Rechnung', titel: 'Energieberatung iSFP', brutto: 1900, datum: plus(-6), firma: C[4], leistung: 'Sanierungsfahrplan', offerId: '', kg: 'KG 700', faellig: plus(8), bezahlt: false, bezahltAm: '', eigenleistung: false, docId: '', notiz: '' });
+  await put('grants', { id: 'demo-g1', erstellt: ts, programm: 'KfW 458 – Heizungsförderung', zusatz: '', stelle: 'KfW', status: 'geplant', offerIds: ['demo-o1'], satz: 30, max: 28000, kosten: '', zuschuss: '', antragBis: plus(20), antragAm: '', bewilligtAm: '', umsetzenBis: '', nachweisBis: '', kontakt: C[4], docId: '', notiz: '' });
+  await put('grants', { id: 'demo-g2', erstellt: ts, programm: 'BAFA BEG EM – Gebäudehülle', zusatz: 'Dach', isfp: true, stelle: 'BAFA', status: 'geplant', offerIds: ['demo-o2'], satz: 15, max: 60000, kosten: '', zuschuss: '', antragBis: '', antragAm: '', bewilligtAm: '', umsetzenBis: '', nachweisBis: '', kontakt: C[4], docId: '', notiz: '' });
+  await put('wishes', { id: 'demo-w1', titel: 'Wallbox in der Garage', prio: 2, umsetzung: 'noch offen', ort: 'Garage', grund: '', notiz: '' });
+  await put('wishes', { id: 'demo-w2', titel: 'Außensteckdose Terrasse', prio: 1, umsetzung: 'eingeplant', ort: 'Terrasse', grund: '', notiz: '' });
+  await put('journal', { id: 'demo-j1', erstellt: ts, art: 'gespraech', kanal: '📞 Anruf', wer: C[2], datum: plus(-2), titel: 'Angebot Wärmepumpe besprochen', text: 'Förder-Klausel kommt in den Vertrag, Termin vor Ort nächste Woche.' });
+  await put('journal', { id: 'demo-j2', erstellt: ts, art: 'entscheidung', wer: C[0], datum: plus(-10), titel: 'Fenster in Anthrazit, 3-fach verglast', text: 'Passt zur Fassade; Holz-Alu wäre deutlich teurer gewesen.', ort: 'Haus allgemein' });
+  await put('journal', { id: 'demo-j3', erstellt: ts, art: 'eintrag', wer: 'Wir', datum: plus(-1), titel: 'Alte Küche ausgebaut', text: 'Oberschränke und Spüle raus, Wasser abgestellt.', ort: 'Küche', wetter: '⛅ bewölkt', helfer: [{ name: 'Beispiel-Helfer', h: 4 }], problem: true, problemText: 'Wasserfleck hinter der Spüle – mit Sanitär klären', behoben: false, docIds: [] });
+}
+function demoBanner() {
+  if (!DEMO || document.getElementById('demoBar')) return;
+  const b = document.createElement('div'); b.id = 'demoBar';
+  b.style.cssText = 'position:sticky;top:0;z-index:50;background:#7A4A00;color:#fff;font-size:13px;padding:8px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;text-align:center';
+  b.innerHTML = '<span><b>Testmodus</b> – Beispielprojekt. Nichts hiervon landet in euren echten Daten.</span><button class="btn sec small" data-action="demo-reset" style="min-height:30px">Zurücksetzen</button><button class="btn small" data-action="demo-off" style="min-height:30px;background:#fff;color:#1A1D21">Testmodus beenden</button>';
+  document.body.prepend(b);
 }
 
 /* ---------- Mehr / Platzhalter ---------- */
@@ -3426,6 +3545,9 @@ async function viewEinstellungen() {
   } catch {}
   const fmtLast = v => v ? new Date(v).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) : 'noch nie';
   $('#view').innerHTML = `${closableTitle('Einstellungen')}
+  <div class="card"><div class="label" style="margin-bottom:6px">Testmodus</div>
+    <div style="font-size:14px;line-height:1.5;margin-bottom:10px">${DEMO ? 'Der Testmodus ist <b>an</b>. Du siehst ein Beispielprojekt; eure echten Daten sind unberührt.' : 'Neue Funktionen gefahrlos ausprobieren: Die App öffnet ein Beispielprojekt in einem getrennten Speicher. Eure echten Daten bleiben unverändert, der Abgleich ist dabei aus.'}</div>
+    ${DEMO ? '<button class="btn" data-action="demo-off">Testmodus beenden</button>' : '<button class="btn sec" data-action="demo-on">Testmodus starten</button>'}</div>
   <div class="card"><div class="label" style="margin-bottom:6px">Menü anpassen</div>
     <div class="ks" style="margin-bottom:10px;line-height:1.5">Gilt nur für dieses Gerät – am Handy und am Laptop kannst du es unterschiedlich einstellen.</div>
     <div class="grid2"><div class="field"><label for="mt1">Handy, unten links</label><select id="mt1">${AREAS.map(([k, l]) => `<option value="${k}" ${mobTabs()[0] === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -3505,6 +3627,7 @@ function viewAnleitung() {
   <h3>Kontakte</h3><ul>
     <li>Unter <b>Kontakte</b> (Handy: „Mehr“) findest du alle Firmen und Personen, gruppiert nach Rolle/Gewerk. Tippe auf den Stern ☆ vor einem Kontakt (oder in seiner Detailansicht), um ihn als wichtig zu markieren – er steht dann oben. Der Filter „★ Wichtig“ zeigt nur diese.</li>
     <li>Antippen zeigt die Kontaktdaten: Telefon, E-Mail und Adresse lassen sich direkt antippen (anrufen, Mail schreiben, Karte öffnen). Über „Aufgaben anzeigen“ springst du zu den Aufgaben, in denen der Kontakt steht – dort zeigt ein blauer Balken den Kontaktfilter, mit × hebst du ihn wieder auf. Das Hörer-Symbol in der Liste ruft direkt an.</li>
+    <li><b>Gespräche:</b> In der Detailansicht eines Kontakts unter „Gespräche“ auf <b>„+ Notieren“</b> tippen (oder „+ Neu“ → „Gespräch notieren“): Datum, Art (Anruf, vor Ort, E-Mail, Nachricht), worum es ging und was abgesprochen wurde. Mit <b>„Nachhaken – Aufgabe anlegen“</b> entsteht gleich eine Aufgabe „wartet“ mit Frist, z. B. wenn ein Angebot bis Freitag kommen soll. Die letzten drei Gespräche stehen beim Kontakt, alle im Bautagebuch unter dem Filter „Gespräche“.</li>
     <li>Verknüpft wird über den Namen: Steht in einer Aufgabe bei „Kontakt“ z. B. „Anika“, gehört sie zum Kontakt „Anika“. Benennst du einen Kontakt um, ändert die App den Namen auch in den Aufgaben.</li></ul>
   <h3>Excel-Import</h3>
   <p>Unter <b>Einstellungen → Excel-Import</b> wählst du die vorbereitete Excel-Datei. Du hakst an, welche Bereiche übernommen werden – so kannst du z. B. nur die Kostenschätzung neu einlesen, ohne deine Aufgaben zu überschreiben. Die App liest die Reiter Aufgaben, Kontakte, Zeitplan, Meilensteine und Kostenschätzung anhand der Spaltenüberschriften und zeigt vorher an, was sie gefunden hat. Mehrere Einträge in einer Zelle mit Komma trennen. Am besten vorher „Daten sichern“.</p>
@@ -3569,13 +3692,17 @@ function viewAnleitung() {
     <li><b>Warnung vor dem Beauftragen:</b> Setzt du ein Angebot auf „beauftragt“, dessen Förderung noch „geplant“ ist, fragt die App nach. Förderung muss vor dem Auftrag beantragt sein; erlaubt ist vorher nur ein Vertrag mit Bedingung.</li>
     <li><b>Fristen:</b> „Antrag stellen bis“, „Umsetzen bis“ und „Nachweis einreichen bis“ erscheinen 30 Tage vorher auf der Startseite.</li>
     <li>In der Kosten-Übersicht siehst du, wie viel Förderung erwartet, bewilligt und ausgezahlt ist und was nach Förderung bei euch bleibt.</li></ul>
+  <h3>Testmodus</h3><ul>
+    <li>Unter <b>Einstellungen → Testmodus starten</b> öffnet die App ein <b>Beispielprojekt</b> (Musterhaus mit Grundriss, Aufgaben, Kosten, Förderung, Bautagebuch) in einem <b>getrennten Speicher</b>. Dort kannst du alles ausprobieren und auch löschen – eure echten Daten bleiben unverändert, der Abgleich ist aus.</li>
+    <li>Die braune Leiste oben zeigt, dass der Testmodus an ist. <b>„Zurücksetzen“</b> stellt das Beispielprojekt wieder her, <b>„Testmodus beenden“</b> bringt dich zurück zu euren Daten.</li>
+    <li>Der Testmodus gilt nur auf dem Gerät, auf dem du ihn startest.</li></ul>
   <h3>Menü anpassen</h3><ul>
     <li>Unter <b>Einstellungen → Menü anpassen</b> wählst du, welche zwei Bereiche am Handy unten als Reiter stehen (z. B. Aufgaben und Bautagebuch); Start und „Mehr“ bleiben immer. Mit ↑ ↓ änderst du die Reihenfolge in der Seitenleiste und unter „Mehr“. Das gilt nur für das jeweilige Gerät.</li></ul>
   <h3>Bautagebuch & Entscheidungen</h3><ul>
     <li>Unter <b>Bautagebuch</b> (Handy: „Mehr“) oder über „+ Neu“. <b>„+ Eintrag“</b> für einen Bautag oder ein Ereignis: was gemacht wurde, wer da war, Bereich/Raum, Wetter, Fotos. Nur „Was wurde gemacht?“ ist Pflicht.</li>
     <li><b>Fotos</b> direkt mit der Kamera aufnehmen oder auswählen. Sie landen zusätzlich unter Dokumente → Fotos (mit Datum, Bereich und Firma) – so findest du z. B. alle Fotos vom Bad wieder. Tipp: Leitungen vor dem Verputzen mit Zollstock im Bild fotografieren.</li>
     <li><b>Helfer:</b> Name und Stunden eintragen; bekannte Namen gibt es als Knopf zum Antippen. „½ Tag“ trägt 4, „Tag“ 8 Stunden ein. Weißt du die Stunden nicht, lass das Feld leer – der Filter „Stunden fehlen“ erinnert dich ans Nachtragen. Oben im Bautagebuch stehen die Helferstunden gesamt, „Nach Monat“ zeigt eine Tabelle zum Drucken – als Nachweis für die BG BAU.</li>
-    <li><b>„Es gibt ein Problem / einen Mangel“</b> (unter den Details) anhaken, wenn etwas noch geklärt werden muss – dann erscheint ein eigenes Feld „Was ist das Problem?“, das in der Liste hervorgehoben wird; der Filter „Offene Probleme“ zeigt alle, bis du „ist behoben“ anhakst.</li>
+    <li><b>„Es gibt ein Problem / einen Mangel“</b> (unter den Details) anhaken, wenn etwas noch geklärt werden muss – dann erscheint ein eigenes Feld „Was ist das Problem?“, das in der Liste hervorgehoben wird; der Filter <b>„Probleme“</b> zeigt alle, offene zuerst. Ist ein Problem erledigt, tippst du dort direkt auf <b>„✓ Behoben“</b> – die App merkt sich das Datum. (Oder im Eintrag „ist behoben“ anhaken.)</li>
     <li><b>Entscheidung</b> (im neuen Eintrag oben umschalten oder über „+ Neu“): was wurde entschieden, warum, welche Alternativen gab es, mit wem. So lässt sich später nachvollziehen, warum etwas so gebaut wurde.</li>
     <li>Ein Eintrag kann zu einer Aufgabe gehören. Suche und Filter (Bautage, Entscheidungen, Mit Fotos) helfen beim Wiederfinden.</li></ul>
   <h3>Wünsche & Tipps</h3><ul>
@@ -3592,7 +3719,7 @@ function viewAnleitung() {
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer],[data-show-room],[data-stufe],[data-wall],[data-wall-del],[data-wall-flip],[data-wfurn],[data-pick-furn],[data-nudge],[data-wview],[data-wfilter],[data-tfilter],[data-wish],[data-tip],[data-tip-toggle],[data-wish-task],[data-del-wish],[data-del-tip],[data-grant],[data-del-grant],[data-gfilter],[data-journal],[data-jfilter],[data-del-journal]');
+  const el = e.target.closest('[data-action],[data-edit],[data-toggle],[data-filter],[data-del],[data-goto],[data-status],[data-setstatus],[data-contact],[data-edit-contact],[data-del-contact],[data-star],[data-cfilter],[data-contact-tasks],[data-doc],[data-dfilter],[data-doc-share],[data-edit-doc],[data-del-doc],[data-attach],[data-contact-docs],[data-floor],[data-tool],[data-zoom],[data-pick-symbol],[data-del-mark],[data-copy-mark],[data-del-room],[data-pdfpage],[data-layer],[data-rotate],[data-sync-choice],[data-phase],[data-ms],[data-zview],[data-del-phase],[data-del-ms],[data-kview],[data-ofilter],[data-efilter],[data-offer],[data-expense],[data-est],[data-paid],[data-kfile],[data-del-offer],[data-del-expense],[data-del-est],[data-new-exp-offer],[data-show-room],[data-stufe],[data-wall],[data-wall-del],[data-wall-flip],[data-wfurn],[data-pick-furn],[data-nudge],[data-wview],[data-wfilter],[data-tfilter],[data-wish],[data-tip],[data-tip-toggle],[data-wish-task],[data-del-wish],[data-del-tip],[data-grant],[data-del-grant],[data-gfilter],[data-journal],[data-jfilter],[data-del-journal],[data-jfix],[data-new-gespr],[data-gespr-all]');
   if (!e.target.closest('.combo')) document.querySelectorAll('.combo-list').forEach(l => l.hidden = true);
   if (!el) { if (e.target === $('#sheetBg')) closeSheet(); return; }
   if (el.dataset.toggle) return toggleTask(el.dataset.toggle);
@@ -3624,6 +3751,9 @@ document.addEventListener('click', async e => {
   if (el.dataset.efilter) { expFilter = el.dataset.efilter; return viewKosten(); }
   if (el.dataset.offer) return offerForm(el.dataset.offer);
   if (el.dataset.grant) return grantForm(el.dataset.grant);
+  if (el.dataset.newGespr) { const c = contacts.find(x => x.id === el.dataset.newGespr); window._gsReturn = true; return gespraechForm(null, c ? cName(c) : ''); }
+  if (el.dataset.gesprAll) { const c = contacts.find(x => x.id === el.dataset.gesprAll); if (c) $('#gsBox').innerHTML = gespraechListHTML(c, true); return; }
+  if (el.dataset.jfix) { const j = journal.find(x => x.id === el.dataset.jfix); if (j) { j.behoben = true; j.behobenAm = todayISO(); await put('journal', j); await loadData(); render(); toast('Als behoben markiert'); } return; }
   if (el.dataset.journal) return journalForm(el.dataset.journal);
   if (el.dataset.jfilter) { jFilter = el.dataset.jfilter; return viewTagebuch(); }
   if (el.dataset.delJournal) { if (!await askConfirm('Diesen Eintrag löschen? Die Fotos bleiben unter Dokumente erhalten.')) return; await del('journal', el.dataset.delJournal); await loadData(); closeSheet(); render(); return; }
@@ -3704,9 +3834,15 @@ document.addEventListener('click', async e => {
     case 'new-expense': return expenseForm(null);
     case 'new-offer': return offerForm(null);
     case 'new-grant': return grantForm(null);
+    case 'demo-on': if (!await askConfirm('Testmodus starten?\n\nDie App lädt ein Beispielprojekt in einen getrennten Speicher. Eure echten Daten bleiben unverändert, der Abgleich ist im Testmodus aus. Beenden kannst du ihn jederzeit über die Leiste oben.', 'Testmodus starten')) return;
+      try { localStorage.setItem('hg-demo', '1'); } catch { return toast('Testmodus ist in diesem Browser nicht möglich'); } location.hash = '#/start'; return location.reload();
+    case 'demo-off': try { localStorage.removeItem('hg-demo'); } catch {} location.hash = '#/start'; return location.reload();
+    case 'demo-reset': if (!await askConfirm('Beispielprojekt zurücksetzen? Alles, was du im Testmodus geändert hast, wird verworfen.', 'Zurücksetzen')) return;
+      db.close(); await new Promise(r => { const q = indexedDB.deleteDatabase('hausgemacht-demo'); q.onsuccess = q.onerror = q.onblocked = () => r(); }); return location.reload();
     case 'nav-reset': await setSetting('navOrder', []); await setSetting('mobTabs', []); return render();
     case 'new-journal': return journalForm(null, 'eintrag');
     case 'new-decision': return journalForm(null, 'entscheidung');
+    case 'new-gespr': return gespraechForm(null, '');
     case 'helfer-stunden': return helferSheet();
     case 'new-est': return estForm(null);
     case 'new-wish': return wishForm(null);
@@ -3767,7 +3903,9 @@ window.addEventListener('hashchange', () => { closeSheet(); render(); });
 (async function init() {
   document.querySelectorAll('.appver').forEach(s => s.textContent = APP_VERSION);
   try { db = await openDB(); } catch (err) { $('#view').innerHTML = '<div class="card">Der Speicher dieses Browsers ist nicht verfügbar (z. B. im privaten Modus). Bitte normal öffnen.</div>'; return; }
-  await loadSettings(); await loadData(); setupPlanInput();
+  await loadSettings();
+  if (DEMO && !settings.demoSeeded) { await seedDemo(); await setSetting('demoSeeded', true); }
+  await loadData(); setupPlanInput(); demoBanner();
   try { if (navigator.storage?.persist) await navigator.storage.persist(); } catch {}
   render();
   if (syncReady()) syncNow(false);
