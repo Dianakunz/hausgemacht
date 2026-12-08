@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.20.1 (08.12.2026) -->
+<!-- Hausgemacht – Version 0.20.2 (08.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -52,6 +52,8 @@ a{color:var(--accent)}
     background:linear-gradient(to right,#fff 239px,var(--line) 239px,var(--line) 240px,var(--bg) 240px)}
   .app{padding-top:env(titlebar-area-height,32px)}
   .sidebar{top:env(titlebar-area-height,32px)!important;height:calc(100vh - env(titlebar-area-height,32px))!important}
+  #demoBar{margin-top:env(titlebar-area-height,32px)}
+  body.demo .app{padding-top:0}
 }
 @media (display-mode: window-controls-overlay) and (max-width:899px){.wco-bar{background:var(--bg)}}
 .sidebar{display:none}
@@ -332,7 +334,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.20.1';
+const APP_VERSION = '0.20.2';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -3486,7 +3488,8 @@ async function seedDemo() {
 function demoBanner() {
   if (!DEMO || document.getElementById('demoBar')) return;
   const b = document.createElement('div'); b.id = 'demoBar';
-  b.style.cssText = 'position:sticky;top:0;z-index:50;background:#7A4A00;color:#fff;font-size:13px;padding:8px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;text-align:center';
+  document.body.classList.add('demo');
+  b.style.cssText = 'position:relative;z-index:40;background:#7A4A00;color:#fff;font-size:13px;padding:8px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;text-align:center';
   b.innerHTML = '<span><b>Testmodus</b> – Beispielprojekt. Nichts hiervon landet in euren echten Daten.</span><button class="btn sec small" data-action="demo-reset" style="min-height:30px">Zurücksetzen</button><button class="btn small" data-action="demo-off" style="min-height:30px;background:#fff;color:#1A1D21">Testmodus beenden</button>';
   document.body.prepend(b);
 }
