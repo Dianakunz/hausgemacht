@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.21.1 (08.12.2026) -->
+<!-- Hausgemacht – Version 0.21.3 (08.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -53,6 +53,7 @@ a{color:var(--accent)}
   .app{padding-top:env(titlebar-area-height,32px)}
   .sidebar{top:env(titlebar-area-height,32px)!important;height:calc(100vh - env(titlebar-area-height,32px))!important}
   #demoBar{margin-top:env(titlebar-area-height,32px)}
+  .sheet-bg{top:env(titlebar-area-height,32px)}   /* Fenster/Seitenleiste nicht unter die Titelleiste schieben */
   body.demo .app{padding-top:0}
 }
 @media (display-mode: window-controls-overlay) and (max-width:899px){.wco-bar{background:var(--bg)}}
@@ -334,7 +335,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.21.1';
+const APP_VERSION = '0.21.3';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -3496,7 +3497,7 @@ function demoBanner() {
 
 /* ---------- Einführung (Tour) ---------- */
 const INTRO = [
-  { r: 'start', t: 'Willkommen bei Hausgemacht', x: 'Eure Projektzentrale für den Umbau: Aufgaben, Fristen, Kontakte, Dokumente, Kosten, Förderung, Grundriss und Bautagebuch – an einem Ort, am Handy und am Laptop. In ein paar Schritten zeigt dir die App, wo was ist.' },
+  { r: 'start', t: 'Willkommen bei Hausgemacht', x: 'Eure Projektzentrale für den Umbau: Aufgaben, Fristen, Kontakte, Dokumente, Kosten, Förderung, Grundriss und Bautagebuch – an einem Ort, ob am Handy oder am Laptop. In ein paar Schritten zeigt dir die App, wo was ist.' },
   { r: 'start', t: 'Startseite', x: 'Hier siehst du, was als Nächstes ansteht: <b>Fristen</b> der nächsten 30 Tage, <b>dringende Aufgaben</b>, worauf ihr <b>wartet</b> und offene Fragen. Über <b>„+ Neu“</b> legst du von überall aus etwas an – Aufgabe, Kontakt, Dokument, Rechnung, Bautagebuch …' },
   { r: 'aufgaben', t: 'Aufgaben & Fragen', x: 'Alles, was zu tun oder zu klären ist. Mit Status (offen, in Arbeit, wartet, erledigt), Ziel-Datum, Kontakt und Thema. Fragen sammelst du für den nächsten Termin mit Architektin oder Firma.' },
   { r: 'grundriss', t: 'Grundriss & Einrichtung', x: 'Plan als Bild oder PDF hochladen, einmal den <b>Maßstab</b> setzen – dann Steckdosen, Wasser, Heizung und Möbel einzeichnen. Die App zählt mit, empfiehlt Steckdosen je Raum und zeigt jede Wand auch von vorne mit Höhen.' },
@@ -3508,7 +3509,7 @@ const INTRO = [
 function introTour(i = 0) {
   const s = INTRO[i], last = i === INTRO.length - 1;
   if (location.hash !== '#/' + s.r) { window._introNext = i; location.hash = '#/' + s.r; return; }   // nach dem Seitenwechsel wieder öffnen
-  openSheet(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span class="ks">Einführung · ${i + 1} von ${INTRO.length}</span><button class="linkbtn" data-action="intro-end">Überspringen</button></div>
+  openSheet(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span class="ks">Einführung · ${i + 1} von ${INTRO.length}</span><button class="iconbtn" data-action="intro-end" aria-label="Einführung schließen" title="Einführung schließen" style="width:36px;height:36px;font-size:22px;line-height:1">×</button></div>
     <h2 style="margin-top:0">${s.t}</h2><p style="font-size:15px;line-height:1.6;margin:0 0 14px">${s.x}</p>
     ${last ? `<div class="card" style="font-size:14px;line-height:1.55;margin-bottom:12px"><b>So startest du:</b><br>${DEMO ? 'Du bist im <b>Testmodus</b> – probier alles aus, nichts davon landet in euren echten Daten. Oben über „Testmodus beenden“ geht es zurück.' : (tasks.length || contacts.length ? 'Leg einfach los – die Anleitung (Fragezeichen oben) erklärt jede Funktion genauer.' : '• Erst ausprobieren? → <b>Testmodus</b> mit Beispielprojekt.<br>• Einfach über <b>„+ Neu“</b> die erste Aufgabe oder den ersten Kontakt anlegen.<br>• Eigene Liste vorhanden? → Einstellungen → <b>Import</b> aus Excel.<br><span class="ks">• Die App schon auf einem anderen Gerät mit Abgleich eingerichtet? → Einstellungen → Abgleich.</span>')}</div>` : ''}
     <div style="display:flex;gap:6px;justify-content:center;margin-bottom:14px">${INTRO.map((_, k) => `<span style="width:8px;height:8px;border-radius:4px;background:${k === i ? 'var(--accent)' : 'var(--line)'}"></span>`).join('')}</div>
@@ -3724,7 +3725,7 @@ function viewAnleitung() {
     <li>Unter <b>Einstellungen → Testmodus starten</b> öffnet die App ein <b>Beispielprojekt</b> (Musterhaus mit Grundriss, Aufgaben, Kosten, Förderung, Bautagebuch) in einem <b>getrennten Speicher</b>. Dort kannst du alles ausprobieren und auch löschen – eure echten Daten bleiben unverändert, der Abgleich ist aus.</li>
     <li>Die braune Leiste oben zeigt, dass der Testmodus an ist. <b>„Zurücksetzen“</b> stellt das Beispielprojekt wieder her, <b>„Testmodus beenden“</b> bringt dich zurück zu euren Daten.</li>
     <li>Der Testmodus gilt nur auf dem Gerät, auf dem du ihn startest.</li>
-    <li><b>Einführung:</b> Ein kurzer Rundgang erscheint beim ersten Start einer leeren App und beim ersten Start des Testmodus. Jederzeit wieder über „Einführung ansehen“ (oben in dieser Anleitung oder in den Einstellungen).</li></ul>
+    <li><b>Einführung:</b> Ein kurzer Rundgang erscheint beim ersten Start einer leeren App und beim ersten Start des Testmodus. Mit × oben rechts schließt du sie jederzeit. Wieder öffnen über „Einführung ansehen“ (oben in dieser Anleitung oder in den Einstellungen).</li></ul>
   <h3>Menü anpassen</h3><ul>
     <li>Unter <b>Einstellungen → Menü anpassen</b> wählst du, welche zwei Bereiche am Handy unten als Reiter stehen (z. B. Aufgaben und Bautagebuch); Start und „Mehr“ bleiben immer. Mit ↑ ↓ änderst du die Reihenfolge in der Seitenleiste und unter „Mehr“. Das gilt nur für das jeweilige Gerät.</li></ul>
   <h3>Bautagebuch & Entscheidungen</h3><ul>
