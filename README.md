@@ -20,6 +20,5 @@ Projektzentrale für Hausumbau und Eigenleistung – als Web-App für Handy und 
 
 **Datenschutz:** Die App ist ein leeres Gerüst. Alle Daten bleiben im Browser auf dem eigenen Gerät. Nur wer den Abgleich einrichtet, speichert sie zusätzlich in einem eigenen privaten GitHub-Repository. Dieses Repository enthält keine Projektdaten.
 
-Geplant: Ebene Heizung, Förderung.
 
 Verwendet [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0, Ordner `lib/`) zum Anzeigen von PDF-Plänen.
