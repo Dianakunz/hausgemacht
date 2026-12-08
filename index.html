@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.20.0 (07.12.2026) -->
+<!-- Hausgemacht – Version 0.20.1 (08.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -106,7 +106,8 @@ a{color:var(--accent)}
 .combo-list button:last-child{border-bottom:0}
 .combo-list button:hover,.combo-list button.sel{background:var(--accent-soft)}
 .combo-list .new{color:var(--accent);font-weight:600}
-@media (min-width:900px){.topbar .brand,.top-right .iconbtn{display:none}}
+@media (min-width:900px){.topbar .brand,.top-right .iconbtn{display:none}.mob-only{display:none!important}}
+@media (max-width:899px){.desk-only{display:none!important}}
 
 /* Cards & rows */
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:12px}
@@ -331,7 +332,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.20.0';
+const APP_VERSION = '0.20.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -3549,11 +3550,11 @@ async function viewEinstellungen() {
     <div style="font-size:14px;line-height:1.5;margin-bottom:10px">${DEMO ? 'Der Testmodus ist <b>an</b>. Du siehst ein Beispielprojekt; eure echten Daten sind unberührt.' : 'Neue Funktionen gefahrlos ausprobieren: Die App öffnet ein Beispielprojekt in einem getrennten Speicher. Eure echten Daten bleiben unverändert, der Abgleich ist dabei aus.'}</div>
     ${DEMO ? '<button class="btn" data-action="demo-off">Testmodus beenden</button>' : '<button class="btn sec" data-action="demo-on">Testmodus starten</button>'}</div>
   <div class="card"><div class="label" style="margin-bottom:6px">Menü anpassen</div>
-    <div class="ks" style="margin-bottom:10px;line-height:1.5">Gilt nur für dieses Gerät – am Handy und am Laptop kannst du es unterschiedlich einstellen.</div>
-    <div class="grid2"><div class="field"><label for="mt1">Handy, unten links</label><select id="mt1">${AREAS.map(([k, l]) => `<option value="${k}" ${mobTabs()[0] === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="ks" style="margin-bottom:10px;line-height:1.5">Gilt nur für dieses Gerät – am Handy und am Laptop kannst du es unterschiedlich einstellen.<span class="desk-only"> Welche Reiter am Handy unten stehen, stellst du direkt am Handy ein.</span></div>
+    <div class="grid2 mob-only"><div class="field"><label for="mt1">Handy, unten links</label><select id="mt1">${AREAS.map(([k, l]) => `<option value="${k}" ${mobTabs()[0] === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label for="mt2">Handy, unten rechts</label><select id="mt2">${AREAS.map(([k, l]) => `<option value="${k}" ${mobTabs()[1] === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
-    <div class="ks" style="margin:-4px 0 8px">Start und „Mehr“ bleiben immer unten; alles andere steht unter „Mehr“.</div>
-    <span class="flabel">Reihenfolge <span class="hint">– Seitenleiste am Laptop und Liste unter „Mehr“</span></span>
+    <div class="ks mob-only" style="margin:-4px 0 8px">Start und „Mehr“ bleiben immer unten; alles andere steht unter „Mehr“.</div>
+    <span class="flabel">Reihenfolge <span class="hint desk-only">– in der Seitenleiste</span><span class="hint mob-only">– in der Liste unter „Mehr“</span></span>
     <div class="list" id="navord">${areaOrder().map(([k, l], i, arr) => `<div class="row" style="align-items:center;padding:6px 12px">${ico(k).replace('<svg', '<svg width="20" height="20" style="flex:none"')}<div class="body"><div class="title">${l}</div></div>
       <button class="btn sec small" data-navmv="${k}|-1" ${i === 0 ? 'disabled' : ''} aria-label="${l} nach oben" style="width:40px;padding:0">↑</button><button class="btn sec small" data-navmv="${k}|1" ${i === arr.length - 1 ? 'disabled' : ''} aria-label="${l} nach unten" style="width:40px;padding:0">↓</button></div>`).join('')}</div>
     <div style="margin-top:8px"><button class="linkbtn" data-action="nav-reset">Standard wiederherstellen</button></div></div>
