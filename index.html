@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.21.0 (08.12.2026) -->
+<!-- Hausgemacht – Version 0.21.1 (08.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -334,7 +334,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.21.0';
+const APP_VERSION = '0.21.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -3503,14 +3503,14 @@ const INTRO = [
   { r: 'dokumente', t: 'Dokumente', x: 'Pläne, Angebote, Bescheide und Fotos – mit Titel, Kategorie und Kontakt. Doppelte Dateien erkennt die App. Die Dateien bleiben auf euren Geräten.' },
   { r: 'kosten', t: 'Kosten & Förderung', x: 'Kostenschätzung nach Kostengruppen, Angebote im Vergleich, Rechnungen mit Zahlungsziel und <b>Förderungen</b> mit Fristen. Wichtig: Förderung vor dem Auftrag beantragen – die App warnt dich.' },
   { r: 'tagebuch', t: 'Bautagebuch', x: 'Was wurde wann gemacht, wer war da, Fotos, Probleme und Entscheidungen. Helferstunden für die BG BAU werden mitgezählt. Gespräche mit Firmen notierst du direkt beim Kontakt.' },
-  { r: 'einstellungen', t: 'Daten, Abgleich & Menü', x: 'Alles bleibt auf deinem Gerät. Unter <b>Einstellungen</b> verbindest du Handy und Laptop über ein privates GitHub-Repository, sicherst deine Daten und stellst ein, welche Bereiche am Handy unten stehen. Den <b>Testmodus</b> mit Beispielprojekt findest du auch hier.' }
+  { r: 'einstellungen', t: 'Deine Daten & Einstellungen', x: 'Alle Daten bleiben <b>auf deinem Gerät</b> – die App funktioniert am Handy genauso wie am Laptop. Unter <b>Einstellungen</b> sicherst du deine Daten als Datei, stellst ein, welche Bereiche am Handy unten stehen, und findest den <b>Testmodus</b> mit Beispielprojekt.<br><span class="ks">Optional: Wer Handy und Laptop gemeinsam nutzen möchte, kann beide über ein eigenes privates GitHub-Repository abgleichen (Einstellungen → Abgleich).</span>' }
 ];
 function introTour(i = 0) {
   const s = INTRO[i], last = i === INTRO.length - 1;
   if (location.hash !== '#/' + s.r) { window._introNext = i; location.hash = '#/' + s.r; return; }   // nach dem Seitenwechsel wieder öffnen
   openSheet(`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span class="ks">Einführung · ${i + 1} von ${INTRO.length}</span><button class="linkbtn" data-action="intro-end">Überspringen</button></div>
     <h2 style="margin-top:0">${s.t}</h2><p style="font-size:15px;line-height:1.6;margin:0 0 14px">${s.x}</p>
-    ${last ? `<div class="card" style="font-size:14px;line-height:1.55;margin-bottom:12px"><b>So startest du:</b><br>${DEMO ? 'Du bist im <b>Testmodus</b> – probier alles aus, nichts davon landet in euren echten Daten. Oben über „Testmodus beenden“ geht es zurück.' : (tasks.length || contacts.length ? 'Leg einfach los – die Anleitung (Fragezeichen oben) erklärt jede Funktion genauer.' : '• Erst ausprobieren? → <b>Testmodus</b> mit Beispielprojekt.<br>• Schon auf einem anderen Gerät eingerichtet? → Einstellungen → <b>Abgleich</b>.<br>• Eigene Liste vorhanden? → Einstellungen → <b>Import</b> aus Excel.<br>• Oder einfach über „+ Neu“ die erste Aufgabe anlegen.')}</div>` : ''}
+    ${last ? `<div class="card" style="font-size:14px;line-height:1.55;margin-bottom:12px"><b>So startest du:</b><br>${DEMO ? 'Du bist im <b>Testmodus</b> – probier alles aus, nichts davon landet in euren echten Daten. Oben über „Testmodus beenden“ geht es zurück.' : (tasks.length || contacts.length ? 'Leg einfach los – die Anleitung (Fragezeichen oben) erklärt jede Funktion genauer.' : '• Erst ausprobieren? → <b>Testmodus</b> mit Beispielprojekt.<br>• Einfach über <b>„+ Neu“</b> die erste Aufgabe oder den ersten Kontakt anlegen.<br>• Eigene Liste vorhanden? → Einstellungen → <b>Import</b> aus Excel.<br><span class="ks">• Die App schon auf einem anderen Gerät mit Abgleich eingerichtet? → Einstellungen → Abgleich.</span>')}</div>` : ''}
     <div style="display:flex;gap:6px;justify-content:center;margin-bottom:14px">${INTRO.map((_, k) => `<span style="width:8px;height:8px;border-radius:4px;background:${k === i ? 'var(--accent)' : 'var(--line)'}"></span>`).join('')}</div>
     <div class="sheet-actions"><div>${i ? `<button class="btn sec" data-intro="${i - 1}">Zurück</button>` : ''}</div>
       <div style="display:flex;gap:8px">${last && !DEMO && !tasks.length && !contacts.length ? '<button class="btn sec" data-action="demo-on">Testmodus</button>' : ''}<button class="btn" ${last ? 'data-action="intro-end"' : `data-intro="${i + 1}"`}>${last ? 'Los geht’s' : 'Weiter'}</button></div></div>`, true);
