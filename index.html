@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.21.7 (08.12.2026) -->
+<!-- Hausgemacht – Version 0.22.0 (10.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -335,7 +335,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.21.7';
+const APP_VERSION = '0.22.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -904,7 +904,8 @@ async function readXlsx(file) {
 function sheetObjects(rows) {
   if (!rows || !rows.length) return [];
   const head = (rows[0] || []).map(h => String(h ?? '').trim());
-  return rows.slice(1).map(r => { const o = {}; head.forEach((h, i) => { if (h) o[h] = r[i]; }); return o; });
+  return rows.slice(1).filter(r => !/^z\.\s?b\./i.test(String((r || [])[0] ?? '').trim()))   // Beispielzeilen der Vorlage („z. B. …“) überspringen
+    .map(r => { const o = {}; head.forEach((h, i) => { if (h) o[h] = r[i]; }); return o; });
 }
 const pick = (o, ...keys) => { for (const k of keys) { const hit = Object.keys(o).find(h => h.toLowerCase() === k.toLowerCase()); if (hit && o[hit] !== null && o[hit] !== undefined && String(o[hit]).trim() !== '') return o[hit]; } return ''; };
 const str = v => (v === null || v === undefined) ? '' : String(v).trim();
@@ -2432,7 +2433,7 @@ async function gh(path, { method = 'GET', body, raw } = {}) {
 async function ghError(r) { let msg = ''; try { msg = (await r.json()).message || ''; } catch {} 
   if (r.status === 401) return 'Token ungültig oder abgelaufen';
   if (r.status === 403) return 'Keine Berechtigung – beim Token „Contents: Read and write“ für dieses Repository erlauben';
-  if (r.status === 404) return 'Repository nicht gefunden – Name prüfen (z. B. Dianakunz/hausgemacht-daten)';
+  if (r.status === 404) return 'Repository nicht gefunden – Name prüfen (Benutzername/Repository, z. B. maxmuster/hausgemacht-daten)';
   return `GitHub-Fehler ${r.status}${msg ? ': ' + msg : ''}`; }
 const stamp = r => r.geaendert || r.erstellt || '';
 function mergeData(local, remote, tombs) {
@@ -3335,7 +3336,7 @@ function journalForm(id, art) {
     <div class="grid2"><div class="field"><label for="j-datum">Datum</label><input id="j-datum" type="date" value="${esc(e.datum || '')}"></div>
       <div class="field j-ein"><label for="j-wetter">Wetter <span class="hint">– optional</span></label><select id="j-wetter">${WETTER.map(w => `<option ${w === (e.wetter || '') ? 'selected' : ''} value="${w}">${w || '–'}</option>`).join('')}</select></div></div>
     <div class="field"><label for="j-titel" id="j-tl">${ent ? 'Was wurde entschieden?' : 'Was wurde gemacht / was ist passiert?'}</label><input id="j-titel" value="${esc(e.titel || '')}" placeholder="${ent ? 'z. B. Fenster in Anthrazit, 3-fach verglast' : 'z. B. Abbruch Küchenwand, Elektriker Rohinstallation'}"></div>
-    <div class="field"><label for="j-text" id="j-xl">${ent ? 'Warum? Welche Alternativen gab es?' : 'Details'} <span class="hint">– optional</span></label><textarea id="j-text" placeholder="${ent ? 'z. B. günstiger als RAL 7016 Holz-Alu, Anika empfiehlt …' : 'z. B. was ist fertig, was fehlt noch, Absprachen'}">${esc(e.text || '')}</textarea></div>
+    <div class="field"><label for="j-text" id="j-xl">${ent ? 'Warum? Welche Alternativen gab es?' : 'Details'} <span class="hint">– optional</span></label><textarea id="j-text" placeholder="${ent ? 'z. B. günstiger als RAL 7016 Holz-Alu, Architektin empfiehlt …' : 'z. B. was ist fertig, was fehlt noch, Absprachen'}">${esc(e.text || '')}</textarea></div>
     <label class="inline j-ein" style="margin:-4px 0 8px"><input type="checkbox" id="j-prob" ${e.problem ? 'checked' : ''}> Es gibt ein Problem / einen Mangel</label>
     <div id="j-probF" style="margin:0 0 4px 26px;${e.problem && !ent ? '' : 'display:none'}">
       <div class="field"><label for="j-ptext">Was ist das Problem? <span class="hint">– und was ist abgesprochen</span></label><textarea id="j-ptext" placeholder="z. B. Fensterbank Bad beschädigt – Firma kommt am 15.12. und tauscht sie aus">${esc(e.problemText || '')}</textarea></div>
@@ -3352,7 +3353,7 @@ function journalForm(id, art) {
   const setArt = a => { ent = a === 'entscheidung'; document.querySelectorAll('.j-ein').forEach(x => x.style.display = ent ? 'none' : '');
     $('#j-tl').textContent = ent ? 'Was wurde entschieden?' : 'Was wurde gemacht / was ist passiert?';
     $('#j-xl').innerHTML = ent ? 'Warum? Welche Alternativen gab es? <span class="hint">– optional</span>' : 'Details <span class="hint">– optional</span>';
-    $('#j-text').placeholder = ent ? 'z. B. günstiger als RAL 7016 Holz-Alu, Anika empfiehlt …' : 'z. B. was ist fertig, was fehlt noch, Absprachen'; $('#j-wl').innerHTML = (ent ? 'Mit wem?' : 'Wer war da?') + ' <span class="hint">– Firmen, Kontakte</span>';
+    $('#j-text').placeholder = ent ? 'z. B. günstiger als RAL 7016 Holz-Alu, Architektin empfiehlt …' : 'z. B. was ist fertig, was fehlt noch, Absprachen'; $('#j-wl').innerHTML = (ent ? 'Mit wem?' : 'Wer war da?') + ' <span class="hint">– Firmen, Kontakte</span>';
     $('#j-probF').style.display = !ent && $('#j-prob').checked ? '' : 'none';
     document.querySelectorAll('[data-jart]').forEach(b => b.classList.toggle('on', b.dataset.jart === a)); };
   document.querySelectorAll('[data-jart]').forEach(b => b.addEventListener('click', () => setArt(b.dataset.jart))); setArt(ent ? 'entscheidung' : 'eintrag');
@@ -3598,15 +3599,15 @@ async function viewEinstellungen() {
     <div style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5">„Daten“ ist klein und schnell – für die regelmäßige Sicherung. „Komplett“ enthält zusätzlich alle hochgeladenen Dateien und wird entsprechend groß.</div>
   </div>
   <div class="card"><div class="label" style="margin-bottom:10px">Abgleich zwischen Geräten</div>
-    <div style="font-size:14px;line-height:1.5;margin-bottom:10px">Hält Handy und Laptop automatisch auf demselben Stand – über dein privates GitHub-Repository. Wie das eingerichtet wird, steht in der Anleitung „GitHub-Abgleich einrichten“.</div>
-    <div class="field"><label for="sy-repo">Privates Repository</label><input id="sy-repo" value="${esc(settings.syncRepo || '')}" placeholder="Dianakunz/hausgemacht-daten" autocomplete="off"></div>
+    <div style="font-size:14px;line-height:1.5;margin-bottom:10px">Hält Handy und Laptop automatisch auf demselben Stand – über dein privates GitHub-Repository. Optional – wie das eingerichtet wird, steht in der Anleitung unter „Abgleich zwischen Geräten“.</div>
+    <div class="field"><label for="sy-repo">Privates Repository</label><input id="sy-repo" value="${esc(settings.syncRepo || '')}" placeholder="Benutzername/hausgemacht-daten" autocomplete="off"></div>
     <div class="field"><label for="sy-token">Zugangs-Token <span class="hint">– bleibt nur auf diesem Gerät</span></label><input id="sy-token" type="password" value="" placeholder="${settings.syncToken ? '•••••• gespeichert – nur zum Ändern neu einfügen' : 'github_pat_…'}" autocomplete="off"></div>
     <div id="syncState" style="font-size:13px;color:${settings.syncError ? 'var(--danger)' : 'var(--muted)'};margin-bottom:10px">${esc(syncStatusText())}</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-action="sync-save">${syncReady() ? 'Speichern' : 'Verbinden'}</button>${syncReady() ? '<button class="btn sec" data-action="sync-now">Jetzt abgleichen</button><button class="btn danger" data-action="sync-off">Trennen</button>' : ''}</div>
   </div>
   <div class="card"><div class="label" style="margin-bottom:10px">Excel-Import</div>
-    <div style="font-size:14px;line-height:1.5;margin-bottom:12px">Übernimmt Aufgaben, Kontakte, Zeitplan, Meilensteine und Kostenschätzung aus der vorbereiteten Excel-Datei (.xlsx). Die Datei wird nur auf diesem Gerät gelesen.</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn sec" data-action="import">Excel-Datei wählen …</button><button class="btn sec" data-action="dedupe">Doppelte Einträge suchen …</button></div>
+    <div style="font-size:14px;line-height:1.5;margin-bottom:12px">Übernimmt Aufgaben, Kontakte, Zeitplan, Meilensteine, Kostenschätzung und Wünsche aus einer Excel-Datei (.xlsx). Am einfachsten mit der <b>Vorlage</b>: herunterladen, in Excel ausfüllen, hier wählen. Die Datei wird nur auf diesem Gerät gelesen.</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn sec" href="Hausgemacht_Importvorlage.xlsx" download style="text-decoration:none">Vorlage herunterladen</a><button class="btn sec" data-action="import">Excel-Datei wählen …</button><button class="btn sec" data-action="dedupe">Doppelte Einträge suchen …</button></div>
   </div>
   <div class="card"><div class="label" style="margin-bottom:10px">Erinnerungen</div>
     <div class="grid2">
@@ -3650,7 +3651,11 @@ function viewAnleitung() {
     <li><b>Ziel:</b> genaues Datum oder mit „nur Monat“ nur einen Monat. Das Häkchen <b>feste Frist</b> markiert echte Deadlines.</li>
     <li><b>Gewerk/Thema, Ort, Verantwortlich und Kontakt:</b> es können jeweils mehrere sein (z. B. „Bad oben“ und „Bad unten“ oder „Wir“ und „Architektin“), Über den Pfeil wählst du aus den Vorschlägen oder tippst etwas Eigenes ein. Mit dem × am Eintrag nimmst du ihn wieder heraus. Die Aufgabe zählt bei jedem Thema mit.</li>
     <li><b>Ort</b> nur ausfüllen, wenn es um einen bestimmten Raum oder Bereich geht – bei Angeboten, Anträgen oder Telefonaten einfach leer lassen.</li></ul>
-  <h3>Abgleich zwischen Geräten</h3>
+  <h3>Abgleich zwischen Geräten (optional)</h3>
+  <p>Wer die App auf mehreren Geräten oder zu zweit nutzen möchte, kann die Daten über ein eigenes, privates GitHub-Repository abgleichen. Einmal einrichten:</p><ul>
+    <li>Auf github.com ein kostenloses Konto anlegen und ein <b>privates</b> Repository erstellen, z. B. „hausgemacht-daten“ (leer lassen – den Inhalt legt die App an).</li>
+    <li>Einen <b>Zugangs-Token</b> erstellen: Profilbild → Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token. Nur dieses eine Repository auswählen und bei „Contents“ <b>Read and write</b> erlauben. Den Token (beginnt mit github_pat_) sofort kopieren.</li>
+    <li>In der App: Einstellungen → Abgleich → <b>Benutzername/Repository</b> und Token eintragen → Verbinden. Am besten für jedes Gerät einen eigenen Token erstellen, direkt auf diesem Gerät – und den Token nicht verschicken.</li></ul>
   <p>Ist unter <b>Einstellungen → Abgleich zwischen Geräten</b> dein privates GitHub-Repository verbunden, gleicht die App beim Öffnen und kurz nach jeder Änderung automatisch ab – Aufgaben, Kontakte, Dokumente mit Dateien, Grundrisse und Symbole. Bei gleichzeitigen Änderungen gewinnt die neuere. Ohne Internet arbeitest du normal weiter; abgeglichen wird, sobald wieder Verbindung besteht. Der Zugangs-Token bleibt nur auf dem jeweiligen Gerät und ist nicht in Sicherungsdateien enthalten.</p>
   <h3>Mehrere Geräte ohne Abgleich</h3>
   <p>Die Daten liegen getrennt auf jedem Gerät und in jedem Browser – auch die Adresse zählt (die Online-Adresse und eine lokal geöffnete Datei haben getrennte Speicher). Um Daten auf ein anderes Gerät zu bringen: dort „Daten sichern“, hier „Wiederherstellen“.</p>
@@ -3660,9 +3665,9 @@ function viewAnleitung() {
     <li>Unter <b>Kontakte</b> (Handy: „Mehr“) findest du alle Firmen und Personen, gruppiert nach Rolle/Gewerk. Tippe auf den Stern ☆ vor einem Kontakt (oder in seiner Detailansicht), um ihn als wichtig zu markieren – er steht dann oben. Der Filter „★ Wichtig“ zeigt nur diese.</li>
     <li>Antippen zeigt die Kontaktdaten: Telefon, E-Mail und Adresse lassen sich direkt antippen (anrufen, Mail schreiben, Karte öffnen). Über „Aufgaben anzeigen“ springst du zu den Aufgaben, in denen der Kontakt steht – dort zeigt ein blauer Balken den Kontaktfilter, mit × hebst du ihn wieder auf. Das Hörer-Symbol in der Liste ruft direkt an.</li>
     <li><b>Gespräche:</b> In der Detailansicht eines Kontakts unter „Gespräche“ auf <b>„+ Notieren“</b> tippen (oder „+ Neu“ → „Gespräch notieren“): Datum, Art (Anruf, vor Ort, E-Mail, Nachricht), worum es ging und was abgesprochen wurde. Mit <b>„Nachhaken – Aufgabe anlegen“</b> trägst du ein, was nachgehakt werden soll und bis wann – daraus entsteht gleich eine Aufgabe „wartet“, z. B. wenn ein Angebot bis Freitag kommen soll. Die letzten drei Gespräche stehen beim Kontakt, alle im Bautagebuch unter dem Filter „Gespräche“.</li>
-    <li>Verknüpft wird über den Namen: Steht in einer Aufgabe bei „Kontakt“ z. B. „Anika“, gehört sie zum Kontakt „Anika“. Benennst du einen Kontakt um, ändert die App den Namen auch in den Aufgaben.</li></ul>
+    <li>Verknüpft wird über den Namen: Steht in einer Aufgabe bei „Kontakt“ z. B. „Elektro Müller“, gehört sie zum Kontakt „Elektro Müller“. Benennst du einen Kontakt um, ändert die App den Namen auch in den Aufgaben.</li></ul>
   <h3>Excel-Import</h3>
-  <p>Unter <b>Einstellungen → Excel-Import</b> wählst du die vorbereitete Excel-Datei. Du hakst an, welche Bereiche übernommen werden – so kannst du z. B. nur die Kostenschätzung neu einlesen, ohne deine Aufgaben zu überschreiben. Die App liest die Reiter Aufgaben, Kontakte, Zeitplan, Meilensteine und Kostenschätzung anhand der Spaltenüberschriften und zeigt vorher an, was sie gefunden hat. Mehrere Einträge in einer Zelle mit Komma trennen. Am besten vorher „Daten sichern“.</p>
+  <p>Wer schon Listen hat, kann sie einlesen: Unter <b>Einstellungen → Excel-Import</b> zuerst die <b>Vorlage herunterladen</b> – sie hat Reiter für Aufgaben, Kontakte, Zeitplan, Meilensteine, Kostenschätzung und Wünsche, eine Beispielzeile (beginnt mit „z. B.“, wird beim Import übersprungen) und Auswahllisten für Status und Priorität. Ausfüllen, speichern und dann die Datei wählen. Du hakst an, welche Bereiche übernommen werden – so kannst du z. B. nur die Kostenschätzung neu einlesen, ohne deine Aufgaben zu überschreiben. Die App liest die Reiter Aufgaben, Kontakte, Zeitplan, Meilensteine, Kostenschätzung und Wünsche anhand der Spaltenüberschriften und zeigt vorher an, was sie gefunden hat. Mehrere Einträge in einer Zelle mit Komma trennen. Am besten vorher „Daten sichern“.</p>
   <p><b>Doppelte Einträge:</b> Findet die App Aufgaben, Kontakte, Phasen oder Meilensteine mehrfach mit gleichem Namen (z. B. weil die Excel-Datei auf zwei Geräten importiert wurde), zeigt die Startseite einen Hinweis. Unter <b>Einstellungen → Doppelte Einträge suchen</b> kannst du sie auch selbst prüfen. Behalten wird jeweils der zuletzt geänderte Eintrag. Ab Version 0.7.1 entstehen beim Import auf mehreren Geräten keine Doppelten mehr.</p>
   <h3>Dokumente und Fotos</h3><ul>
     <li>Über <b>＋ → Dokument oder Foto</b> (oder „+ Hochladen“ im Reiter Dokumente) wählst du eine oder mehrere Dateien aus oder machst direkt ein Foto.</li>
