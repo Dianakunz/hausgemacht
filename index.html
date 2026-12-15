@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.22.0 (10.12.2026) -->
+<!-- Hausgemacht – Version 0.23.1 (15.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -335,7 +335,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.22.0';
+const APP_VERSION = '0.23.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -441,6 +441,8 @@ const ICONS = {
 const AREAS = [['aufgaben','Aufgaben'],['grundriss','Grundriss & Einrichtung'],['dokumente','Dokumente'],['kontakte','Kontakte'],['zeitplan','Zeitplan'],['tagebuch','Bautagebuch'],['kosten','Kosten'],['wuensche','Wünsche & Tipps']];
 const SHORT = { aufgaben: 'Aufgaben', grundriss: 'Grundriss', dokumente: 'Dokumente', kontakte: 'Kontakte', zeitplan: 'Zeitplan', tagebuch: 'Tagebuch', kosten: 'Kosten', wuensche: 'Wünsche' };
 function areaOrder() { const o = (settings.navOrder || []).filter(k => AREAS.some(a => a[0] === k)); return [...o, ...AREAS.map(a => a[0]).filter(k => !o.includes(k))].map(k => AREAS.find(a => a[0] === k)); }
+// Am Handy stehen die zwei unteren Reiter nicht in der „Mehr“-Liste
+const navOrdList = () => matchMedia('(max-width:899px)').matches ? areaOrder().filter(([k]) => !mobTabs().includes(k)) : areaOrder();
 const mobTabs = () => { const t = (settings.mobTabs || []).filter(k => AREAS.some(a => a[0] === k)); return t.length === 2 ? t : ['aufgaben', 'dokumente']; };
 const SIDE_ = () => [['start','Übersicht'], ...areaOrder(), ['einstellungen','Einstellungen'], ['anleitung','Anleitung']];
 const ico = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
@@ -534,7 +536,7 @@ function viewStart() {
     <div class="card"><div class="card-head"><div class="label">Dringend</div><a class="linkbtn" href="#/aufgaben">${dringend.length > 5 ? 'Alle ' + dringend.length + ' anzeigen' : 'Zu den Aufgaben'}</a></div>${dringendHTML}</div>
   </div><div>
     <div class="two" style="margin-bottom:12px">
-      <div class="card"><div class="label" style="margin-bottom:4px">Wartet auf</div>${wartetHTML}${wartetMore}</div>
+      <div class="card"><div class="card-head" style="cursor:pointer" data-goto="aufgaben?wartet"><div class="label">Wartet auf</div><span class="linkbtn">${wartet.length ? 'Alle ' + wartet.length : ''}</span></div>${wartetHTML}${wartetMore}</div>
       <div class="card" style="cursor:pointer" data-goto="aufgaben?fragen"><div class="label">Offene Fragen</div><div class="bignum">${fragen.length}</div><div style="font-size:12px;color:var(--muted)">antippen zum Anzeigen</div></div>
     </div>
     <div class="card"><div class="label" style="margin-bottom:6px">Fortschritt nach Thema</div>
@@ -586,7 +588,7 @@ function viewAufgaben() {
   const q = location.hash.split('?')[1]; if (q) { filter = q; history.replaceState(null, '', '#/aufgaben'); }
   const nOver = tasks.filter(isOverdue).length;
   const chips = [['offen','Alle offenen'],['bearb','In Arbeit'],['wartet','Wartet'],['fragen','Fragen'],['fristen','Fristen'],...(nOver ? [['ueber', `Überfällig (${nOver})`]] : []),['erledigt','Erledigt'],['alle','Alle']];
-  $('#view').innerHTML = `<div class="page-title">Aufgaben</div>
+  $('#view').innerHTML = `<div class="page-head"><div class="page-title">Aufgaben</div><button class="btn small" data-action="new-task">+ Aufgabe</button></div>
     <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#555D69" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
       <input id="q" placeholder="Suchen" aria-label="Aufgaben durchsuchen" value="${esc(query)}"></label>
     <div class="chips">${chips.map(([k, l]) => `<button class="chip ${filter === k ? 'on' : ''}" data-filter="${k}">${l}</button>`).join('')}</div>
@@ -631,12 +633,12 @@ async function toggleTask(id) {
 
 /* ---------- Formular Aufgabe ---------- */
 // Rückfrage im App-Stil statt Browser-Fenster
-function askConfirm(text, ok) {
+function askConfirm(text, ok, cancel) {
   ok = ok || (/löschen/i.test(text) ? 'Löschen' : 'OK');
   return new Promise(res => {
     const d = document.createElement('div'); d.className = 'cfm-bg';
     d.innerHTML = `<div class="cfm" role="alertdialog" aria-modal="true"><div class="cfm-t">${esc(text).replace(/\n/g, '<br>')}</div>
-      <div class="cfm-b"><button class="btn sec" data-c="0">Abbrechen</button><button class="btn${ok === 'Löschen' ? ' danger' : ''}" data-c="1">${esc(ok)}</button></div></div>`;
+      <div class="cfm-b"><button class="btn sec" data-c="0">${esc(cancel || 'Abbrechen')}</button><button class="btn${ok === 'Löschen' ? ' danger' : ''}" data-c="1">${esc(ok)}</button></div></div>`;
     document.body.appendChild(d);
     d.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('[data-c]'); if (!b && e.target !== d) return; d.remove(); res(!!b && b.dataset.c === '1'); });
     d.querySelector('[data-c="1"]').focus();
@@ -697,7 +699,10 @@ function taskForm(id) {
       antwort: f.get('antwort') || '', notiz: f.get('notiz') || '', ort: splitList(f.get('ort')).join(', '), gewerk: splitList(f.get('gewerk')).join(', '),
       verantwortlich: splitList(f.get('verantwortlich')).join(', '), kontakt: splitList(f.get('kontakt')).join(', '),
       ziel: f.get('ziel') || '', festeFrist: f.get('festeFrist') === 'on' };
-    applyStatus(n, f.get('status')); if (isNew && n.status === 'wartet') n.wartetSeit = now;
+    let st = f.get('status');
+    if (n.art === 'Frage' && n.antwort.trim() && !(t.antwort || '').trim() && st !== 'erledigt'
+      && await askConfirm('Die Frage hat jetzt eine Antwort.\nIst sie damit erledigt?', 'Ja, erledigt', 'Noch offen lassen')) st = 'erledigt';
+    applyStatus(n, st); if (isNew && n.status === 'wartet') n.wartetSeit = now;
     await put('tasks', n); await loadData(); closeSheet(); render(); toast(isNew ? 'Angelegt' : 'Gespeichert');
   });
   setTimeout(() => { if (!id) $('#f-titel').focus(); }, 50);
@@ -1104,7 +1109,7 @@ async function saveDocs(entries, common) {   // entries: [{file, titel, kategori
     const { blob, thumb } = await prepareFile(e.file);
     const fileId = uid();
     await put('files', { id: fileId, blob });
-    const d = { id: uid(), erstellt: now, datum: todayISO(), titel: e.titel || '', dateiname: e.file.name, typ: blob.type || e.file.type, groesse: blob.size, orig: e.file.size, hash: e.file._hash || await fileHash(e.file),
+    const d = { id: uid(), erstellt: now, datum: e.datum || todayISO(), titel: e.titel || '', dateiname: e.file.name, typ: blob.type || e.file.type, groesse: blob.size, orig: e.file.size, hash: e.file._hash || await fileHash(e.file),
       kategorie: e.kategorie, fileId, thumb, ort: common.ort || '', gewerk: common.gewerk || '', kontakt: common.kontakt || '', notiz: common.notiz || '', taskId: common.taskId || '' };
     if (!d.titel) { d.titel = [d.kategorie === 'Fotos' ? 'Foto' : d.kategorie.split(' ')[0], splitList(d.kontakt)[0], new Date().toLocaleDateString('de-DE')].filter(Boolean).join(' '); d.ohneTitel = true; }
     await put('docs', d); saved.push(d);
@@ -1201,11 +1206,12 @@ async function uploadSheet(files, preset) {
   window._upload = { entries, preset };
   const catSel = (i, v) => `<select data-ucat="${i}" aria-label="Kategorie" style="border:1px solid #D5D9E0;border-radius:10px;padding:8px;min-height:40px;background:#fff;font-size:14px">${KATEGORIEN.map(k => `<option ${k === v ? 'selected' : ''}>${k}</option>`).join('')}</select>`;
   openSheet(`<h2>${files.length === 1 ? 'Datei ablegen' : files.length + ' Dateien ablegen'}</h2>
+    <div style="font-size:13px;color:var(--muted);margin:-4px 0 10px">Ältere Unterlagen? Trag das Datum des Dokuments ein (z. B. Rechnungs- oder Briefdatum) – danach wird sortiert.</div>
     <div class="list" style="margin-bottom:12px">${entries.map((e, i) => `<div class="row" style="flex-wrap:wrap">
       <div style="flex:1;min-width:180px"><input data-utitle="${i}" value="${esc(e.titel)}" placeholder="${esc(e.file.name)}" aria-label="Titel" style="width:100%;border:1px solid ${e.titel ? '#D5D9E0' : 'var(--warn-line)'};background:${e.titel ? '#fff' : 'var(--warn-bg)'};border-radius:10px;padding:8px 10px;min-height:40px;font-size:15px">
       <div class="meta" style="margin-top:4px">${esc(e.file.name)} · ${fmtSize(e.file.size)}${e.titel ? '' : ' · Titel optional – sonst automatisch'}</div>
       ${e.dup ? `<div style="margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--warn-bg);border:1px solid var(--warn-line);font-size:13px;line-height:1.45"><b>Schon vorhanden:</b> „${esc(docLabel(e.dup))}“ vom ${fmtDate(e.dup.datum)}. Wird nicht noch einmal abgelegt.
-        <label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-weight:500"><input type="checkbox" data-udup="${i}" style="width:18px;height:18px"> Trotzdem noch einmal ablegen</label></div>` : ''}</div>${catSel(i, e.kategorie)}</div>`).join('')}</div>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-weight:500"><input type="checkbox" data-udup="${i}" style="width:18px;height:18px"> Trotzdem noch einmal ablegen</label></div>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px">${catSel(i, e.kategorie)}<label style="font-size:12px;color:var(--muted)">Datum des Dokuments<input type="date" data-udate="${i}" value="${todayISO()}" style="display:block;width:100%;border:1px solid #D5D9E0;border-radius:10px;padding:6px 8px;min-height:38px;background:#fff;font-size:14px;color:var(--ink)"></label></div></div>`).join('')}</div>
     <details style="margin-bottom:8px"><summary style="cursor:pointer;font-weight:600;font-size:14px;padding:6px 0">Weitere Angaben (optional, für alle Dateien)</summary>
       <div class="field" style="margin-top:8px"><label for="u-kontakt">Kontakt</label>${combo('u-kontakt', 'kontakt', preset.kontakt || '', 'Hinzufügen …', true)}</div>
       <div class="field"><label for="u-gewerk">Gewerk/Thema</label>${combo('u-gewerk', 'gewerk', '', 'Hinzufügen …', true)}</div>
@@ -1221,7 +1227,7 @@ async function uploadSheet(files, preset) {
 async function saveUpload() {
   const u = window._upload; if (!u) return;
   document.querySelectorAll('#sheet .multi').forEach(m => m.flush && m.flush());
-  u.entries.forEach((e, i) => { e.titel = $(`[data-utitle="${i}"]`).value.trim(); e.kategorie = $(`[data-ucat="${i}"]`).value; e.skip = e.dup && !($(`[data-udup="${i}"]`) || {}).checked; });
+  u.entries.forEach((e, i) => { e.titel = $(`[data-utitle="${i}"]`).value.trim(); e.kategorie = $(`[data-ucat="${i}"]`).value; e.datum = ($(`[data-udate="${i}"]`) || {}).value || ''; e.skip = e.dup && !($(`[data-udup="${i}"]`) || {}).checked; });
   const nSkip = u.entries.filter(e => e.skip).length; const todo = u.entries.filter(e => !e.skip);
   if (!todo.length) { window._upload = null; closeSheet(); toast(nSkip === 1 ? 'Datei ist schon vorhanden – nichts abgelegt' : 'Alle Dateien sind schon vorhanden – nichts abgelegt'); return; }
   const val = n => (document.querySelector(`#sheet input[type=hidden][name=${n}]`) || {}).value || '';
@@ -1241,7 +1247,7 @@ async function docDetail(id) {
   const blob = await getFileBlob(d);
   const url = blob ? URL.createObjectURL(blob) : '';
   const task = d.taskId ? tasks.find(t => t.id === d.taskId) : null;
-  const info = [['Kategorie', d.kategorie], ['Datum', fmtDate(d.datum)], ['Datei', (d.dateiname || '') + (d.groesse ? ' · ' + fmtSize(d.groesse) : '')], ['Kontakt', d.kontakt], ['Thema', d.gewerk], ['Ort', d.ort], ['Aufgabe', task ? task.titel : ''], ['Notiz', d.notiz]]
+  const info = [['Kategorie', d.kategorie], ['Datum', fmtDate(d.datum)], ['Hochgeladen', d.erstellt && d.erstellt.slice(0, 10) !== d.datum ? fmtDate(d.erstellt.slice(0, 10)) : ''], ['Datei', (d.dateiname || '') + (d.groesse ? ' · ' + fmtSize(d.groesse) : '')], ['Kontakt', d.kontakt], ['Thema', d.gewerk], ['Ort', d.ort], ['Aufgabe', task ? task.titel : ''], ['Notiz', d.notiz]]
     .filter(([, v]) => v).map(([l, v]) => `<div class="crow"><span class="clabel">${l}</span><span class="cval">${esc(v)}</span></div>`).join('');
   openSheet(`<h2>${esc(docLabel(d))}</h2>
     ${!blob ? '<div class="card" style="background:var(--warn-bg);border-color:var(--warn-line);font-size:13px">Die Datei selbst ist auf diesem Gerät nicht vorhanden (z. B. nach einer „Daten“-Sicherung). Mit einer „Komplett“-Sicherung kommt sie zurück.</div>'
@@ -1265,7 +1271,7 @@ function docForm(id) {
   openSheet(`<h2>Dokument bearbeiten</h2><form id="docForm">
     <div class="field"><label for="d-titel">Titel</label><input id="d-titel" name="titel" value="${esc(d.titel)}"></div>
     <div class="grid2"><div class="field"><label for="d-kat">Kategorie</label><select id="d-kat" name="kategorie">${KATEGORIEN.map(k => `<option ${k === d.kategorie ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
-      <div class="field"><label for="d-datum">Datum</label><input id="d-datum" name="datum" type="date" value="${esc(d.datum)}"></div></div>
+      <div class="field"><label for="d-datum">Datum des Dokuments</label><input id="d-datum" name="datum" type="date" value="${esc(d.datum)}"></div></div>
     <div class="field"><label for="d-kontakt">Kontakt</label>${combo('d-kontakt', 'kontakt', d.kontakt, 'Hinzufügen …', true)}</div>
     <div class="field"><label for="d-gewerk">Gewerk/Thema</label>${combo('d-gewerk', 'gewerk', d.gewerk, 'Hinzufügen …', true)}</div>
     <div class="field"><label for="d-ort">Ort</label>${combo('d-ort', 'ort', d.ort, 'Hinzufügen …', true)}</div>
@@ -1543,11 +1549,13 @@ function guardGhost(e) {
   const bg = $('#sheetBg'); bg.style.pointerEvents = 'none'; setTimeout(() => { bg.style.pointerEvents = ''; }, 450);
 }
 function setupPlanInput() {
-  const pointers = new Map(); let start = null, dragMark = null, dragRoom = null, dragPt = null, moved = false, pinch = null;
+  const pointers = new Map(); let start = null, dragMark = null, dragRoom = null, dragPt = null, moved = false, pinch = null, rotDrag = null;
   document.addEventListener('pointerdown', e => {
     const svg = e.target.closest && e.target.closest('#planSvg'); if (!svg) return;
     svg.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved = false;
+    const rh = e.target.closest('.rothandle');
+    if (rh && pointers.size === 1) { rotDrag = marks.find(m => m.id === rh.dataset.rothandle) || null; start = null; return; }
     if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), w: plan.view.w }; start = null; dragMark = null; return; }
     // Beim Setzen von Symbolen zählen Möbel nicht – so lässt sich z. B. der Backofen direkt in den Hochschrank setzen
     const mk = e.target.closest('.mark') || (plan.tool === 'symbol' && plan.layer !== 'moebel' ? null : e.target.closest('.furn.act')), rl = e.target.closest('.roomlbl');
@@ -1568,6 +1576,12 @@ function setupPlanInput() {
     if (!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const svg = $('#planSvg'); if (!svg) return;
+    if (rotDrag) {   // Drehen am Griff: rastet in 15°-Schritten ein
+      const p = svgPoint(e); let a = Math.atan2(p.y - rotDrag.y, p.x - rotDrag.x) * 180 / Math.PI + 90;
+      a = ((Math.round(a / 15) * 15) % 360 + 360) % 360; rotDrag.rot = a;
+      const g = svg.querySelector(`[data-furn="${rotDrag.id}"]`); if (g) g.setAttribute('transform', `translate(${rotDrag.x} ${rotDrag.y}) rotate(${a})`);
+      const inp = $('#fu-rot'); if (inp) inp.value = a; moved = true; return;
+    }
     if (pinch && pointers.size === 2) {
       const [a, b] = [...pointers.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
       zoomPlan(pinch.w / (d / pinch.d) / plan.view.w, { clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 }); moved = true; return;
@@ -1586,6 +1600,7 @@ function setupPlanInput() {
   const end = async e => {
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
+    if (rotDrag) { const m = rotDrag; rotDrag = null; plan.lastRot = m.rot; await put('marks', m); await showDistances(m); drawPlan(); return; }
     if (pinch) { if (pointers.size < 2) pinch = null; start = null; return; }
     if (!start) return;
     const f = floors.find(x => x.id === plan.floorId); const st = start; start = null;
@@ -1602,6 +1617,8 @@ function setupPlanInput() {
     if (dragMark && moved) { dragMark.raum = (await smartRoom(f, dragMark.x, dragMark.y)) || dragMark.raum; await put('marks', dragMark); if (posItem && posItem.id === dragMark.id) showDistances(dragMark); dragMark = null; return; }
     dragRoom = null; dragMark = null;
     if (moved) return;
+    // Während ein Bearbeiten-Fenster offen ist, nichts Neues setzen
+    if ($('#sheetBg').classList.contains('open') && !st.mark && !st.room && (plan.tool === 'symbol' || plan.tool === 'room' || plan.tool === 'wall')) { toast('Erst speichern oder schließen – dann kannst du weiter setzen'); return; }
     if (plan.tool === 'measure' || plan.tool === 'scale') return measureTap(st.p);
     if (plan.tool === 'wall') return wallTap(st.p);
     if (st.mark) { guardGhost(e); const mm = marks.find(x => x.id === st.mark); return mm && isFurn(mm) ? furnForm(st.mark) : markForm(st.mark); }
@@ -1613,7 +1630,7 @@ function setupPlanInput() {
       await put('marks', m); marks.push(m); drawPlan(); $('.plan-hint').textContent = `${sy.name} gesetzt${m.raum ? ' · ' + m.raum : ''} – antippen zum Bearbeiten`;
     } else if (plan.tool === 'room') { guardGhost(e); roomForm(null, st.p); }
   };
-  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); start = null; pinch = null; });
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); start = null; pinch = null; rotDrag = null; });
   document.addEventListener('wheel', e => { if (!e.target.closest || !e.target.closest('#planSvg')) return; e.preventDefault(); zoomPlan(e.deltaY > 0 ? 1.15 : 1 / 1.15, e); }, { passive: false });
 }
 function zoomPlan(factor, at) {
@@ -1787,7 +1804,7 @@ function floorMenu() {
   const f = floors.find(x => x.id === plan.floorId); if (!f) return;
   openSheet(`<h2>Etage „${esc(f.name)}“</h2><form id="floorForm">
     <div class="field"><label for="fe-name">Name</label><input id="fe-name" value="${esc(f.name)}"></div>
-    <div class="field"><span class="flabel">Drehen</span><div style="display:flex;gap:8px;flex-wrap:wrap">
+    <div class="field"><span class="flabel">Drehen <span style="font-weight:400;color:var(--muted)">– oder im Plan am Griff ↻ ziehen</span></span><div style="display:flex;gap:8px;flex-wrap:wrap">
       <button type="button" class="btn sec small" data-rotate="-90">↺ 90° links</button><button type="button" class="btn sec small" data-rotate="90">↻ 90° rechts</button><button type="button" class="btn sec small" data-rotate="180">180°</button></div>
       <div class="hint" style="margin-top:4px">Gesetzte Symbole und Raumnamen drehen sich mit.</div></div>
     <div class="field"><span class="flabel">Maßstab</span><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="font-size:14px">${ppm(f) ? (f.scaleRef ? `Referenzstrecke ${String(f.scaleRef.m).replace('.', ',')} m` : 'gesetzt') : 'noch nicht gesetzt – nötig für Möbel, Messen und Abstände'}</span><button type="button" class="btn sec small" data-action="start-scale">${ppm(f) ? 'Ansehen / ändern' : 'Maßstab setzen'}</button></div></div>
@@ -1970,8 +1987,13 @@ function furnSVG(m, f, interactive) {
     : d ? `<path d="${d}" transform="scale(${m.flip ? -1 : 1} 1)" fill="rgba(90,100,114,.16)" stroke="#5A6472" stroke-width="${1.6 * k}" stroke-linejoin="round"/>`
     : `<rect x="${x0}" y="${y0}" width="${W}" height="${D}" rx="${2 * k}" fill="rgba(90,100,114,.16)" stroke="#5A6472" stroke-width="${1.6 * k}"/>`;
   const fs = Math.max(6 * k, Math.min(12 * k, W / 8)), ty = d ? y0 + T / 2 + fs * 0.35 : fs * 0.35;
+  // Drehgriff am ausgewählten Möbelstück
+  const pr = plan.view ? plan.view.w / Math.max(1, ($('#planWrap') || {}).clientWidth || 800) : k;
+  const hy = y0 - 30 * pr;
+  const handle = interactive && typeof posItem !== 'undefined' && posItem && posItem.id === m.id
+    ? `<line x1="0" y1="${y0}" x2="0" y2="${hy}" stroke="#3A659A" stroke-width="${1.5 * pr}"/><g class="rothandle" data-rothandle="${m.id}" transform="translate(0 ${hy}) scale(${pr})" style="cursor:grab"><circle r="14" fill="#fff" stroke="#3A659A" stroke-width="2"/><path d="M-5.5 -3.5A6.5 6.5 0 1 1 -6 3" fill="none" stroke="#3A659A" stroke-width="2" stroke-linecap="round"/><path d="M-9 -7L-5.5 -3.5L-1.5 -6.5" fill="none" stroke="#3A659A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle r="22" fill="transparent"/></g>` : '';
   return `<g class="furn${interactive ? ' act' : ''}" data-furn="${m.id}" transform="translate(${m.x} ${m.y}) rotate(${Number(m.rot) || 0})">${shape}
-    <text x="0" y="${ty}" text-anchor="middle" font-size="${fs}" font-family="Inter,sans-serif" fill="#3B424C">${esc(m.name || '')}</text></g>`;
+    <text x="0" y="${ty}" text-anchor="middle" font-size="${fs}" font-family="Inter,sans-serif" fill="#3B424C">${esc(m.name || '')}</text>${handle}</g>`;
 }
 
 /* Messen und Maßstab: Punkte antippen, Punkte lassen sich ziehen */
@@ -2199,6 +2221,12 @@ function wallSide(f, a, b) {                     // Seite, auf der der nächste 
 async function wallTap(p) {
   const f = floors.find(x => x.id === plan.floorId);
   if (plan.mpts.length >= 2) plan.mpts = [];
+  if (!plan.mpts.length) {   // Gespeicherte Wand angetippt → öffnen statt neue anlegen
+    const sc = plan.view.w / (($('#planSvg') || {}).clientWidth || 1);
+    const dist = w => { const dx = w.b.x - w.a.x, dy = w.b.y - w.a.y, L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p.x - w.a.x) * dx + (p.y - w.a.y) * dy) / L2)); return Math.hypot(p.x - w.a.x - t * dx, p.y - w.a.y - t * dy); };
+    const hit = (f.walls || []).map(w => ({ w, d: dist(w) / sc })).filter(o => o.d < 16).sort((a, b) => a.d - b.d)[0];
+    if (hit) return wallView(hit.w.id);
+  }
   plan.mpts.push({ x: p.x, y: p.y }); drawPlan(); wallHint();
   if (plan.mpts.length === 2) {
     const [a, b] = plan.mpts;
@@ -2211,8 +2239,8 @@ async function wallTap(p) {
 function wallHint() {
   const h = $('.plan-hint'); if (!h || plan.tool !== 'wall') return;
   const f = floors.find(x => x.id === plan.floorId), ws = f.walls || [];
-  h.innerHTML = (plan.mpts.length ? 'Jetzt das <b>Ende der Wand</b> antippen.' : '<b>Wandansicht:</b> Anfang und Ende einer Wand antippen (an der Innenseite des Raums).')
-    + (ws.length ? ` · Gespeichert: ${ws.map(w => `<button class="linkbtn" data-wall="${w.id}">${esc(w.name)}</button>`).join(' · ')}` : '');
+  h.innerHTML = (plan.mpts.length ? 'Jetzt das <b>Ende der Wand</b> antippen.' : '<b>Neue Wandansicht:</b> Anfang und Ende einer Wand antippen (an der Innenseite des Raums).' + (ws.length ? ' Eine blaue, schon gespeicherte Wand antippen öffnet sie wieder.' : ''))
+    + (ws.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><span>Gespeichert:</span>${ws.map(w => `<button class="chip" data-wall="${w.id}" style="margin:0">${esc(w.name)}</button>`).join('')}</div>` : '');
 }
 function wallView(id) {
   const f = floors.find(x => x.id === plan.floorId), w = (f.walls || []).find(x => x.id === id); if (!w) return;
@@ -3122,7 +3150,7 @@ const WSTATI = ['noch offen', 'eingeplant', 'umgesetzt', 'teilweise', 'nicht ums
 const wDone = w => ['umgesetzt', 'nicht umsetzbar'].includes(w.umsetzung);
 const wCls = s => s === 'umgesetzt' ? 'st-erledigt' : s === 'eingeplant' ? 'st-bearb' : s === 'nicht umsetzbar' ? 'st-offen' : s === 'teilweise' ? 'st-wartet' : 'st-offen';
 function viewWuensche() {
-  const seg = [['wuensche', 'Wünsche'], ['tipps', 'Checkliste']];
+  const seg = [['wuensche', 'Wünsche'], ['tipps', 'Tipps']];
   $('#view').innerHTML = `<div class="page-head"><div class="page-title">Wünsche & Tipps</div><button class="btn small" data-action="${wView === 'tipps' ? 'new-tip' : 'new-wish'}">+ ${wView === 'tipps' ? 'Tipp' : 'Wunsch'}</button></div>
     <div class="chips"><span class="seg">${seg.map(([k, l]) => `<button class="${wView === k ? 'on' : ''}" data-wview="${k}">${l}</button>`).join('')}</span></div>
     ${wView === 'tipps' ? tippsHTML() : wishesHTML()}`;
@@ -3341,10 +3369,10 @@ function journalForm(id, art) {
     <div id="j-probF" style="margin:0 0 4px 26px;${e.problem && !ent ? '' : 'display:none'}">
       <div class="field"><label for="j-ptext">Was ist das Problem? <span class="hint">– und was ist abgesprochen</span></label><textarea id="j-ptext" placeholder="z. B. Fensterbank Bad beschädigt – Firma kommt am 15.12. und tauscht sie aus">${esc(e.problemText || '')}</textarea></div>
       <label class="inline" style="margin:-4px 0 10px"><input type="checkbox" id="j-beh" ${e.behoben ? 'checked' : ''}> ist behoben${e.behobenAm ? ` <span class="ks">(am ${fmtDate(e.behobenAm)})</span>` : ''}</label></div>
-    <div class="grid2"><div class="field"><label for="j-wer" id="j-wl">${ent ? 'Mit wem?' : 'Wer war da?'} <span class="hint">– Firmen, Kontakte</span></label>${combo('j-wer', 'wer', e.wer || '', 'z. B. Elektro Müller', true)}</div>
+    <div class="grid2"><div class="field"><label for="j-wer" id="j-wl">${ent ? 'Mit wem?' : 'Wer war da?'}</label>${combo('j-wer', 'wer', e.wer || '', 'Firma, Person', true)}</div>
       <div class="field"><label for="j-ort">Bereich / Raum</label>${combo('j-ort', 'ort', e.ort || '', 'z. B. Bad oben')}</div></div>
     <div class="field j-ein"><span class="flabel">Helfer <span class="hint">– Familie, Freunde; Stunden für die BG BAU. Unsicher? Grob schätzen oder leer lassen und später nachtragen.</span></span><div id="j-helfer">${(e.helfer || []).map(hRow).join('')}</div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button type="button" class="btn sec small" id="j-hadd">+ Helfer</button>${lastNames.map(n => `<button type="button" class="chip" data-hname="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button type="button" class="btn sec small" id="j-hadd">+ Helfer</button>${lastNames.length ? '<span style="font-size:12px;color:var(--muted)">Zuletzt dabei:</span>' : ''}${lastNames.map(n => `<button type="button" class="chip" data-hname="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div></div>
     <div class="field"><span class="flabel">Fotos</span><div id="j-ph" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"></div>
       <div style="display:flex;gap:8px"><button type="button" class="btn sec small" id="j-cam">📷 Foto aufnehmen</button><button type="button" class="btn sec small" id="j-pick">Fotos / Dateien wählen</button></div></div>
     <div class="field"><label for="j-task">Zu Aufgabe <span class="hint">– optional</span></label><select id="j-task"><option value="">–</option>${tasks.filter(t => t.status !== 'erledigt' || t.id === e.taskId).sort((a, b) => (a.titel || '').localeCompare(b.titel || '', 'de')).map(t => `<option value="${t.id}" ${t.id === e.taskId ? 'selected' : ''}>${esc(t.titel)}</option>`).join('')}</select></div>
@@ -3353,7 +3381,7 @@ function journalForm(id, art) {
   const setArt = a => { ent = a === 'entscheidung'; document.querySelectorAll('.j-ein').forEach(x => x.style.display = ent ? 'none' : '');
     $('#j-tl').textContent = ent ? 'Was wurde entschieden?' : 'Was wurde gemacht / was ist passiert?';
     $('#j-xl').innerHTML = ent ? 'Warum? Welche Alternativen gab es? <span class="hint">– optional</span>' : 'Details <span class="hint">– optional</span>';
-    $('#j-text').placeholder = ent ? 'z. B. günstiger als RAL 7016 Holz-Alu, Architektin empfiehlt …' : 'z. B. was ist fertig, was fehlt noch, Absprachen'; $('#j-wl').innerHTML = (ent ? 'Mit wem?' : 'Wer war da?') + ' <span class="hint">– Firmen, Kontakte</span>';
+    $('#j-text').placeholder = ent ? 'z. B. günstiger als RAL 7016 Holz-Alu, Architektin empfiehlt …' : 'z. B. was ist fertig, was fehlt noch, Absprachen'; $('#j-wl').textContent = ent ? 'Mit wem?' : 'Wer war da?';
     $('#j-probF').style.display = !ent && $('#j-prob').checked ? '' : 'none';
     document.querySelectorAll('[data-jart]').forEach(b => b.classList.toggle('on', b.dataset.jart === a)); };
   document.querySelectorAll('[data-jart]').forEach(b => b.addEventListener('click', () => setArt(b.dataset.jart))); setArt(ent ? 'entscheidung' : 'eintrag');
@@ -3401,19 +3429,21 @@ function gespraechListHTML(c, alle) {
 function gespraechForm(id, kontaktName) {
   const e = journal.find(x => x.id === id) || { art: 'gespraech', datum: todayISO(), kanal: KANAELE[0], wer: kontaktName || '' };
   const in7 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const nachT = e.taskId && tasks.find(t => t.id === e.taskId);   // schon angelegte Nachhak-Aufgabe
   openSheet(`<h2>${id ? 'Gespräch' : 'Gespräch notieren'}</h2><form id="gForm">
     <div class="grid2"><div class="field"><label for="gs-wer">Mit wem?</label>${combo('gs-wer', 'wer', e.wer || '', 'Kontakt wählen oder eintippen')}</div>
       <div class="field"><label for="gs-datum">Datum</label><input id="gs-datum" type="date" value="${esc(e.datum || '')}"></div></div>
     <div class="chips" id="gs-kanal" style="margin:-2px 0 10px">${KANAELE.map(k => `<button type="button" class="chip ${k === (e.kanal || KANAELE[0]) ? 'on' : ''}" data-k="${esc(k)}">${esc(k)}</button>`).join('')}</div>
     <div class="field"><label for="gs-titel">Worum ging es?</label><input id="gs-titel" value="${esc(e.titel || '')}" placeholder="z. B. Angebot Wärmepumpe – kommt bis Freitag"></div>
     <div class="field"><label for="gs-text">Absprachen / Details <span class="hint">– optional</span></label><textarea id="gs-text" placeholder="z. B. Preis inkl. Fußbodenheizung, Termin vor Ort am 12.12., Förder-Klausel kommt in den Vertrag">${esc(e.text || '')}</textarea></div>
-    ${id ? '' : `<label class="inline" style="margin:0 0 6px"><input type="checkbox" id="gs-nach"> Nachhaken – Aufgabe anlegen</label>
+    ${nachT ? `<div style="margin:0 0 10px;font-size:14px">Nachhaken: <button type="button" class="linkbtn" id="gs-task">${esc(nachT.titel)}</button>${nachT.status === 'erledigt' ? ' (erledigt)' : ''}</div>` : `<label class="inline" style="margin:0 0 6px"><input type="checkbox" id="gs-nach"> Nachhaken – Aufgabe anlegen</label>
     <div id="gs-nachF" style="display:none;margin-left:26px"><div class="field"><label for="gs-was">Was soll nachgehakt werden?</label><input id="gs-was" placeholder="z. B. Angebot Dachsanierung da?"></div>
       <div class="field"><label for="gs-bis">Bis wann?</label><input id="gs-bis" type="date" value="${in7}"></div></div>`}
     ${formFoot('data-del-journal', id)}</form>`);
   setupCombo('gs-wer', uniq(contacts.map(cName)));
   $('#gs-kanal').addEventListener('click', ev => { const b = ev.target.closest('[data-k]'); if (!b) return; document.querySelectorAll('#gs-kanal [data-k]').forEach(x => x.classList.toggle('on', x === b)); });
-  if (!id) $('#gs-nach').addEventListener('change', ev => { $('#gs-nachF').style.display = ev.target.checked ? '' : 'none';
+  if (nachT) $('#gs-task').addEventListener('click', () => taskForm(nachT.id));
+  if (!nachT) $('#gs-nach').addEventListener('change', ev => { $('#gs-nachF').style.display = ev.target.checked ? '' : 'none';
     if (ev.target.checked) { if (!$('#gs-was').value) $('#gs-was').value = $('#gs-titel').value.trim(); $('#gs-was').focus(); } });
   $('#gForm').addEventListener('submit', async ev => {
     ev.preventDefault();
@@ -3423,7 +3453,7 @@ function gespraechForm(id, kontaktName) {
     const now = new Date().toISOString();
     const n = { ...e, id: e.id || uid(), erstellt: e.erstellt || now, art: 'gespraech', wer, datum: $('#gs-datum').value || todayISO(), titel, text: $('#gs-text').value.trim(),
       kanal: ($('#gs-kanal .on') || {}).dataset?.k || KANAELE[0] };
-    if (!id && $('#gs-nach').checked) {
+    if (!nachT && $('#gs-nach').checked) {
       const was = $('#gs-was').value.trim() || titel;
       const t = { id: uid(), erstellt: now, titel: /^nachhaken/i.test(was) ? was : `Nachhaken: ${was}`, art: 'Aufgabe', prio: null, kontakt: wer, ziel: $('#gs-bis').value || '', festeFrist: false,
         notiz: `Aus Gespräch vom ${fmtDate(n.datum)}${n.text ? ': ' + n.text : ''}`, ort: '', gewerk: '', verantwortlich: 'Wir', antwort: '' };
@@ -3432,7 +3462,7 @@ function gespraechForm(id, kontaktName) {
     await put('journal', n); await loadData();
     const c = contacts.find(x => cName(x) === wer);
     if (window._gsReturn && c) { window._gsReturn = false; contactDetail(c.id); } else { closeSheet(); render(); }
-    toast(n.taskId && !id ? 'Gespeichert – Aufgabe zum Nachhaken angelegt' : 'Gespeichert');
+    toast(n.taskId && !nachT ? 'Gespeichert – Aufgabe zum Nachhaken angelegt' : 'Gespeichert');
   });
   if (!id) setTimeout(() => $(kontaktName ? '#gs-titel' : '#gs-wer').focus(), 50);
 }
@@ -3488,13 +3518,13 @@ async function seedDemo() {
   await put('wishes', { id: 'demo-w2', titel: 'Außensteckdose Terrasse', prio: 1, umsetzung: 'eingeplant', ort: 'Terrasse', grund: '', notiz: '' });
   await put('journal', { id: 'demo-j1', erstellt: ts, art: 'gespraech', kanal: '📞 Anruf', wer: C[2], datum: plus(-2), titel: 'Angebot Wärmepumpe besprochen', text: 'Förder-Klausel kommt in den Vertrag, Termin vor Ort nächste Woche.' });
   await put('journal', { id: 'demo-j2', erstellt: ts, art: 'entscheidung', wer: C[0], datum: plus(-10), titel: 'Fenster in Anthrazit, 3-fach verglast', text: 'Passt zur Fassade; Holz-Alu wäre deutlich teurer gewesen.', ort: 'Haus allgemein' });
-  await put('journal', { id: 'demo-j3', erstellt: ts, art: 'eintrag', wer: 'Wir', datum: plus(-1), titel: 'Alte Küche ausgebaut', text: 'Oberschränke und Spüle raus, Wasser abgestellt.', ort: 'Küche', wetter: '⛅ bewölkt', helfer: [{ name: 'Beispiel-Helfer', h: 4 }], problem: true, problemText: 'Wasserfleck hinter der Spüle – mit Sanitär klären', behoben: false, docIds: [] });
+  await put('journal', { id: 'demo-j3', erstellt: ts, art: 'eintrag', wer: 'Wir', datum: plus(-1), titel: 'Alte Küche ausgebaut', text: 'Oberschränke und Spüle raus, Wasser abgestellt.', ort: 'Küche', wetter: '⛅ bewölkt', helfer: [{ name: 'Paul', h: 4 }], problem: true, problemText: 'Wasserfleck hinter der Spüle – mit Sanitär klären', behoben: false, docIds: [] });
 }
 function demoBanner() {
   if (!DEMO || document.getElementById('demoBar')) return;
   const b = document.createElement('div'); b.id = 'demoBar';
   document.body.classList.add('demo');
-  b.style.cssText = 'position:relative;z-index:40;background:#7A4A00;color:#fff;font-size:13px;padding:8px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;text-align:center';
+  b.style.cssText = 'position:relative;z-index:30;background:#7A4A00;color:#fff;font-size:13px;padding:8px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;text-align:center';
   b.innerHTML = '<span><b>Testmodus</b> – Beispielprojekt. Nichts hiervon landet in euren echten Daten.</span><button class="btn sec small" data-action="demo-reset" style="min-height:30px">Zurücksetzen</button><button class="btn small" data-action="demo-off" style="min-height:30px;background:#fff;color:#1A1D21">Testmodus beenden</button>';
   document.body.prepend(b);
 }
@@ -3586,7 +3616,7 @@ async function viewEinstellungen() {
       <div class="field"><label for="mt2">Handy, unten rechts</label><select id="mt2">${AREAS.map(([k, l]) => `<option value="${k}" ${mobTabs()[1] === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
     <div class="ks mob-only" style="margin:-4px 0 8px">Start und „Mehr“ bleiben immer unten; alles andere steht unter „Mehr“.</div>
     <span class="flabel">Reihenfolge <span class="hint desk-only">– in der Seitenleiste</span><span class="hint mob-only">– in der Liste unter „Mehr“</span></span>
-    <div class="list" id="navord">${areaOrder().map(([k, l], i, arr) => `<div class="row" style="align-items:center;padding:6px 12px">${ico(k).replace('<svg', '<svg width="20" height="20" style="flex:none"')}<div class="body"><div class="title">${l}</div></div>
+    <div class="list" id="navord">${navOrdList().map(([k, l], i, arr) => `<div class="row" style="align-items:center;padding:6px 12px">${ico(k).replace('<svg', '<svg width="20" height="20" style="flex:none"')}<div class="body"><div class="title">${l}</div></div>
       <button class="btn sec small" data-navmv="${k}|-1" ${i === 0 ? 'disabled' : ''} aria-label="${l} nach oben" style="width:40px;padding:0">↑</button><button class="btn sec small" data-navmv="${k}|1" ${i === arr.length - 1 ? 'disabled' : ''} aria-label="${l} nach unten" style="width:40px;padding:0">↓</button></div>`).join('')}</div>
     <div style="margin-top:8px"><button class="linkbtn" data-action="nav-reset">Standard wiederherstellen</button></div></div>
   <div class="card"><div class="label" style="margin-bottom:10px">Sicherung</div>
@@ -3607,7 +3637,7 @@ async function viewEinstellungen() {
   </div>
   <div class="card"><div class="label" style="margin-bottom:10px">Excel-Import</div>
     <div style="font-size:14px;line-height:1.5;margin-bottom:12px">Übernimmt Aufgaben, Kontakte, Zeitplan, Meilensteine, Kostenschätzung und Wünsche aus einer Excel-Datei (.xlsx). Am einfachsten mit der <b>Vorlage</b>: herunterladen, in Excel ausfüllen, hier wählen. Die Datei wird nur auf diesem Gerät gelesen.</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn sec" href="Hausgemacht_Importvorlage.xlsx" download style="text-decoration:none">Vorlage herunterladen</a><button class="btn sec" data-action="import">Excel-Datei wählen …</button><button class="btn sec" data-action="dedupe">Doppelte Einträge suchen …</button></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn sec" data-action="dl-vorlage">Vorlage herunterladen</button><button class="btn sec" data-action="import">Excel-Datei wählen …</button><button class="btn sec" data-action="dedupe">Doppelte Einträge suchen …</button></div>
   </div>
   <div class="card"><div class="label" style="margin-bottom:10px">Erinnerungen</div>
     <div class="grid2">
@@ -3626,8 +3656,19 @@ async function viewEinstellungen() {
     await setSetting('mobTabs', [a, b]); render(); };
   $('#mt1').addEventListener('change', setTabs); $('#mt2').addEventListener('change', setTabs);
   $('#navord').addEventListener('click', async e => { const b = e.target.closest('[data-navmv]'); if (!b) return;
-    const [k, d] = b.dataset.navmv.split('|'), o = areaOrder().map(a => a[0]), i = o.indexOf(k), j = i + Number(d);
-    if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; await setSetting('navOrder', o); render(); });
+    const [k, d] = b.dataset.navmv.split('|'), o = areaOrder().map(a => a[0]), vis = navOrdList().map(a => a[0]), vi = vis.indexOf(k) + Number(d);
+    if (vi < 0 || vi >= vis.length) return; const i = o.indexOf(k), j = o.indexOf(vis[vi]); [o[i], o[j]] = [o[j], o[i]]; await setSetting('navOrder', o); render(); });
+}
+
+// Excel-Vorlage als echte Datei speichern (Edge öffnet Office-Links sonst im Browser-Viewer)
+async function downloadVorlage() {
+  const name = 'Hausgemacht_Importvorlage.xlsx';
+  try {
+    const r = await fetch(name, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status);
+    const url = URL.createObjectURL(new Blob([await r.blob()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000); toast('Vorlage wird gespeichert');
+  } catch (e) { toast('Vorlage nicht erreichbar – bist du online?'); }
 }
 
 /* ---------- Anleitung ---------- */
@@ -3638,7 +3679,7 @@ function viewAnleitung() {
   <h3>Startseite</h3><ul>
     <li><b>Fristen:</b> Aufgaben mit Häkchen „feste Frist“, deren Ziel in den nächsten 30 Tagen liegt. Überfällige werden rot.</li>
     <li><b>Dringend:</b> offene Aufgaben mit Priorität 1, die mit dem nächsten Ziel zuerst. Was schon oben unter Fristen steht, wird hier nicht noch einmal gezeigt.</li>
-    <li><b>Wartet auf:</b> Aufgaben mit Status „wartet“. Nach der eingestellten Zeit (Standard 14 Tage) erscheint „nachhaken!“.</li>
+    <li><b>Wartet auf:</b> Aufgaben mit Status „wartet“. Nach der eingestellten Zeit (Standard 14 Tage) erscheint „nachhaken!“. Ein Eintrag öffnet die Aufgabe, die Überschrift „Wartet auf“ zeigt alle wartenden Aufgaben.</li>
     <li><b>Offene Fragen:</b> alles mit der Art „Frage“, das noch nicht erledigt ist.</li>
     <li><b>Fortschritt nach Thema:</b> erledigte Aufgaben je Gewerk/Thema (die sechs größten offenen Themen).</li></ul>
   <h3>Aufgaben anlegen und abhaken</h3><ul>
@@ -3647,35 +3688,24 @@ function viewAnleitung() {
     <li><b>Status schnell ändern:</b> rechts auf das Feld mit dem Status (z. B. „offen ▾“) tippen und den neuen Status wählen – ohne die Aufgabe zu öffnen.</li>
     <li><b>Überfällig:</b> Ist bei einer Aufgabe mit „feste Frist“ das Ziel überschritten, erscheint automatisch ein rotes „überfällig“ – der Status (z. B. „in Arbeit“) bleibt erhalten. Der Filter „Überfällig“ erscheint, sobald es so eine Aufgabe gibt.</li>
     <li><b>Filter:</b> „Alle offenen“ zeigt alles, was nicht erledigt ist (offen, in Arbeit, wartet). „Alle“ zeigt zusätzlich die erledigten.</li>
-    <li>Bei <b>Art = Frage</b> gibt es ein Feld für die Antwort statt der Priorität.</li>
+    <li>Bei <b>Art = Frage</b> gibt es ein Feld für die Antwort statt der Priorität. Trägst du eine Antwort ein, fragt die App beim Speichern, ob die Frage damit erledigt ist – bei einer Teilantwort einfach „Noch offen lassen“.</li>
+    <li>Neue Aufgaben legst du auch im Reiter Aufgaben oben rechts mit <b>„+ Aufgabe“</b> an.</li>
     <li><b>Ziel:</b> genaues Datum oder mit „nur Monat“ nur einen Monat. Das Häkchen <b>feste Frist</b> markiert echte Deadlines.</li>
     <li><b>Gewerk/Thema, Ort, Verantwortlich und Kontakt:</b> es können jeweils mehrere sein (z. B. „Bad oben“ und „Bad unten“ oder „Wir“ und „Architektin“), Über den Pfeil wählst du aus den Vorschlägen oder tippst etwas Eigenes ein. Mit dem × am Eintrag nimmst du ihn wieder heraus. Die Aufgabe zählt bei jedem Thema mit.</li>
     <li><b>Ort</b> nur ausfüllen, wenn es um einen bestimmten Raum oder Bereich geht – bei Angeboten, Anträgen oder Telefonaten einfach leer lassen.</li></ul>
-  <h3>Abgleich zwischen Geräten (optional)</h3>
-  <p>Wer die App auf mehreren Geräten oder zu zweit nutzen möchte, kann die Daten über ein eigenes, privates GitHub-Repository abgleichen. Einmal einrichten:</p><ul>
-    <li>Auf github.com ein kostenloses Konto anlegen und ein <b>privates</b> Repository erstellen, z. B. „hausgemacht-daten“ (leer lassen – den Inhalt legt die App an).</li>
-    <li>Einen <b>Zugangs-Token</b> erstellen: Profilbild → Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token. Nur dieses eine Repository auswählen und bei „Contents“ <b>Read and write</b> erlauben. Den Token (beginnt mit github_pat_) sofort kopieren.</li>
-    <li>In der App: Einstellungen → Abgleich → <b>Benutzername/Repository</b> und Token eintragen → Verbinden. Am besten für jedes Gerät einen eigenen Token erstellen, direkt auf diesem Gerät – und den Token nicht verschicken.</li></ul>
-  <p>Ist unter <b>Einstellungen → Abgleich zwischen Geräten</b> dein privates GitHub-Repository verbunden, gleicht die App beim Öffnen und kurz nach jeder Änderung automatisch ab – Aufgaben, Kontakte, Dokumente mit Dateien, Grundrisse und Symbole. Bei gleichzeitigen Änderungen gewinnt die neuere. Ohne Internet arbeitest du normal weiter; abgeglichen wird, sobald wieder Verbindung besteht. Der Zugangs-Token bleibt nur auf dem jeweiligen Gerät und ist nicht in Sicherungsdateien enthalten.</p>
-  <h3>Mehrere Geräte ohne Abgleich</h3>
-  <p>Die Daten liegen getrennt auf jedem Gerät und in jedem Browser – auch die Adresse zählt (die Online-Adresse und eine lokal geöffnete Datei haben getrennte Speicher). Um Daten auf ein anderes Gerät zu bringen: dort „Daten sichern“, hier „Wiederherstellen“.</p>
-  <h3>Am Laptop installieren</h3>
-  <p>In Chrome oder Edge oben in der Adressleiste auf das Installations-Symbol klicken (oder Menü ⋮ → „Hausgemacht installieren“). In Safari auf dem Mac: Ablage → „Zum Dock hinzufügen“.</p>
   <h3>Kontakte</h3><ul>
     <li>Unter <b>Kontakte</b> (Handy: „Mehr“) findest du alle Firmen und Personen, gruppiert nach Rolle/Gewerk. Tippe auf den Stern ☆ vor einem Kontakt (oder in seiner Detailansicht), um ihn als wichtig zu markieren – er steht dann oben. Der Filter „★ Wichtig“ zeigt nur diese.</li>
     <li>Antippen zeigt die Kontaktdaten: Telefon, E-Mail und Adresse lassen sich direkt antippen (anrufen, Mail schreiben, Karte öffnen). Über „Aufgaben anzeigen“ springst du zu den Aufgaben, in denen der Kontakt steht – dort zeigt ein blauer Balken den Kontaktfilter, mit × hebst du ihn wieder auf. Das Hörer-Symbol in der Liste ruft direkt an.</li>
-    <li><b>Gespräche:</b> In der Detailansicht eines Kontakts unter „Gespräche“ auf <b>„+ Notieren“</b> tippen (oder „+ Neu“ → „Gespräch notieren“): Datum, Art (Anruf, vor Ort, E-Mail, Nachricht), worum es ging und was abgesprochen wurde. Mit <b>„Nachhaken – Aufgabe anlegen“</b> trägst du ein, was nachgehakt werden soll und bis wann – daraus entsteht gleich eine Aufgabe „wartet“, z. B. wenn ein Angebot bis Freitag kommen soll. Die letzten drei Gespräche stehen beim Kontakt, alle im Bautagebuch unter dem Filter „Gespräche“.</li>
-    <li>Verknüpft wird über den Namen: Steht in einer Aufgabe bei „Kontakt“ z. B. „Elektro Müller“, gehört sie zum Kontakt „Elektro Müller“. Benennst du einen Kontakt um, ändert die App den Namen auch in den Aufgaben.</li></ul>
-  <h3>Excel-Import</h3>
-  <p>Wer schon Listen hat, kann sie einlesen: Unter <b>Einstellungen → Excel-Import</b> zuerst die <b>Vorlage herunterladen</b> – sie hat Reiter für Aufgaben, Kontakte, Zeitplan, Meilensteine, Kostenschätzung und Wünsche, eine Beispielzeile (beginnt mit „z. B.“, wird beim Import übersprungen) und Auswahllisten für Status und Priorität. Ausfüllen, speichern und dann die Datei wählen. Du hakst an, welche Bereiche übernommen werden – so kannst du z. B. nur die Kostenschätzung neu einlesen, ohne deine Aufgaben zu überschreiben. Die App liest die Reiter Aufgaben, Kontakte, Zeitplan, Meilensteine, Kostenschätzung und Wünsche anhand der Spaltenüberschriften und zeigt vorher an, was sie gefunden hat. Mehrere Einträge in einer Zelle mit Komma trennen. Am besten vorher „Daten sichern“.</p>
-  <p><b>Doppelte Einträge:</b> Findet die App Aufgaben, Kontakte, Phasen oder Meilensteine mehrfach mit gleichem Namen (z. B. weil die Excel-Datei auf zwei Geräten importiert wurde), zeigt die Startseite einen Hinweis. Unter <b>Einstellungen → Doppelte Einträge suchen</b> kannst du sie auch selbst prüfen. Behalten wird jeweils der zuletzt geänderte Eintrag. Ab Version 0.7.1 entstehen beim Import auf mehreren Geräten keine Doppelten mehr.</p>
+    <li><b>Gespräche:</b> In der Detailansicht eines Kontakts unter „Gespräche“ auf <b>„+ Notieren“</b> tippen (oder „+ Neu“ → „Gespräch notieren“): Datum, Art (Anruf, vor Ort, E-Mail, Nachricht), worum es ging und was abgesprochen wurde. Mit <b>„Nachhaken – Aufgabe anlegen“</b> trägst du ein, was nachgehakt werden soll und bis wann – daraus entsteht gleich eine Aufgabe „wartet“, z. B. wenn ein Angebot bis Freitag kommen soll. Das geht auch nachträglich beim Bearbeiten des Gesprächs; gibt es schon eine Nachhak-Aufgabe, steht sie dort als Link. Die letzten drei Gespräche stehen beim Kontakt, alle im Bautagebuch unter dem Filter „Gespräche“.</li>
+    <li>Verknüpft wird über den Namen: Steht in einer Aufgabe bei „Kontakt“ z. B. „Elektrofirma“, gehört sie zum Kontakt „Elektrofirma“. Benennst du einen Kontakt um, ändert die App den Namen auch in den Aufgaben.</li></ul>
   <h3>Dokumente und Fotos</h3><ul>
     <li>Über <b>＋ → Dokument oder Foto</b> (oder „+ Hochladen“ im Reiter Dokumente) wählst du eine oder mehrere Dateien aus oder machst direkt ein Foto.</li>
     <li>Pflicht ist nur die Datei. Den Titel nimmt die App aus dem Dateinamen, die Kategorie schlägt sie vor (z. B. „Angebot“ im Namen → Angebote &amp; Rechnungen). Bei Namen wie „Scan_0012“ vergibt sie einen Titel aus Kategorie, Kontakt und Datum und markiert das Dokument mit „ohne Titel“ – über den gleichnamigen Filter findest du solche später.</li>
     <li>Fotos werden automatisch verkleinert, damit der Speicher nicht vollläuft.</li>
     <li>In einer Aufgabe hängst du Dateien mit <b>„+ Datei anhängen“</b> an; beim Kontakt zeigt „Dokumente anzeigen“ alle Dateien mit diesem Kontakt.</li>
     <li>„Öffnen“ zeigt die Datei, „Teilen / Speichern“ schickt sie z. B. per Mail oder speichert sie.</li>
-    <li><b>Sortieren:</b> rechts über der Liste – nach Datum, Name, Kontakt oder Kategorie. Die Wahl merkt sich die App.</li>
+    <li><b>Datum des Dokuments:</b> Beim Ablegen steht bei jeder Datei ein Datum (vorbelegt mit heute). Für ältere Unterlagen das echte Datum eintragen, z. B. Rechnungs- oder Briefdatum – danach sortiert „Neueste zuerst“. Wann die Datei hochgeladen wurde, steht zusätzlich in der Detailansicht.</li>
+    <li><b>Sortieren:</b> rechts über der Liste – nach Datum des Dokuments, Name, Kontakt oder Kategorie. Die Wahl merkt sich die App.</li>
     <li><b>Doppelte Dateien:</b> Wählst du eine Datei, die schon abgelegt ist, zeigt die App „Schon vorhanden“ und legt sie nicht noch einmal ab – außer du setzt den Haken „Trotzdem“. Die App vergleicht den Inhalt der Datei; wie sie heißt oder welchen Titel du vergibst, spielt keine Rolle. Ein neuer Scan desselben Papiers ist allerdings eine neue Datei und wird nicht erkannt. Bereits doppelt abgelegte Dateien findest du über den Filter <b>„Doppelt“</b>.</li></ul>
   <h3>Grundriss &amp; Einrichtung</h3><ul>
     <li><b>Etage hinzufügen:</b> Plan als PDF oder Bild wählen. Bei PDFs mit mehreren Seiten oben die Seite wählen. Sind mehrere Etagen auf einer Seite, ziehst du einen Rahmen um die gewünschte Etage. Für die zweite Etage einfach dieselbe Datei noch einmal wählen.</li>
@@ -3695,8 +3725,8 @@ function viewAnleitung() {
 
     <li><b>Eingezeichnete Möbel ausblenden:</b> „Grau ausblenden“ macht graue Flächen im Plan weiß (z. B. Tische, Sofas, Küchenzeilen der Architektin). Übrig gebliebene Umrisse entfernst du mit <b>⌫ Radieren</b>: Rahmen darum ziehen. Mit „Fertig“ verlässt du das Radieren; die Bereiche bleiben dann fest weiß. Nur im Radier-Modus erscheint an jedem Rahmen ein ↺ zum Wiederherstellen – am Original-Plan ändert sich nichts.</li>
     <li><b>Abstand zur Wand:</b> Beim Antippen eines Symbols oder Möbels zeigt die App die Abstände nach links, rechts, oben und unten bis zur nächsten Wand (rot gestrichelt im Plan). Einen Wert ändern verschiebt das Element genau dorthin, z. B. „links 30 cm“. Mit den Pfeilen verschiebst du in 1-, 5- oder 10-cm-Schritten. Die Wände erkennt die App aus dem Plan-Bild – bleibt eine rote Linie an einer Beschriftung hängen, ist der Wert falsch; dann kurz nachmessen.</li>
-    <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, runder Couch- oder Esstisch, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf rund/oval, L- oder U-Form umstellen (bei rund: Breite = Tiefe = Durchmesser). Möbel lassen sich ziehen; antippen zum Drehen (90° oder freier Winkel), für Maße, Abstände, Kopieren und Löschen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
-    <li><b>Wandansicht:</b> ▯ Wandansicht wählen und Anfang und Ende einer Wand antippen (an der Raum-Innenseite). Die App zeigt die Wand von vorne: Steckdosen, Schalter und Anschlüsse in ihrer Höhe, Möbel als Blöcke mit ihrer Höhe davor. Symbole lassen sich dort ziehen – hoch/runter ändert die Höhe, seitlich die Position an der Wand. Möbel lassen sich dort seitlich entlang der Wand verschieben – praktisch, um sie zwischen Steckdosen und Fenstern auszurichten. „Andere Seite“ dreht die Blickrichtung um; Name und Raumhöhe sind oben änderbar; Drucken geht auch. Gespeicherte Wände erscheinen oben in der Hinweiszeile zum erneuten Öffnen.</li>
+    <li><b>Möbel:</b> Ebene <b>Möbel</b> wählen, „Setzen“ antippen und ein Möbelstück aussuchen (Sofa, Ecksofa, U-Sofa, runder Couch- oder Esstisch, Betten, Schränke, Küche, Bad … oder eigenes Maß), dann in den Plan tippen. Bei Ecksofa und U-Sofa stellst du Breite, Tiefe und Sitztiefe ein; das Ecksofa lässt sich spiegeln (Ecke links oder rechts), und jedes Möbel lässt sich auf rund/oval, L- oder U-Form umstellen (bei rund: Breite = Tiefe = Durchmesser). Möbel lassen sich ziehen; antippen für Maße, Abstände, Kopieren und Löschen. <b>Drehen:</b> am ausgewählten Möbelstück erscheint oben ein Griff ↻ – daran ziehen (rastet in 15°-Schritten), oder im Fenster 90° bzw. einen eigenen Winkel eingeben. Solange das Fenster offen ist, setzt ein Tippen in den Plan nichts Neues – erst „Fertig“ oder schließen. In den Ebenen Elektro und Wasser sind die Möbel blass im Hintergrund zu sehen – so siehst du, ob eine Steckdose hinter dem Schrank landen würde.</li>
+    <li><b>Wandansicht:</b> ▯ Wandansicht wählen und Anfang und Ende einer Wand antippen (an der Raum-Innenseite). Die App zeigt die Wand von vorne: Steckdosen, Schalter und Anschlüsse in ihrer Höhe, Möbel als Blöcke mit ihrer Höhe davor. Symbole lassen sich dort ziehen – hoch/runter ändert die Höhe, seitlich die Position an der Wand. Möbel lassen sich dort seitlich entlang der Wand verschieben – praktisch, um sie zwischen Steckdosen und Fenstern auszurichten. „Andere Seite“ dreht die Blickrichtung um; Name und Raumhöhe sind oben änderbar; Drucken geht auch. <b>Wieder öffnen:</b> Gespeicherte Wände sind im Plan blau eingezeichnet – antippen öffnet sie. Außerdem stehen sie unter dem Plan als Knöpfe bei „Gespeichert“. <b>Löschen</b> unten links in der Wandansicht.</li>
     <li><b>Raum-Zuordnung:</b> Beim Setzen oder Verschieben ordnet die App ein Symbol dem nächsten Raumschild zu, zu dem keine Wand im Weg ist (sie erkennt Linien im Plan). Bei offenen Übergängen ist das eine Schätzung – im Formular lässt sich der Raum ändern. Unter ⋯ → „Räume zuordnen“ ordnet die App alle Symbole einer Etage neu zu. Tipp: Raumschilder möglichst mittig in den Raum setzen.</li>
     <li><b>Steckdosen-Empfehlung:</b> Gib beim Raum (Raum antippen) die <b>Raumart</b> an – die App schlägt sie aus dem Namen vor –, bei Wohn-/Schlafzimmer die Fläche in m² (Grenze 20 bzw. 16 m²), beim Flur die Länge (Grenze 4 m) und bei Küche/Hausarbeitsraum die Länge der Arbeitsfläche. Für andere Räume (Bad, WC, Essen, Arbeitszimmer …) nennt die Richtlinie eine feste Zahl unabhängig von der Größe. Dann zeigt der Plan in der Ebene Elektro unter dem Raumnamen z. B. „! 6/11 Steckdosen“ (orange = noch zu wenig, grün ✓ = erreicht). Grundlage ist die Richtlinie RAL-RG 678 (2023): ★ Minimum nach DIN 18015-2, ★★ Standard, ★★★ Komfort – umschaltbar in der Liste. Gezählt werden Steckplätze allgemeiner Steckdosen (eine 2-fach zählt 2). Geräte-Steckdosen (Kühlschrank, Backofen, Mikrowelle …) stehen daneben, z. B. „10/12 Steckdosen + 3 Geräte“ – laut Richtlinie kommen sie zusätzlich zu den allgemeinen dazu. Wer sie trotzdem mitzählen möchte, setzt in der Liste den Haken „Geräte-Steckdosen mitzählen“. Bei zusammengelegten Bereichen (z. B. Wohnen + Essen) zieht die Richtlinie je Bereich eine Steckdose ab.</li>
     <li><b>Liste:</b> Am Ende jeder Ebene steht eine <b>Zusammenfassung</b> je Etage und gesamt – z. B. Steckplätze, Anzahl Steckdosen-Stellen, Geräte-Steckdosen, eigene Stromkreise, Schalter, LAN. Geräte wie Kühlschrank oder Mikrowelle zählen dort als Steckdose mit; in der Raumliste steht dazu „braucht 1 Steckdose“.</li>
@@ -3729,13 +3759,6 @@ function viewAnleitung() {
     <li><b>Warnung vor dem Beauftragen:</b> Setzt du ein Angebot auf „beauftragt“, dessen Förderung noch „geplant“ ist, fragt die App nach. Förderung muss vor dem Auftrag beantragt sein; erlaubt ist vorher nur ein Vertrag mit Bedingung.</li>
     <li><b>Fristen:</b> „Antrag stellen bis“, „Umsetzen bis“ und „Nachweis einreichen bis“ erscheinen 30 Tage vorher auf der Startseite.</li>
     <li>In der Kosten-Übersicht siehst du, wie viel Förderung erwartet, bewilligt und ausgezahlt ist und was nach Förderung bei euch bleibt.</li></ul>
-  <h3>Testmodus</h3><ul>
-    <li>Unter <b>Einstellungen → Testmodus starten</b> öffnet die App ein <b>Beispielprojekt</b> (Musterhaus mit Grundriss, Aufgaben, Kosten, Förderung, Bautagebuch) in einem <b>getrennten Speicher</b>. Dort kannst du alles ausprobieren und auch löschen – eure echten Daten bleiben unverändert, der Abgleich ist aus.</li>
-    <li>Die braune Leiste oben zeigt, dass der Testmodus an ist. <b>„Zurücksetzen“</b> stellt das Beispielprojekt wieder her, <b>„Testmodus beenden“</b> bringt dich zurück zu euren Daten.</li>
-    <li>Der Testmodus gilt nur auf dem Gerät, auf dem du ihn startest.</li>
-    <li><b>Einführung:</b> Ein kurzer Rundgang erscheint beim ersten Start einer leeren App und beim ersten Start des Testmodus. Mit × oben rechts schließt du sie jederzeit. Wieder öffnen über „Einführung ansehen“ (oben in dieser Anleitung oder in den Einstellungen).</li></ul>
-  <h3>Menü anpassen</h3><ul>
-    <li>Unter <b>Einstellungen → Menü anpassen</b> wählst du, welche zwei Bereiche am Handy unten als Reiter stehen (z. B. Aufgaben und Bautagebuch); Start und „Mehr“ bleiben immer. Mit ↑ ↓ änderst du die Reihenfolge in der Seitenleiste und unter „Mehr“. Das gilt nur für das jeweilige Gerät.</li></ul>
   <h3>Bautagebuch & Entscheidungen</h3><ul>
     <li>Unter <b>Bautagebuch</b> (Handy: „Mehr“) oder über „+ Neu“. <b>„+ Eintrag“</b> für einen Bautag oder ein Ereignis: was gemacht wurde, wer da war, Bereich/Raum, Wetter, Fotos. Nur „Was wurde gemacht?“ ist Pflicht.</li>
     <li><b>Fotos</b> direkt mit der Kamera aufnehmen oder auswählen. Sie landen zusätzlich unter Dokumente → Fotos (mit Datum, Bereich und Firma) – so findest du z. B. alle Fotos vom Bad wieder. Tipp: Leitungen vor dem Verputzen mit Zollstock im Bild fotografieren.</li>
@@ -3745,11 +3768,32 @@ function viewAnleitung() {
     <li>Ein Eintrag kann zu einer Aufgabe gehören. Suche und Filter (Bautage, Entscheidungen, Mit Fotos) helfen beim Wiederfinden.</li></ul>
   <h3>Wünsche & Tipps</h3><ul>
     <li><b>Wünsche:</b> Extra-Wünsche sammeln (z. B. Wallbox, Wasseranschluss Vorgarten) mit Priorität, Ort und Umsetzung: noch offen → eingeplant → umgesetzt (oder teilweise / nicht umsetzbar, mit Grund). „Als Aufgabe anlegen“ macht daraus eine Aufgabe; der Wunsch steht dann auf „eingeplant“.</li>
-    <li><b>Checkliste:</b> in der App eingebaute Hinweise zu Reihenfolge, Förderung, Technik und Versicherung – zum Abhaken, wenn erledigt oder berücksichtigt. Sie wird mit App-Updates gepflegt, du musst nichts importieren. Antippen zeigt alles; dort kannst du eine eigene Notiz ergänzen oder einen Punkt ausblenden, der euch nicht betrifft. Eigene Punkte legst du über „+ Tipp“ an.</li>
+    <li><b>Tipps:</b> eine in der App eingebaute Checkliste mit Hinweisen zu Reihenfolge, Förderung, Technik und Versicherung – zum Abhaken, wenn erledigt oder berücksichtigt. Sie wird mit App-Updates gepflegt, du musst nichts importieren. Antippen zeigt alles; dort kannst du eine eigene Notiz ergänzen oder einen Punkt ausblenden, der euch nicht betrifft. Eigene Punkte legst du über „+ Tipp“ an.</li>
     <li>Die Förder-Hinweise haben einen Stand (siehe Tipp). Fördersätze ändern sich oft – vor dem Antrag mit dem Energieberater oder auf kfw.de / bafa.de prüfen.</li></ul>
+  <h3>Testmodus</h3><ul>
+    <li>Unter <b>Einstellungen → Testmodus starten</b> öffnet die App ein <b>Beispielprojekt</b> (Musterhaus mit Grundriss, Aufgaben, Kosten, Förderung, Bautagebuch) in einem <b>getrennten Speicher</b>. Dort kannst du alles ausprobieren und auch löschen – eure echten Daten bleiben unverändert, der Abgleich ist aus.</li>
+    <li>Die braune Leiste oben zeigt, dass der Testmodus an ist. <b>„Zurücksetzen“</b> stellt das Beispielprojekt wieder her, <b>„Testmodus beenden“</b> bringt dich zurück zu euren Daten.</li>
+    <li>Der Testmodus gilt nur auf dem Gerät, auf dem du ihn startest.</li>
+    <li><b>Einführung:</b> Ein kurzer Rundgang erscheint beim ersten Start einer leeren App und beim ersten Start des Testmodus. Mit × oben rechts schließt du sie jederzeit. Wieder öffnen über „Einführung ansehen“ (oben in dieser Anleitung oder in den Einstellungen).</li></ul>
+  <div class="label" style="margin-top:28px;padding-top:16px;border-top:1px solid var(--line)">Technisches</div>
+  <h3>Am Laptop installieren</h3>
+  <p>In Chrome oder Edge oben in der Adressleiste auf das Installations-Symbol klicken (oder Menü ⋮ → „Hausgemacht installieren“). In Safari auf dem Mac: Ablage → „Zum Dock hinzufügen“.</p>
+  <h3>Menü anpassen</h3><ul>
+    <li>Unter <b>Einstellungen → Menü anpassen</b> wählst du, welche zwei Bereiche am Handy unten als Reiter stehen (z. B. Aufgaben und Bautagebuch); Start und „Mehr“ bleiben immer. Mit ↑ ↓ änderst du die Reihenfolge in der Seitenleiste bzw. am Handy in der Liste unter „Mehr“ (die zwei unteren Reiter stehen dort nicht). Das gilt nur für das jeweilige Gerät.</li></ul>
+  <h3>Excel-Import</h3>
+  <p>Wer schon Listen hat, kann sie einlesen: Unter <b>Einstellungen → Excel-Import</b> zuerst die <b>Vorlage herunterladen</b> – sie hat Reiter für Aufgaben, Kontakte, Zeitplan, Meilensteine, Kostenschätzung und Wünsche, eine Beispielzeile (beginnt mit „z. B.“, wird beim Import übersprungen) und Auswahllisten für Status und Priorität. Ausfüllen, speichern und dann die Datei wählen. Du hakst an, welche Bereiche übernommen werden – so kannst du z. B. nur die Kostenschätzung neu einlesen, ohne deine Aufgaben zu überschreiben. Die App liest die Reiter Aufgaben, Kontakte, Zeitplan, Meilensteine, Kostenschätzung und Wünsche anhand der Spaltenüberschriften und zeigt vorher an, was sie gefunden hat. Mehrere Einträge in einer Zelle mit Komma trennen. Am besten vorher „Daten sichern“.</p>
+  <p><b>Doppelte Einträge:</b> Findet die App Aufgaben, Kontakte, Phasen oder Meilensteine mehrfach mit gleichem Namen (z. B. weil die Excel-Datei auf zwei Geräten importiert wurde), zeigt die Startseite einen Hinweis. Unter <b>Einstellungen → Doppelte Einträge suchen</b> kannst du sie auch selbst prüfen. Behalten wird jeweils der zuletzt geänderte Eintrag. Ab Version 0.7.1 entstehen beim Import auf mehreren Geräten keine Doppelten mehr.</p>
   <h3>Sicherung – wichtig!</h3>
   <p>Alle Daten liegen nur in diesem Browser auf diesem Gerät. Wird der Browserspeicher gelöscht, sind sie weg. Deshalb unter <b>Einstellungen</b> regelmäßig <b>„Daten sichern“</b> und die Datei z. B. in der Cloud oder auf dem PC ablegen. Die Startseite erinnert dich, wenn die letzte Sicherung zu lange her ist.</p>
   <p>Mit <b>„Wiederherstellen“</b> lädst du eine Sicherung – auch auf einem anderen Gerät. Achtung: Die aktuellen Daten werden dabei ersetzt.</p>
+  <h3>Mehrere Geräte ohne Abgleich</h3>
+  <p>Die Daten liegen getrennt auf jedem Gerät und in jedem Browser – auch die Adresse zählt (die Online-Adresse und eine lokal geöffnete Datei haben getrennte Speicher). Um Daten auf ein anderes Gerät zu bringen: dort „Daten sichern“, hier „Wiederherstellen“.</p>
+  <h3>Abgleich zwischen Geräten (optional)</h3>
+  <p>Wer die App auf mehreren Geräten oder zu zweit nutzen möchte, kann die Daten über ein eigenes, privates GitHub-Repository abgleichen. Einmal einrichten:</p><ul>
+    <li>Auf github.com ein kostenloses Konto anlegen und ein <b>privates</b> Repository erstellen, z. B. „hausgemacht-daten“ (leer lassen – den Inhalt legt die App an).</li>
+    <li>Einen <b>Zugangs-Token</b> erstellen: Profilbild → Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token. Nur dieses eine Repository auswählen und bei „Contents“ <b>Read and write</b> erlauben. Den Token (beginnt mit github_pat_) sofort kopieren.</li>
+    <li>In der App: Einstellungen → Abgleich → <b>Benutzername/Repository</b> und Token eintragen → Verbinden. Am besten für jedes Gerät einen eigenen Token erstellen, direkt auf diesem Gerät – und den Token nicht verschicken.</li></ul>
+  <p>Ist unter <b>Einstellungen → Abgleich zwischen Geräten</b> dein privates GitHub-Repository verbunden, gleicht die App beim Öffnen und kurz nach jeder Änderung automatisch ab – Aufgaben, Kontakte, Dokumente mit Dateien, Grundrisse und Symbole. Bei gleichzeitigen Änderungen gewinnt die neuere. Ohne Internet arbeitest du normal weiter; abgeglichen wird, sobald wieder Verbindung besteht. Der Zugangs-Token bleibt nur auf dem jeweiligen Gerät und ist nicht in Sicherungsdateien enthalten.</p>
   </div>`;
 }
 
@@ -3867,6 +3911,7 @@ document.addEventListener('click', async e => {
     case 'install': if (installPrompt) { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; render(); } return;
     case 'install-hide': await setSetting('installHidden', true); return render();
     case 'new-task': return taskForm(null);
+    case 'dl-vorlage': return downloadVorlage();
     case 'new-material': return expenseForm(null, { art: 'Materialkauf' });
     case 'new-expense': return expenseForm(null);
     case 'new-offer': return offerForm(null);
