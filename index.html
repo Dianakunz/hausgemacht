@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.23.2 (15.12.2026) -->
+<!-- Hausgemacht – Version 0.23.3 (15.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -335,7 +335,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.23.2';
+const APP_VERSION = '0.23.3';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -661,6 +661,7 @@ function closeSheet() { $('#sheet').style.maxWidth = ''; $('#sheetBg').classList
 function taskForm(id) {
   const t = tasks.find(x => x.id === id) || { art: 'Aufgabe', status: 'offen', prio: '' };
   const monthOnly = /^\d{4}-\d{2}$/.test(t.ziel || '');
+  const gsp = id && journal.find(j => j.art === 'gespraech' && j.taskId === id);   // Gespräch, aus dem die Aufgabe stammt
   const opts = (arr, v, labels) => arr.map((o, i) => `<option value="${esc(o)}" ${String(o) === String(v) ? 'selected' : ''}>${esc(labels ? labels[i] : o)}</option>`).join('');
   openSheet(`<h2>${id ? 'Bearbeiten' : 'Neu'}</h2>
   <form id="taskForm">
@@ -683,6 +684,7 @@ function taskForm(id) {
       <label class="inline"><input type="checkbox" id="f-monat" ${monthOnly ? 'checked' : ''}> nur Monat</label>
       <label class="inline"><input type="checkbox" name="festeFrist" ${t.festeFrist ? 'checked' : ''}> feste Frist (echte Deadline)</label>
     </div>
+    ${gsp ? `<div style="margin:0 0 12px;font-size:14px">Aus dem Gespräch: <button type="button" class="linkbtn" id="f-gsp">${esc(gsp.wer || '')}, ${fmtDate(gsp.datum)} – öffnen</button></div>` : ''}
     <div class="field"><label for="f-notiz">Notiz</label><textarea id="f-notiz" name="notiz">${esc(t.notiz)}</textarea></div>
     ${id ? `<div class="field"><span class="flabel">Dokumente</span>${docs.filter(d => d.taskId === id).map(docRow).join('') || '<div class="empty">Noch keine Dateien angehängt.</div>'}
       <button type="button" class="btn sec small" data-attach="${id}" style="align-self:flex-start;margin-top:4px">+ Datei anhängen</button></div>` : '<div style="font-size:12px;color:var(--muted);margin-bottom:8px">Dateien kannst du nach dem Speichern anhängen.</div>'}
@@ -698,6 +700,7 @@ function taskForm(id) {
   setupCombo('f-verantw', uniq([...VERANTWORTLICH, ...tasks.flatMap(x => splitList(x.verantwortlich))]), true);
   setupCombo('f-kontakt', uniq([...contacts.map(cName), ...tasks.flatMap(x => splitList(x.kontakt))]), true);
   $('#f-monat').addEventListener('change', e => { const inp = $('#f-ziel'); const v = inp.value; inp.type = e.target.checked ? 'month' : 'date'; inp.value = e.target.checked ? (v ? v.slice(0, 7) : '') : (v ? v + '-01' : ''); });
+  if (gsp) $('#f-gsp').addEventListener('click', () => gespraechForm(gsp.id));
   $('#taskForm').addEventListener('submit', async e => {
     e.preventDefault();
     document.querySelectorAll('#taskForm .multi').forEach(m => m.flush && m.flush());
@@ -3466,7 +3469,7 @@ function gespraechForm(id, kontaktName) {
     if (!nachT && $('#gs-nach').checked) {
       const was = $('#gs-was').value.trim() || titel;
       const t = { id: uid(), erstellt: now, titel: /^nachhaken/i.test(was) ? was : `Nachhaken: ${was}`, art: 'Aufgabe', prio: null, kontakt: wer, ziel: $('#gs-bis').value || '', festeFrist: false,
-        notiz: `Aus Gespräch vom ${fmtDate(n.datum)}${n.text ? ': ' + n.text : ''}`, ort: '', gewerk: '', verantwortlich: 'Wir', antwort: '' };
+        notiz: '', ort: '', gewerk: '', verantwortlich: 'Wir', antwort: '' };
       applyStatus(t, 'wartet'); t.wartetSeit = now; await put('tasks', t); n.taskId = t.id;
     }
     await put('journal', n); await loadData();
@@ -3707,7 +3710,7 @@ function viewAnleitung() {
   <h3>Kontakte</h3><ul>
     <li>Unter <b>Kontakte</b> (Handy: „Mehr“) findest du alle Firmen und Personen, gruppiert nach Rolle/Gewerk. Tippe auf den Stern ☆ vor einem Kontakt (oder in seiner Detailansicht), um ihn als wichtig zu markieren – er steht dann oben. Der Filter „★ Wichtig“ zeigt nur diese.</li>
     <li>Antippen zeigt die Kontaktdaten: Telefon, E-Mail und Adresse lassen sich direkt antippen (anrufen, Mail schreiben, Karte öffnen). Über „Aufgaben anzeigen“ springst du zu den Aufgaben, in denen der Kontakt steht – dort zeigt ein blauer Balken den Kontaktfilter, mit × hebst du ihn wieder auf. Das Hörer-Symbol in der Liste ruft direkt an.</li>
-    <li><b>Gespräche:</b> In der Detailansicht eines Kontakts unter „Gespräche“ auf <b>„+ Notieren“</b> tippen (oder „+ Neu“ → „Gespräch notieren“): Datum, Art (Anruf, vor Ort, E-Mail, Nachricht), worum es ging und was abgesprochen wurde. Mit <b>„Nachhaken – Aufgabe anlegen“</b> trägst du ein, was nachgehakt werden soll und bis wann – daraus entsteht gleich eine Aufgabe „wartet“, z. B. wenn ein Angebot bis Freitag kommen soll. Das geht auch nachträglich beim Bearbeiten des Gesprächs; gibt es schon eine Nachhak-Aufgabe, steht sie dort als Link. Die letzten drei Gespräche stehen beim Kontakt, alle im Bautagebuch unter dem Filter „Gespräche“.</li>
+    <li><b>Gespräche:</b> In der Detailansicht eines Kontakts unter „Gespräche“ auf <b>„+ Notieren“</b> tippen (oder „+ Neu“ → „Gespräch notieren“): Datum, Art (Anruf, vor Ort, E-Mail, Nachricht), worum es ging und was abgesprochen wurde. Mit <b>„Nachhaken – Aufgabe anlegen“</b> trägst du ein, was nachgehakt werden soll und bis wann – daraus entsteht gleich eine Aufgabe „wartet“, z. B. wenn ein Angebot bis Freitag kommen soll. Das geht auch nachträglich beim Bearbeiten des Gesprächs; gibt es schon eine Nachhak-Aufgabe, steht sie dort als Link. Die Aufgabe übernimmt den Text nicht als Kopie, sondern verweist mit „Aus dem Gespräch … öffnen“ auf das Gespräch – so siehst du immer den aktuellen Stand. Die letzten drei Gespräche stehen beim Kontakt, alle im Bautagebuch unter dem Filter „Gespräche“.</li>
     <li>Verknüpft wird über den Namen: Steht in einer Aufgabe bei „Kontakt“ z. B. „Elektrofirma“, gehört sie zum Kontakt „Elektrofirma“. Benennst du einen Kontakt um, ändert die App den Namen auch in den Aufgaben.</li></ul>
   <h3>Dokumente und Fotos</h3><ul>
     <li>Über <b>＋ → Dokument oder Foto</b> (oder „+ Hochladen“ im Reiter Dokumente) wählst du eine oder mehrere Dateien aus oder machst direkt ein Foto.</li>
