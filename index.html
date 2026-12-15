@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.23.1 (15.12.2026) -->
+<!-- Hausgemacht – Version 0.23.2 (15.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -335,7 +335,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.23.1';
+const APP_VERSION = '0.23.2';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -584,10 +584,16 @@ async function setStatus(id, st) {
 
 /* ---------- Aufgaben ---------- */
 let filter = 'offen', query = '', contactFilter = '';
+// „Nachhaken“: offene Nachhak-Aufgaben (z. B. aus Gesprächen) und alles, was länger als eingestellt „wartet“
+function isNachhaken(t) {
+  if (!isOpen(t)) return false;
+  if (/^nachhaken/i.test(t.titel || '')) return true;
+  return t.status === 'wartet' && !!t.wartetSeit && daysBetween(new Date(t.wartetSeit), new Date()) >= settings.nachhakTage;
+}
 function viewAufgaben() {
   const q = location.hash.split('?')[1]; if (q) { filter = q; history.replaceState(null, '', '#/aufgaben'); }
   const nOver = tasks.filter(isOverdue).length;
-  const chips = [['offen','Alle offenen'],['bearb','In Arbeit'],['wartet','Wartet'],['fragen','Fragen'],['fristen','Fristen'],...(nOver ? [['ueber', `Überfällig (${nOver})`]] : []),['erledigt','Erledigt'],['alle','Alle']];
+  const chips = [['offen','Alle offenen'],['bearb','In Arbeit'],['wartet','Wartet'],...(tasks.some(isNachhaken) ? [['nachhaken', `Nachhaken (${tasks.filter(isNachhaken).length})`]] : []),['fragen','Fragen'],['fristen','Fristen'],...(nOver ? [['ueber', `Überfällig (${nOver})`]] : []),['erledigt','Erledigt'],['alle','Alle']];
   $('#view').innerHTML = `<div class="page-head"><div class="page-title">Aufgaben</div><button class="btn small" data-action="new-task">+ Aufgabe</button></div>
     <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#555D69" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
       <input id="q" placeholder="Suchen" aria-label="Aufgaben durchsuchen" value="${esc(query)}"></label>
@@ -602,6 +608,7 @@ function renderTaskList() {
   let list = tasks.filter(t => {
     if (filter === 'offen' && !isOpen(t)) return false;
     if (filter === 'wartet' && t.status !== 'wartet') return false;
+    if (filter === 'nachhaken' && !isNachhaken(t)) return false;
     if (filter === 'bearb' && t.status !== 'in Bearbeitung') return false;
     if (filter === 'ueber' && !isOverdue(t)) return false;
     if (contactFilter && !splitList(t.kontakt).includes(contactFilter) && !splitList(t.verantwortlich).includes(contactFilter)) return false;
@@ -613,7 +620,10 @@ function renderTaskList() {
   });
   const byZiel = (a, b) => ((zielDate(a.ziel) || 8e15) - (zielDate(b.ziel) || 8e15)) || a.titel.localeCompare(b.titel, 'de');
   let html = '';
-  if (filter === 'erledigt') {
+  if (filter === 'nachhaken') {   // ohne Prioritätsgruppen, nach Ziel sortiert
+    list.sort(byZiel);
+    html = list.length ? `<div class="list">${list.map(taskRow).join('')}</div>` : '';
+  } else if (filter === 'erledigt') {
     list.sort((a, b) => (b.erledigtAm || '').localeCompare(a.erledigtAm || ''));
     html = list.length ? `<div class="list">${list.map(taskRow).join('')}</div>` : '';
   } else {
@@ -3680,6 +3690,7 @@ function viewAnleitung() {
     <li><b>Fristen:</b> Aufgaben mit Häkchen „feste Frist“, deren Ziel in den nächsten 30 Tagen liegt. Überfällige werden rot.</li>
     <li><b>Dringend:</b> offene Aufgaben mit Priorität 1, die mit dem nächsten Ziel zuerst. Was schon oben unter Fristen steht, wird hier nicht noch einmal gezeigt.</li>
     <li><b>Wartet auf:</b> Aufgaben mit Status „wartet“. Nach der eingestellten Zeit (Standard 14 Tage) erscheint „nachhaken!“. Ein Eintrag öffnet die Aufgabe, die Überschrift „Wartet auf“ zeigt alle wartenden Aufgaben.</li>
+    <li><b>Filter „Nachhaken“</b> (im Reiter Aufgaben): alle offenen Aufgaben, die mit „Nachhaken“ beginnen (z. B. aus Gesprächen), plus alles, was länger als eingestellt auf „wartet“ steht – als eine Liste nach Ziel sortiert, unabhängig von der Priorität. Der Filter erscheint, sobald es so eine Aufgabe gibt.</li>
     <li><b>Offene Fragen:</b> alles mit der Art „Frage“, das noch nicht erledigt ist.</li>
     <li><b>Fortschritt nach Thema:</b> erledigte Aufgaben je Gewerk/Thema (die sechs größten offenen Themen).</li></ul>
   <h3>Aufgaben anlegen und abhaken</h3><ul>
