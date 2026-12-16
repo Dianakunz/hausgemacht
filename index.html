@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.24.1 (16.12.2026) -->
+<!-- Hausgemacht – Version 0.24.2 (16.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -335,7 +335,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.24.1';
+const APP_VERSION = '0.24.2';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1555,6 +1555,8 @@ async function drawPlan(fitIfNew) {
       const hl = plan.highlight && plan.highlight.includes(m.id) ? `<circle r="17" fill="none" stroke="#C0392B" stroke-width="3"/>` : '';
       return `<g class="mark${dim ? ' dim' : ''}" data-mark="${m.id}" transform="translate(${m.x} ${m.y}) scale(${s / 24})" style="color:${eb.farbe};cursor:pointer;opacity:${dim ? 0.22 : 1}${plan.layer === 'moebel' ? ';pointer-events:none' : ''}">${hl}<circle r="11" fill="#fff" stroke="${eb.rand}" stroke-width="1.2"/>${symbolSVG(m.type, m.anzahl || 1)}${isEigen(m) ? EIGEN_BADGE : ''}</g>`; }).join('')
     + `<g pointer-events="none">${overlaySVG(f, k)}</g>`;
+  // Drehgriff ganz nach oben, damit Raumnamen und Symbole ihn nicht verdecken
+  svg.querySelectorAll('[data-furnh]').forEach(h => svg.appendChild(h));
 }
 function svgPoint(evt) {
   const svg = $('#planSvg'); const pt = svg.createSVGPoint(); pt.x = evt.clientX; pt.y = evt.clientY;
@@ -1631,7 +1633,7 @@ function setupPlanInput() {
     if (rotDrag) {   // Drehen am Griff: rastet in 15°-Schritten ein
       const p = svgPoint(e); let a = Math.atan2(p.y - rotDrag.y, p.x - rotDrag.x) * 180 / Math.PI + 90;
       a = ((Math.round(a / 15) * 15) % 360 + 360) % 360; rotDrag.rot = a;
-      const g = svg.querySelector(`[data-furn="${rotDrag.id}"]`); if (g) g.setAttribute('transform', `translate(${rotDrag.x} ${rotDrag.y}) rotate(${a})`);
+      svg.querySelectorAll(`[data-furn="${rotDrag.id}"],[data-furnh="${rotDrag.id}"]`).forEach(g => g.setAttribute('transform', `translate(${rotDrag.x} ${rotDrag.y}) rotate(${a})`));
       const inp = $('#fu-rot'); if (inp) inp.value = a; moved = true; return;
     }
     if (pinch && pointers.size === 2) {
@@ -1644,7 +1646,7 @@ function setupPlanInput() {
     if (dragPt !== null) { const p = svgPoint(e); plan.mpts[dragPt] = { x: p.x, y: p.y }; drawPlan(); return; }
     if (plan.tool === 'erase' && !dragMark && !start.mark) { const p = svgPoint(e), a = start.p; plan.eraseTmp = { x: Math.min(a.x, p.x), y: Math.min(a.y, p.y), w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) }; drawPlan(); return; }
     if (dragRoom) { const p = svgPoint(e); dragRoom.x = p.x; dragRoom.y = p.y; const g = svg.querySelector(`[data-room="${dragRoom.id}"]`); if (g) g.setAttribute('transform', `translate(${p.x} ${p.y})`); return; }
-    if (dragMark) { const p = svgPoint(e); dragMark.x = p.x; dragMark.y = p.y; const g = svg.querySelector(`[data-mark="${dragMark.id}"],[data-furn="${dragMark.id}"]`); if (g) g.setAttribute('transform', g.getAttribute('transform').replace(/translate\([^)]*\)/, `translate(${p.x} ${p.y})`)); return; }
+    if (dragMark) { const p = svgPoint(e); dragMark.x = p.x; dragMark.y = p.y; svg.querySelectorAll(`[data-mark="${dragMark.id}"],[data-furn="${dragMark.id}"],[data-furnh="${dragMark.id}"]`).forEach(g => g.setAttribute('transform', g.getAttribute('transform').replace(/translate\([^)]*\)/, `translate(${p.x} ${p.y})`))); return; }
     const scale = plan.view.w / svg.clientWidth;
     plan.view.x = start.vx - (e.clientX - start.cx) * scale; plan.view.y = start.vy - (e.clientY - start.cy) * scale;
     const ratio = svg.clientHeight / svg.clientWidth; svg.setAttribute('viewBox', `${plan.view.x} ${plan.view.y} ${plan.view.w} ${plan.view.w * ratio}`);
@@ -2045,7 +2047,8 @@ function furnSVG(m, f, interactive) {
   const handle = interactive && typeof posItem !== 'undefined' && posItem && posItem.id === m.id
     ? `<line x1="0" y1="${y0}" x2="0" y2="${hy}" stroke="#3A659A" stroke-width="${1.5 * pr}"/><g class="rothandle" data-rothandle="${m.id}" transform="translate(0 ${hy}) scale(${pr})" style="cursor:grab"><circle r="14" fill="#fff" stroke="#3A659A" stroke-width="2"/><path d="M-5.5 -3.5A6.5 6.5 0 1 1 -6 3" fill="none" stroke="#3A659A" stroke-width="2" stroke-linecap="round"/><path d="M-9 -7L-5.5 -3.5L-1.5 -6.5" fill="none" stroke="#3A659A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle r="22" fill="transparent"/></g>` : '';
   return `<g class="furn${interactive ? ' act' : ''}" data-furn="${m.id}" transform="translate(${m.x} ${m.y}) rotate(${Number(m.rot) || 0})">${shape}
-    <text x="0" y="${ty}" text-anchor="middle" font-size="${fs}" font-family="Inter,sans-serif" fill="#3B424C">${esc(m.name || '')}</text>${handle}</g>`;
+    <text x="0" y="${ty}" text-anchor="middle" font-size="${fs}" font-family="Inter,sans-serif" fill="#3B424C">${esc(m.name || '')}</text></g>`
+    + (handle ? `<g data-furnh="${m.id}" transform="translate(${m.x} ${m.y}) rotate(${Number(m.rot) || 0})">${handle}</g>` : '');
 }
 
 /* Messen und Maßstab: Punkte antippen, Punkte lassen sich ziehen */
