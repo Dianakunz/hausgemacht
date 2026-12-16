@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.23.3 (15.12.2026) -->
+<!-- Hausgemacht – Version 0.24.0 (16.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -335,7 +335,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.23.3';
+const APP_VERSION = '0.24.0';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1198,18 +1198,57 @@ function renderDocList() {
 }
 
 /* Hochladen */
+// ZIP-Ordner (z. B. vom Architekturbüro) auf dem Gerät entpacken → einzelne Dateien
+const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', txt: 'text/plain',
+  doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', dwg: 'application/acad', dxf: 'application/dxf' };
+async function unzipFiles(file) {
+  const buf = await file.arrayBuffer(), dv = new DataView(buf), u8 = new Uint8Array(buf), out = [];
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('kaputt');
+  const cp437 = { 0x81: 'ü', 0x84: 'ä', 0x8E: 'Ä', 0x94: 'ö', 0x99: 'Ö', 0x9A: 'Ü', 0xE1: 'ß', 0x82: 'é', 0x8A: 'è', 0x85: 'à' };
+  let p = dv.getUint32(eocd + 16, true); const n = dv.getUint16(eocd + 10, true);
+  for (let k = 0; k < n; k++) {
+    const flag = dv.getUint16(p + 8, true), method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true),
+      nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const raw = u8.subarray(p + 46, p + 46 + nl);
+    let name; try { name = new TextDecoder('utf-8', { fatal: true }).decode(raw); }   // viele Programme speichern UTF-8 ohne Kennzeichen
+    catch (e) { name = flag & 0x800 ? new TextDecoder().decode(raw) : [...raw].map(c => c < 128 ? String.fromCharCode(c) : (cp437[c] || '_')).join(''); }
+    p += 46 + nl + el + cl;
+    const base = name.split('/').pop();
+    if (!base || name.startsWith('__MACOSX/') || /^(\.ds_store|thumbs\.db|desktop\.ini)$/i.test(base) || base.startsWith('._')) continue;
+    if (flag & 1) throw new Error('passwort');
+    const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+    let data = u8.slice(start, start + csize);
+    if (method === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    else if (method !== 0) continue;
+    const ext = (base.split('.').pop() || '').toLowerCase();
+    if (ext === 'zip') { out.push(...await unzipFiles(new File([data], base))); continue; }
+    out.push(new File([data], base, { type: MIME[ext] || 'application/octet-stream' }));
+  }
+  return out;
+}
+async function expandZips(files) {
+  const out = [];
+  for (const f of files) {
+    if (!/\.zip$/i.test(f.name) && f.type !== 'application/zip' && f.type !== 'application/x-zip-compressed') { out.push(f); continue; }
+    try { const inner = await unzipFiles(f); out.push(...inner); toast(`${f.name}: ${inner.length} Dateien entpackt`); }
+    catch (e) { toast(e.message === 'passwort' ? `${f.name} ist mit Passwort geschützt – bitte erst am Laptop entpacken` : `${f.name} ließ sich nicht entpacken`); }
+  }
+  return out;
+}
 function pickFiles(camera, preset) {
   const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = !camera;
-  inp.accept = camera ? 'image/*' : 'image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.txt';
+  inp.accept = camera ? 'image/*' : 'image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip,application/zip';
   if (camera) inp.setAttribute('capture', 'environment');
   inp.className = 'sr'; document.body.appendChild(inp);
-  inp.onchange = () => { const files = [...inp.files]; inp.remove(); if (files.length) uploadSheet(files, preset || {}); };
+  inp.onchange = async () => { const files = await expandZips([...inp.files]); inp.remove(); if (files.length) uploadSheet(files, preset || {}); };
   inp.click();
 }
 function uploadChoice(preset) {
   window._uploadPreset = preset || {};
   openSheet(`<h2>Dokument oder Foto</h2><div class="optlist">
-    <button class="opt" data-action="pick-files">${ico('dokumente')}<div><div style="font-weight:600">Datei auswählen</div><div class="s">PDF, Fotos, Office-Dateien – auch mehrere</div></div></button>
+    <button class="opt" data-action="pick-files">${ico('dokumente')}<div><div style="font-weight:600">Datei auswählen</div><div class="s">PDF, Fotos, Office-Dateien – auch mehrere oder ein ZIP-Ordner</div></div></button>
     <button class="opt" data-action="pick-camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><div><div style="font-weight:600">Foto aufnehmen</div><div class="s">Kamera öffnen</div></div></button>
   </div><div class="sheet-actions"><span></span><button class="btn sec" data-action="close">Abbrechen</button></div>`);
 }
@@ -3718,6 +3757,7 @@ function viewAnleitung() {
     <li>Fotos werden automatisch verkleinert, damit der Speicher nicht vollläuft.</li>
     <li>In einer Aufgabe hängst du Dateien mit <b>„+ Datei anhängen“</b> an; beim Kontakt zeigt „Dokumente anzeigen“ alle Dateien mit diesem Kontakt.</li>
     <li>„Öffnen“ zeigt die Datei, „Teilen / Speichern“ schickt sie z. B. per Mail oder speichert sie.</li>
+    <li><b>ZIP-Ordner:</b> Bei „Datei auswählen“ kannst du auch einen ZIP-Ordner wählen (z. B. Pläne vom Architekturbüro). Die App entpackt ihn auf dem Gerät und zeigt alle Dateien einzeln zum Ablegen – Kontakt, Gewerk und Ort trägst du unten einmal für alle ein, Titel, Kategorie und Datum pro Datei. Mit Passwort geschützte ZIPs bitte vorher am Laptop entpacken.</li>
     <li><b>Datum des Dokuments:</b> Beim Ablegen steht bei jeder Datei ein Datum (vorbelegt mit heute). Für ältere Unterlagen das echte Datum eintragen, z. B. Rechnungs- oder Briefdatum – danach sortiert „Neueste zuerst“. Wann die Datei hochgeladen wurde, steht zusätzlich in der Detailansicht.</li>
     <li><b>Sortieren:</b> rechts über der Liste – nach Datum des Dokuments, Name, Kontakt oder Kategorie. Die Wahl merkt sich die App.</li>
     <li><b>Doppelte Dateien:</b> Wählst du eine Datei, die schon abgelegt ist, zeigt die App „Schon vorhanden“ und legt sie nicht noch einmal ab – außer du setzt den Haken „Trotzdem“. Die App vergleicht den Inhalt der Datei; wie sie heißt oder welchen Titel du vergibst, spielt keine Rolle. Ein neuer Scan desselben Papiers ist allerdings eine neue Datei und wird nicht erkannt. Bereits doppelt abgelegte Dateien findest du über den Filter <b>„Doppelt“</b>.</li></ul>
