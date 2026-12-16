@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Hausgemacht – Version 0.24.0 (16.12.2026) -->
+<!-- Hausgemacht – Version 0.24.1 (16.12.2026) -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -335,7 +335,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 
 <script>
 'use strict';
-const APP_VERSION = '0.24.0';
+const APP_VERSION = '0.24.1';
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1172,7 +1172,7 @@ function viewDokumente() {
   const nNo = docs.filter(d => d.ohneTitel).length;
   const nDup = docDupGroups().reduce((n, g) => n + g.length, 0);
   if (docFilter === 'doppelt' && !nDup) docFilter = 'alle';
-  const chips = [['alle', 'Alle'], ...KATEGORIEN.map(k => [k, k]), ...(nNo ? [['ohne', `Ohne Titel (${nNo})`]] : []), ...(nDup ? [['doppelt', `Doppelt (${nDup})`]] : [])];
+  const chips = [['alle', 'Alle'], ['keinefotos', 'Alle ohne Fotos'], ...KATEGORIEN.map(k => [k, k]), ...(nNo ? [['ohne', `Ohne Titel (${nNo})`]] : []), ...(nDup ? [['doppelt', `Doppelt (${nDup})`]] : [])];
   $('#view').innerHTML = `<div class="page-head"><div class="page-title">Dokumente</div><button class="btn small" data-action="new-doc">+ Hochladen</button></div>
     <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#555D69" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
       <input id="dq" placeholder="Titel, Kontakt, Thema suchen" aria-label="Dokumente durchsuchen" value="${esc(docQuery)}"></label>
@@ -1189,7 +1189,7 @@ function viewDokumente() {
 function renderDocList() {
   const q = docQuery.trim().toLowerCase();
   const dupGrp = new Map(); if (docFilter === 'doppelt') docDupGroups().forEach((g, i) => g.forEach(d => dupGrp.set(d.id, i)));
-  const list = docs.filter(d => (docFilter === 'alle' || (docFilter === 'ohne' ? d.ohneTitel : docFilter === 'doppelt' ? dupGrp.has(d.id) : d.kategorie === docFilter))
+  const list = docs.filter(d => (docFilter === 'alle' || (docFilter === 'keinefotos' ? d.kategorie !== 'Fotos' : docFilter === 'ohne' ? d.ohneTitel : docFilter === 'doppelt' ? dupGrp.has(d.id) : d.kategorie === docFilter))
     && (!docContactFilter || splitList(d.kontakt).includes(docContactFilter))
     && (!q || [d.titel, d.dateiname, d.kontakt, d.gewerk, d.ort, d.notiz, d.kategorie].join(' ').toLowerCase().includes(q)))
     .sort(docFilter === 'doppelt' ? (a, b) => dupGrp.get(a.id) - dupGrp.get(b.id) || docSorter('neu')(a, b) : docSorter(settings.docSort));
@@ -3760,6 +3760,7 @@ function viewAnleitung() {
     <li><b>ZIP-Ordner:</b> Bei „Datei auswählen“ kannst du auch einen ZIP-Ordner wählen (z. B. Pläne vom Architekturbüro). Die App entpackt ihn auf dem Gerät und zeigt alle Dateien einzeln zum Ablegen – Kontakt, Gewerk und Ort trägst du unten einmal für alle ein, Titel, Kategorie und Datum pro Datei. Mit Passwort geschützte ZIPs bitte vorher am Laptop entpacken.</li>
     <li><b>Datum des Dokuments:</b> Beim Ablegen steht bei jeder Datei ein Datum (vorbelegt mit heute). Für ältere Unterlagen das echte Datum eintragen, z. B. Rechnungs- oder Briefdatum – danach sortiert „Neueste zuerst“. Wann die Datei hochgeladen wurde, steht zusätzlich in der Detailansicht.</li>
     <li><b>Sortieren:</b> rechts über der Liste – nach Datum des Dokuments, Name, Kontakt oder Kategorie. Die Wahl merkt sich die App.</li>
+    <li><b>Filter:</b> „Alle“ zeigt alles, <b>„Alle ohne Fotos“</b> alle Dokumente außer der Kategorie Fotos, die übrigen Knöpfe jeweils eine Kategorie.</li>
     <li><b>Doppelte Dateien:</b> Wählst du eine Datei, die schon abgelegt ist, zeigt die App „Schon vorhanden“ und legt sie nicht noch einmal ab – außer du setzt den Haken „Trotzdem“. Die App vergleicht den Inhalt der Datei; wie sie heißt oder welchen Titel du vergibst, spielt keine Rolle. Ein neuer Scan desselben Papiers ist allerdings eine neue Datei und wird nicht erkannt. Bereits doppelt abgelegte Dateien findest du über den Filter <b>„Doppelt“</b>.</li></ul>
   <h3>Grundriss &amp; Einrichtung</h3><ul>
     <li><b>Etage hinzufügen:</b> Plan als PDF oder Bild wählen. Bei PDFs mit mehreren Seiten oben die Seite wählen. Sind mehrere Etagen auf einer Seite, ziehst du einen Rahmen um die gewünschte Etage. Für die zweite Etage einfach dieselbe Datei noch einmal wählen.</li>
