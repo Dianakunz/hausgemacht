@@ -1,7 +1,7 @@
 // Hausgemacht – Service Worker
 // Strategie: zuerst Netz (Updates kommen sofort an), ohne Netz aus dem Cache.
 // Eigene Dateien immer beim Server nachfragen (cache: 'no-cache'), damit keine veraltete Version aus dem Browser-Zwischenspeicher kommt.
-const CACHE = 'hausgemacht-cache-3';
+const CACHE = 'hausgemacht-cache-4';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
